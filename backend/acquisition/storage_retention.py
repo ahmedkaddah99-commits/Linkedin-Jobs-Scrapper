@@ -41,6 +41,7 @@ _REJECTIONS = f"""SELECT rowid, length(CAST(detail_json AS BLOB)) AS logical_byt
 
 
 _SOURCE_REFS = (
+    ('job_source_observation_presence','observation_id'),
     ('job_posting_versions','source_observation_id'),
     ('acquisition_field_provenance','source_observation_id'),
     ('acquisition_rule_outputs','source_observation_id'),

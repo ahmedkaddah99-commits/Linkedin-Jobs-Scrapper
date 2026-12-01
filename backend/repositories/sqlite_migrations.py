@@ -4278,6 +4278,30 @@ MIGRATIONS = (*MIGRATIONS, Migration.from_callable(
 ))
 
 
+def _apply_observation_presence(connection):
+    connection.executescript('''
+        CREATE TABLE IF NOT EXISTS job_source_observation_presence (
+            observation_id TEXT NOT NULL REFERENCES job_source_observations(observation_id),
+            cycle_id TEXT NOT NULL,
+            task_id TEXT NOT NULL,
+            observed_at TEXT NOT NULL,
+            PRIMARY KEY(cycle_id, observation_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_observation_presence_source
+            ON job_source_observation_presence(observation_id, observed_at DESC);
+    ''')
+    columns = [row[1] for row in connection.execute('PRAGMA table_info(job_source_observations)')]
+    projected = ','.join('p."'+name+'"' if name in {'cycle_id','task_id','observed_at'} else 'o."'+name+'"' for name in columns)
+    connection.execute('CREATE VIEW IF NOT EXISTS job_source_cycle_observations AS '
+        'SELECT * FROM job_source_observations UNION ALL SELECT '+projected+
+        ' FROM job_source_observation_presence p JOIN job_source_observations o USING(observation_id)')
+
+
+MIGRATIONS = (*MIGRATIONS, Migration.from_callable(
+    '081_observation_presence', 'Retain cycle membership without duplicating unchanged source payloads.', _apply_observation_presence,
+))
+
+
 def current_migration_head() -> str:
     """Return the registry head used by release compatibility checks."""
 

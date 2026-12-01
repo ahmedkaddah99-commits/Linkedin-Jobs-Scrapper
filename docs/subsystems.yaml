@@ -96,6 +96,7 @@ subsystems:
       - scripts/build_master_jobs_catalog.py
       - scripts/reduce_catalog_storage.py
       - scripts/maintain_catalog_storage.py
+        - scripts/maintain_storage_policy.py
       - scripts/snapshot_title_collar_audit.py
       - scripts/audit_title_collars.py
       - scripts/enrich_title_occupations.py
@@ -110,6 +111,7 @@ subsystems:
       - docs/reverse-engineering/05-subsystems/company-identity-enrichment-and-logos.md
       - docs/reverse-engineering/05-subsystems/applicant-intelligence.md
       - docs/reverse-engineering/03-data/acquisition-source-state.md
+        - docs/reverse-engineering/03-data/storage-retention-policy.md
     dependencies: [data-domain-model, deployment-release-ci]
     verification_commands:
       - .venv\Scripts\python.exe -m pytest -q tests/test_producer_state_delivery.py tests/test_job_publication_completeness.py tests/test_job_source_merging.py

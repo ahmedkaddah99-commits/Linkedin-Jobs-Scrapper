@@ -1,0 +1,69 @@
+"""Daily off-VPS copy: verify compressed hash, restore, integrity/FK check, ack.
+
+Run using the project Python 3.12.7. The user's existing SSH key supplies access;
+no private key or provider secret is copied into this script or task arguments.
+"""
+import argparse
+import gzip
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import sqlite3
+import subprocess
+import sys
+
+
+def main():
+    if sys.version_info[:3]!=(3,12,7):raise RuntimeError('project Python 3.12.7 is required')
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--host',default='runr-vps')
+    parser.add_argument('--destination',type=Path,required=True)
+    args=parser.parse_args();args.destination.mkdir(parents=True,exist_ok=True)
+    command='sudo -n /opt/runr/.venv/bin/python /opt/runr-ops/storage_backup.py '
+    receipts=json.loads(subprocess.check_output(['ssh',args.host,command+'describe --all'],text=True))['backups']
+    for receipt in receipts:pull(args,command,receipt)
+
+
+def pull(args,command,receipt):
+    role=receipt.get('role','app')
+    if role not in {'app','linkedin','employer','registry'}:raise ValueError('invalid backup role')
+    destination=args.destination/role;destination.mkdir(exist_ok=True)
+    name=receipt['generation']
+    if not name or any(c not in '0123456789TZ' for c in name):raise ValueError('invalid backup generation')
+    folder=destination/name;folder.mkdir(exist_ok=True)
+    archive=folder/'database.sqlite3.gz'
+    verified=folder/'offhost-verified.json'
+    if not verified.exists():
+        partial=archive.with_suffix('.partial')
+        with partial.open('wb') as output:
+            subprocess.run(['ssh',args.host,'sudo -n cat /var/lib/runr/storage-policy/backups/'+role+'/'+name+'/database.sqlite3.gz'],stdout=output,check=True)
+        with partial.open('rb') as source:digest=hashlib.file_digest(source,'sha256').hexdigest()
+        if digest!=receipt['compressed_sha256'] or partial.stat().st_size!=receipt['compressed_bytes']:
+            raise RuntimeError('compressed backup readback mismatch')
+        partial.replace(archive)
+        if shutil.disk_usage(folder).free < receipt['database_bytes']+8*1024**3:
+            raise RuntimeError('insufficient off-host restore headroom')
+        restored=folder/'restore-check.sqlite3';digest=hashlib.sha256();size=0
+        with gzip.open(archive,'rb') as source,restored.open('wb') as target:
+            for chunk in iter(lambda:source.read(8*1024**2),b''):
+                digest.update(chunk);size+=len(chunk);target.write(chunk)
+        if digest.hexdigest()!=receipt['database_sha256'] or size!=receipt['database_bytes']:
+            raise RuntimeError('restored database hash mismatch')
+        with sqlite3.connect('file:'+restored.resolve().as_posix()+'?mode=ro',uri=True) as db:
+            if db.execute('PRAGMA integrity_check').fetchall()!=[('ok',)]:raise RuntimeError('restore integrity check failed')
+            if db.execute('PRAGMA foreign_key_check').fetchone() is not None:raise RuntimeError('restore foreign keys invalid')
+        receipt.update(integrity_check='ok',foreign_key_violations=0,full_offhost_readback_verified=True)
+        verified.write_text(json.dumps(receipt,indent=2))
+        restored.unlink()
+    else:receipt=json.loads(verified.read_text())
+    subprocess.run(['ssh',args.host,command+'ack'],input=json.dumps(receipt),text=True,check=True)
+    # Only generations with a verified receipt are eligible for seven-copy retention.
+    copies=sorted(p for p in destination.iterdir() if p.is_dir() and (p/'offhost-verified.json').exists())
+    for old in copies[:-7]:
+        if old.parent.resolve()!=destination.resolve() or old.is_symlink():raise RuntimeError('unsafe backup path')
+        shutil.rmtree(old)
+    print(json.dumps({'role':role,'verified_generation':name,'retained_offhost_copies':min(len(copies),7)}),flush=True)
+
+
+if __name__=='__main__':main()

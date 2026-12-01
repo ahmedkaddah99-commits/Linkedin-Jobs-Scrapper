@@ -10,6 +10,7 @@ from scripts.master_linkedin_jobs_catalog import load_webshare_proxies
 from backend.acquisition.employer_focus import SCOPE_VERSION,review_title_candidate
 from scripts.repair_focus_application_links import recover_link
 from backend.acquisition.employer_rounds import next_batch, finish_member, summary
+from backend.acquisition.catalog_storage_policy import finish_collection_batch
 
 def connect(path):
     path.parent.mkdir(parents=True,exist_ok=True)
@@ -95,15 +96,19 @@ def main():
         prepared={source['source_key']:prepare_source(source,inventory) for source in chosen}
         futures={key:executor.submit(m.collect,row,t,a.output,probe=False,browser=False,exclude_blue_collar=True)
                  for key,row in prepared.items()}
+        batch_failed = False
         for source in chosen:
             source_start=time.monotonic()
             row=prepared[source['source_key']]
             try:
                 result,jobs=futures[source['source_key']].result()
             except Exception as exc:
+                batch_failed = True
                 finish_member(db,round_id,source['source_key'],outcome=type(exc).__name__,seconds=time.monotonic()-source_start,failed=True)
                 continue
             usable=[j for j in jobs if m.canonical(j.get('job_detail_url')) and len(m.plain(j.get('description','')))>=80]
+            if not usable and result['status'] not in ('confirmed_complete','complete','partial','success','no_jobs','complete_zero_confirmed'):
+                batch_failed = True
             at=m.now()
             if usable:
                 record_success(db,row,jobs=len(usable),method=result.get('method',''),coverage=result['status'],evidence=str(a.output/'companies'/(row['rank']+'.json')),at=at,
@@ -132,6 +137,7 @@ def main():
                 try:
                     subprocess.run([sys.executable,str(ROOT/'scripts/import_employer_focus.py'),'--input',str(batch),'--db',str(a.db)],check=True)
                 except subprocess.CalledProcessError:
+                    batch_failed = True
                     due=(datetime.now(timezone.utc)+timedelta(minutes=10)).isoformat()
                     db.execute('UPDATE priority_employers SET next_due_at=?,failures=failures+1 WHERE source_key=?',(due,source['source_key']));db.commit()
                     finish_member(db,round_id,source['source_key'],usable=len(usable),focused=len(focused),outcome='focus_import_failed',seconds=time.monotonic()-source_start,failed=True)
@@ -149,6 +155,8 @@ def main():
             try:shutil.rmtree(cache)
             except OSError as exc:print(json.dumps({'event':'response_cache_cleanup_failed','error':type(exc).__name__}),flush=True)
         print(json.dumps({'event':'round_progress',**summary(db)}),flush=True)
+        if not a.retain_response_cache:
+            finish_collection_batch(a.output, failed=batch_failed)
     if a.export:
         columns=('rank','company_name','career_url','successful_method','last_success_at','usable_jobs','coverage','coverage_limitations')
         m.write_csv(a.export,[{k:r[k] for k in columns} for r in db.execute('SELECT * FROM priority_employers WHERE enabled=1 ORDER BY CAST(rank AS INTEGER)')])

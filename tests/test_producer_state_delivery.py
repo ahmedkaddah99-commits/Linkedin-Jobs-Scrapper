@@ -773,7 +773,7 @@ def test_bulk_company_profile_persists_configured_official_urls_and_occurrences(
     ]
 
 
-def test_bulk_retry_appends_observation_without_duplicate_version_for_unchanged_content(tmp_path):
+def test_bulk_retry_reuses_observation_without_duplicate_version_for_unchanged_content(tmp_path):
     store = SqliteAcquisitionStore(tmp_path / "catalog.sqlite3")
     target = _target(
         {"canonical_company_id": "company-version", "canonical_company_name": "Version Company"},
@@ -808,7 +808,7 @@ def test_bulk_retry_appends_observation_without_duplicate_version_for_unchanged_
     assert target_result["observed"] == 1
     assert target_result["updated"] == 0
     assert target_result["unchanged"] == 1
-    assert observation_count == 2
+    assert observation_count == 1
     assert version_count == 1
 
 

@@ -57,6 +57,7 @@ from backend.acquisition.unified_mapping import UNIFIED_RULE_VERSION
 from backend.database.connection import database_target_info
 from backend.domain.job_identity import canonicalize_url
 from backend.repositories.sqlite_core import _SqliteStore
+from backend.acquisition.catalog_storage_policy import catalog_writer
 
 
 class AcquisitionLeaseLostError(RuntimeError):
@@ -81,6 +82,22 @@ def _catalog_storage_payloads(job: Mapping[str, Any], raw_job: Mapping[str, Any]
     if isinstance(job.get('application_destination'), Mapping):
         raw['application_destination'] = dict(job['application_destination'])
     return payload, raw
+
+
+def _reusable_source_observation(connection, target_id, external_id, content_hash):
+    """Reuse current source content across polls; presence has its own state row."""
+    row = connection.execute('''SELECT o.observation_id,o.payload_json,o.raw_payload_json
+        FROM job_source_observations o
+        JOIN canonical_jobs j ON j.canonical_job_id=o.canonical_job_id
+        JOIN job_posting_versions v ON v.version_id=j.current_version_id
+        LEFT JOIN acquisition_version_quality q ON q.version_id=v.version_id
+        WHERE o.target_id=? AND o.external_job_id=? AND o.content_hash=?
+          AND COALESCE(NULLIF(q.stable_content_hash,''),v.content_hash)=?
+        ORDER BY o.observed_at DESC LIMIT 1''',
+        (target_id,external_id,content_hash,content_hash)).fetchone()
+    if row and _decode(row['payload_json'], {}).get('storage_evidence_key'):
+        return dict(row)
+    return None
 
 
 def _has_field_evidence(record: Mapping[str, Any]) -> bool:
@@ -247,7 +264,7 @@ def _update_publication_task_counts_batched(
         f"""
         WITH published_counts AS (
             SELECT o.target_id, COUNT(DISTINCT pj.canonical_job_id) AS jobs_published
-            FROM job_source_observations o
+            FROM job_source_cycle_observations o
             JOIN acquisition_publication_jobs pj
               ON pj.canonical_job_id=o.canonical_job_id AND pj.publication_id=?
             WHERE o.cycle_id=? {target_filter}
@@ -1601,7 +1618,7 @@ class SqliteAcquisitionStore(_SqliteStore):
 
         now = utc_now_iso()
         staged: list[tuple[Any, ...]] = []
-        archive_inputs: list[tuple[Mapping[str, Any], Mapping[str, Any]]] = []
+        archive_inputs: list[tuple[Mapping[str, Any], Mapping[str, Any], Mapping[str, Any] | None]] = []
         staged_targets: list[tuple[Any, ...]] = []
         snapshot_ids: list[tuple[str, str, str]] = []
         seen: set[tuple[str, str]] = set()
@@ -1689,7 +1706,8 @@ class SqliteAcquisitionStore(_SqliteStore):
                 )
                 job["external_id_source"] = "source_field" if source_external_id else "job_url_fallback"
                 payload_hash = self._payload_hash(job)
-                archive_inputs.append((job, raw_job))
+                reusable = None  # Bulk reuse is resolved by one query below.
+                archive_inputs.append((job, raw_job, reusable))
                 row_number += 1
                 staged.append(
                     (
@@ -1707,7 +1725,7 @@ class SqliteAcquisitionStore(_SqliteStore):
                         self._identity_key(company_name, title, location, original_url),
                         self._identity_signature(company_name, title, location),
                         f"canonical_job_{uuid4().hex}",
-                        f"observation_{uuid4().hex}",
+                        reusable['observation_id'] if reusable else f"observation_{uuid4().hex}",
                         f"version_{uuid4().hex}",
                         title,
                         location,
@@ -1744,10 +1762,39 @@ class SqliteAcquisitionStore(_SqliteStore):
             raise ValueError("All snapshots in a producer ingest batch must belong to one cycle.")
         # Bound archive concurrency and pending work. Verify every source copy
         # before issuing the first staging write.
+        if staged:
+            requests = _json([[row[4],row[7],row[19],row[1]] for row in staged])
+            reused = connection.execute('''WITH requested AS (
+                SELECT json_extract(value,'$[0]') AS target_id,
+                       json_extract(value,'$[1]') AS external_id,
+                       json_extract(value,'$[2]') AS content_hash,
+                       json_extract(value,'$[3]') AS row_number FROM json_each(?))
+                SELECT r.row_number,o.observation_id,o.payload_json,o.raw_payload_json
+                FROM requested r JOIN job_source_observations o ON o.observation_id=(
+                    SELECT prior.observation_id FROM job_source_observations prior
+                    JOIN canonical_jobs j ON j.canonical_job_id=prior.canonical_job_id
+                    JOIN job_posting_versions v ON v.version_id=j.current_version_id
+                    LEFT JOIN acquisition_version_quality q ON q.version_id=v.version_id
+                    WHERE prior.target_id=r.target_id AND prior.external_job_id=r.external_id
+                      AND prior.content_hash=r.content_hash
+                      AND COALESCE(NULLIF(q.stable_content_hash,''),v.content_hash)=r.content_hash
+                    ORDER BY prior.observed_at DESC LIMIT 1)''',(requests,)).fetchall()
+            by_number={row['row_number']:dict(row) for row in reused
+                       if _decode(row['payload_json'],{}).get('storage_evidence_key')}
+            for index,row in enumerate(staged):
+                reusable=by_number.get(row[1])
+                if reusable:
+                    staged[index]=row[:14]+(reusable['observation_id'],)+row[15:]
+                    archive_inputs[index]=(*archive_inputs[index][:2],reusable)
         with ThreadPoolExecutor(max_workers=4) as executor:
             evidence_storage = create_catalog_evidence_storage() if archive_inputs else None
             for start in range(0, len(archive_inputs), 64):
-                results = executor.map(lambda pair: _catalog_storage_payloads(*pair, storage=evidence_storage), archive_inputs[start:start + 64])
+                def preserve(pair):
+                    job, raw_job, reusable = pair
+                    if reusable:
+                        return _decode(reusable['payload_json'], {}), _decode(reusable['raw_payload_json'], {})
+                    return _catalog_storage_payloads(job, raw_job, storage=evidence_storage)
+                results = executor.map(preserve, archive_inputs[start:start + 64])
                 for index, (durable_payload, raw_reference) in enumerate(results, start):
                     row = staged[index]
                     staged[index] = row[:22] + (_json(durable_payload), _json(raw_reference)) + row[24:]
@@ -1790,7 +1837,7 @@ class SqliteAcquisitionStore(_SqliteStore):
                 UPDATE acquisition_ingest_staging AS s
                 SET projection_action='replay'
                 WHERE s.batch_id=? AND EXISTS (
-                    SELECT 1 FROM job_source_observations o
+                    SELECT 1 FROM job_source_cycle_observations o
                     WHERE o.target_id=s.target_id AND o.cycle_id=s.cycle_id
                       AND (o.external_job_id=s.external_job_id OR o.original_url=s.original_url)
                 )
@@ -2313,6 +2360,15 @@ class SqliteAcquisitionStore(_SqliteStore):
             (batch_id,),
         )
         connection.execute(
+            """INSERT OR IGNORE INTO job_source_observation_presence
+                (observation_id,cycle_id,task_id,observed_at)
+                SELECT s.observation_id,s.cycle_id,s.task_id,s.observed_at
+                FROM acquisition_ingest_staging s JOIN job_source_observations o
+                    ON o.observation_id=s.observation_id
+                WHERE s.batch_id=? AND s.projection_action!='replay' AND o.cycle_id!=s.cycle_id""",
+            (batch_id,),
+        )
+        connection.execute(
             """
             INSERT OR IGNORE INTO job_source_states (
                 source_state_id, target_id, canonical_job_id, external_job_id,
@@ -2711,6 +2767,7 @@ class SqliteAcquisitionStore(_SqliteStore):
         connection.execute("DELETE FROM acquisition_ingest_batches WHERE batch_id=?", (batch_id,))
         return {"batch_id": batch_id, "actions": counts, "targets": target_results, "committed_at": now}
 
+    @catalog_writer
     def ingest_snapshots_bulk(
         self,
         snapshots: Iterable[Mapping[str, Any]],
@@ -2779,6 +2836,7 @@ class SqliteAcquisitionStore(_SqliteStore):
 
         return self._run_transaction(ingest)
 
+    @catalog_writer
     def ingest_snapshot(
         self,
         *,
@@ -3142,7 +3200,13 @@ class SqliteAcquisitionStore(_SqliteStore):
                 observation_id = f"observation_{uuid4().hex}"
                 payload_hash = self._payload_hash(job)
                 raw_content_hash = hashlib.sha256(_json(raw_job).encode("utf-8")).hexdigest()
-                durable_payload, raw_reference = _catalog_storage_payloads(job, raw_job)
+                reusable = _reusable_source_observation(connection, target_id, external_id, payload_hash)
+                if reusable:
+                    observation_id = reusable['observation_id']
+                    durable_payload = _decode(reusable['payload_json'], {})
+                    raw_reference = _decode(reusable['raw_payload_json'], {})
+                else:
+                    durable_payload, raw_reference = _catalog_storage_payloads(job, raw_job)
                 connection.execute(
                     """
                     INSERT OR IGNORE INTO job_source_observations (
@@ -3183,6 +3247,14 @@ class SqliteAcquisitionStore(_SqliteStore):
                     (target_id, cycle_id, external_id),
                 ).fetchone()
                 observation_id = str(persisted_observation["observation_id"]) if persisted_observation else observation_id
+                if reusable:
+                    connection.execute(
+                        """INSERT OR IGNORE INTO job_source_observation_presence
+                        (observation_id,cycle_id,task_id,observed_at)
+                        SELECT observation_id,?,?,? FROM job_source_observations
+                        WHERE observation_id=? AND cycle_id!=?""",
+                        (cycle_id,task_id,now,observation_id,cycle_id),
+                    )
                 prior_observation = connection.execute(
                     """
                     SELECT observation_id, canonical_job_id, target_id
@@ -3961,13 +4033,13 @@ class SqliteAcquisitionStore(_SqliteStore):
             if include_previous else ""
         )
         changed_join = (
-            "JOIN (SELECT DISTINCT o.canonical_job_id FROM job_source_observations o "
+            "JOIN (SELECT DISTINCT o.canonical_job_id FROM job_source_cycle_observations o "
             f"WHERE {target_scope} AND o.cycle_id=?) batch_jobs "
             "ON batch_jobs.canonical_job_id=j.canonical_job_id"
             if not include_previous else ""
         )
         candidate_scope = (
-            "AND (EXISTS (SELECT 1 FROM job_source_observations o "
+            "AND (EXISTS (SELECT 1 FROM job_source_cycle_observations o "
             "WHERE o.canonical_job_id=j.canonical_job_id "
             f"AND {target_scope} AND o.cycle_id=?) {previous_scope})"
             if include_previous else ""
@@ -3990,15 +4062,19 @@ class SqliteAcquisitionStore(_SqliteStore):
                                     {_publication_payload_sql()} AS version_payload_json,
                                     latest_o.external_job_id AS source_job_id,
                                     latest_o.source_ats AS source_ats,
-                                    latest_o.observed_at AS observation_observed_at,
+                                    COALESCE((SELECT p.observed_at FROM job_source_observation_presence p
+                                        WHERE p.observation_id=latest_o.observation_id ORDER BY p.observed_at DESC LIMIT 1),
+                                        latest_o.observed_at) AS observation_observed_at,
                                     latest_o.target_id AS source_target_id,
-                                    latest_o.task_id AS source_task_id
+                                    COALESCE((SELECT p.task_id FROM job_source_observation_presence p
+                                        WHERE p.observation_id=latest_o.observation_id ORDER BY p.observed_at DESC LIMIT 1),
+                                        latest_o.task_id) AS source_task_id
                     FROM canonical_jobs j
                     {changed_join}
                     JOIN canonical_companies c ON c.company_id = j.company_id
                     LEFT JOIN job_posting_versions v ON v.version_id = j.current_version_id
                     LEFT JOIN job_source_observations latest_o ON latest_o.observation_id = (
-                        SELECT o.observation_id FROM job_source_observations o
+                        SELECT o.observation_id FROM job_source_cycle_observations o
                         WHERE o.canonical_job_id = j.canonical_job_id
                         ORDER BY o.observed_at DESC, o.observation_id DESC LIMIT 1
                     )
@@ -4114,7 +4190,7 @@ class SqliteAcquisitionStore(_SqliteStore):
                     decoded = _decode(previous["snapshot_json"], []) if previous else []
                     previous_snapshot = [dict(item) for item in decoded if isinstance(item, Mapping)]
                 changed_rows = connection.execute(
-                    f"SELECT DISTINCT o.canonical_job_id FROM job_source_observations o "
+                    f"SELECT DISTINCT o.canonical_job_id FROM job_source_cycle_observations o "
                     f"WHERE o.cycle_id=? AND {target_scope}",
                     (cycle_id, *target_scope_params),
                 ).fetchall()
@@ -4650,25 +4726,25 @@ class SqliteAcquisitionStore(_SqliteStore):
                                 COALESCE(v.description, '') AS version_description,
                                 COALESCE(v.location, '') AS version_location,
                                 COALESCE(v.payload_json, '{{}}') AS version_payload_json,
-                                (SELECT o.external_job_id FROM job_source_observations o
+                                (SELECT o.external_job_id FROM job_source_cycle_observations o
                                  WHERE o.canonical_job_id = j.canonical_job_id
                                  ORDER BY o.observed_at DESC, o.observation_id DESC LIMIT 1) AS source_job_id,
-                                (SELECT o.source_ats FROM job_source_observations o
+                                (SELECT o.source_ats FROM job_source_cycle_observations o
                                  WHERE o.canonical_job_id = j.canonical_job_id
                                  ORDER BY o.observed_at DESC, o.observation_id DESC LIMIT 1) AS source_ats,
-                                (SELECT o.observed_at FROM job_source_observations o
+                                (SELECT o.observed_at FROM job_source_cycle_observations o
                                  WHERE o.canonical_job_id = j.canonical_job_id
                                  ORDER BY o.observed_at DESC, o.observation_id DESC LIMIT 1) AS observation_observed_at,
-                                (SELECT o.target_id FROM job_source_observations o
+                                (SELECT o.target_id FROM job_source_cycle_observations o
                                  WHERE o.canonical_job_id = j.canonical_job_id
                                  ORDER BY o.observed_at DESC, o.observation_id DESC LIMIT 1) AS source_target_id,
-                                (SELECT o.task_id FROM job_source_observations o
+                                (SELECT o.task_id FROM job_source_cycle_observations o
                                  WHERE o.canonical_job_id = j.canonical_job_id
                                  ORDER BY o.observed_at DESC, o.observation_id DESC LIMIT 1) AS source_task_id
                 FROM canonical_jobs j
                 JOIN canonical_companies c ON c.company_id = j.company_id
                 LEFT JOIN job_posting_versions v ON v.version_id = j.current_version_id
-                JOIN job_source_observations o ON o.canonical_job_id = j.canonical_job_id
+                JOIN job_source_cycle_observations o ON o.canonical_job_id = j.canonical_job_id
                 WHERE {target_scope} AND o.cycle_id = ?
                   AND j.lifecycle_state IN ('active', 'stale', 'reposted')
                 ORDER BY j.title, j.canonical_job_id
@@ -4719,7 +4795,7 @@ class SqliteAcquisitionStore(_SqliteStore):
                     """
                     SELECT COUNT(DISTINCT pj.canonical_job_id) AS count
                     FROM acquisition_publication_jobs pj
-                    JOIN job_source_observations o ON o.canonical_job_id = pj.canonical_job_id
+                    JOIN job_source_cycle_observations o ON o.canonical_job_id = pj.canonical_job_id
                     WHERE pj.publication_id=? AND o.target_id=? AND o.cycle_id=?
                     """,
                     (publication_id, target_id, cycle_id),
@@ -5666,7 +5742,7 @@ class SqliteAcquisitionStore(_SqliteStore):
                        JOIN acquisition_publication_head ph ON ph.publication_id=pj.publication_id AND ph.head_id=1
                        WHERE pj.canonical_job_id=j.canonical_job_id
                    ) AS is_live
-            FROM job_source_observations o
+            FROM job_source_cycle_observations o
             JOIN admin_job_imports i ON i.cycle_id=o.cycle_id
             JOIN canonical_jobs j ON j.canonical_job_id=o.canonical_job_id
             JOIN canonical_companies c ON c.company_id=j.company_id
@@ -8192,7 +8268,7 @@ class SqliteAcquisitionStore(_SqliteStore):
                     """
                     SELECT d.canonical_job_id
                     FROM admin_job_review_decisions d
-                    JOIN job_source_observations o ON o.canonical_job_id=d.canonical_job_id AND o.cycle_id=?
+                    JOIN job_source_cycle_observations o ON o.canonical_job_id=d.canonical_job_id AND o.cycle_id=?
                     WHERE d.import_id=? AND d.decision='approved'
                     """,
                     (cycle_id, str(import_id)),

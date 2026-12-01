@@ -1,5 +1,5 @@
 """Durable full-list collection rounds; source absence never closes vacancies."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 
 
@@ -18,6 +18,9 @@ def initialize(db):
         usable_jobs INTEGER NOT NULL DEFAULT 0, focus_jobs INTEGER NOT NULL DEFAULT 0,
         outcome TEXT NOT NULL DEFAULT '', duration_seconds REAL NOT NULL DEFAULT 0,
         PRIMARY KEY(round_id,source_key));
+      CREATE TABLE IF NOT EXISTS employer_collection_totals(
+        id INTEGER PRIMARY KEY CHECK(id=1), rounds_completed INTEGER NOT NULL DEFAULT 0);
+      INSERT OR IGNORE INTO employer_collection_totals(id) VALUES(1);
     ''')
 
 
@@ -25,6 +28,14 @@ def next_batch(db, limit):
     """Caller holds the existing exclusive collector lock across the batch."""
     initialize(db)
     with db:
+        cutoff=(datetime.now(timezone.utc)-timedelta(days=7)).isoformat()
+        old=[r[0] for r in db.execute('''SELECT round_id FROM employer_collection_rounds
+            WHERE finished_at<? AND round_id NOT IN
+            (SELECT round_id FROM employer_collection_rounds ORDER BY round_id DESC LIMIT 2)''',(cutoff,))]
+        if old:
+            db.executemany('DELETE FROM employer_collection_round_members WHERE round_id=?',[(r,) for r in old])
+            db.executemany('DELETE FROM employer_collection_rounds WHERE round_id=?',[(r,) for r in old])
+            db.execute('UPDATE employer_collection_totals SET rounds_completed=rounds_completed+? WHERE id=1',(len(old),))
         active = db.execute('SELECT round_id FROM employer_collection_rounds WHERE finished_at IS NULL ORDER BY round_id LIMIT 1').fetchone()
         if active:
             round_id = active[0]
@@ -56,7 +67,7 @@ def summary(db):
     if not row:
         return {'rounds_completed':0}
     result = dict(row)
-    result['rounds_completed'] = db.execute('SELECT count(*) FROM employer_collection_rounds WHERE finished_at IS NOT NULL').fetchone()[0]
+    result['rounds_completed'] = db.execute('SELECT count(*) FROM employer_collection_rounds WHERE finished_at IS NOT NULL').fetchone()[0]+db.execute('SELECT rounds_completed FROM employer_collection_totals WHERE id=1').fetchone()[0]
     result['states'] = dict(db.execute('SELECT state,count(*) FROM employer_collection_round_members WHERE round_id=? GROUP BY state',(row['round_id'],)))
     result['usable_jobs'],result['focus_jobs'] = db.execute('SELECT COALESCE(sum(usable_jobs),0),COALESCE(sum(focus_jobs),0) FROM employer_collection_round_members WHERE round_id=?',(row['round_id'],)).fetchone()
     result['duration_seconds'] = (datetime.fromisoformat(row['finished_at'] or now())-datetime.fromisoformat(row['started_at'])).total_seconds()

@@ -19,6 +19,20 @@ def test_roundtrip_deterministic_and_deduplicated(tmp_path):
     assert storage.get(reference['storage_evidence_key']) == other.get(reference['storage_evidence_key'])
 
 
+def test_collector_timestamps_and_relative_age_do_not_create_new_objects(tmp_path):
+    storage = LocalObjectStorage(tmp_path)
+    original = {'title': 'Engineer', 'date_collected': '2026-11-30',
+                'source_timestamps': {'posted_age_hours': 24, 'posted_at': '2026-11-29'},
+                'source_raw_payload': {'salary': 50000, 'date_collected': '2026-11-30'}}
+    later = {**original, 'date_collected': '2026-12-01',
+             'source_timestamps': {'posted_age_hours': 48, 'posted_at': '2026-11-29'},
+             'source_raw_payload': {'salary': 50000, 'date_collected': '2026-12-01'}}
+    first = archive_catalog_evidence(original, storage=storage)
+    assert archive_catalog_evidence(later, storage=storage) == first
+    assert archive_catalog_evidence({**later, 'title': 'Senior Engineer'}, storage=storage) != first
+    assert restore_catalog_evidence(first, storage)['raw_payload']['salary'] == 50000
+
+
 def test_missing_corrupt_and_existing_corrupt_fail(tmp_path):
     storage = LocalObjectStorage(tmp_path)
     reference = archive_catalog_evidence({'title': 'job'}, {'id': 42}, storage)

@@ -20,6 +20,20 @@ _ARCHIVE_LOCKS = tuple(RLock() for _ in range(64))
 _COLLECTION_KEYS = frozenset({"observed_at", "observation_timestamp", "source_observation_id", "observation_id", "cycle_id", "task_id"})
 
 
+def _archive_content_payload(value: Any) -> Any:
+    """Collection time and derived age belong to the poll, not source content.
+
+    Absolute employer posting/update dates and source-owned observed_at survive.
+    Existing v1 archives remain readable; only new envelope hashes change.
+    """
+    if isinstance(value, Mapping):
+        return {key: _archive_content_payload(item) for key, item in value.items()
+                if key not in {'date_collected', 'posted_age_hours', 'raw_record_file'}}
+    if isinstance(value, (list, tuple)):
+        return [_archive_content_payload(item) for item in value]
+    return value
+
+
 def _semantic_payload(value: Any, *, company_urls: bool = False, normalized_mapping: bool = False) -> Any:
     if isinstance(value, Mapping):
         return {key: (item if key == "source_raw_payload" else _semantic_payload(item,
@@ -82,7 +96,9 @@ def archive_catalog_evidence(payload: Mapping[str, Any], raw_payload: Mapping[st
     if raw_payload is None:
         source = payload.get("source_raw_payload")
         raw_payload = source if isinstance(source, Mapping) else _semantic_payload(payload)
-    envelope = {"schema_version": 1, "payload": _semantic_payload(payload), "raw_payload": dict(raw_payload)}
+    envelope = {"schema_version": 1,
+                "payload": _archive_content_payload(_semantic_payload(payload)),
+                "raw_payload": _archive_content_payload(raw_payload)}
     body = json.dumps(envelope, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
     if len(body) > MAX_EVIDENCE_BYTES:
         raise CatalogEvidenceError("Catalog evidence exceeds size limit")

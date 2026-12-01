@@ -1,0 +1,68 @@
+"""Persistent, bounded database/object/file retention; dry-run unless --apply."""
+import argparse
+import json
+import os
+from pathlib import Path
+import sys
+import time
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from backend.acquisition.catalog_storage_policy import (
+    prune_observations, collect_evidence_garbage, prune_operational_files,
+    prune_versions, prune_cycle_history,
+    effective_service_environment,
+)
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('mode',choices=['database','objects','files'])
+    parser.add_argument('--db',type=Path,required=True)
+    parser.add_argument('--apply',action='store_true')
+    parser.add_argument('--max-seconds',type=int,default=120)
+    parser.add_argument('--state-dir',type=Path,default=Path('/var/lib/runr/storage-policy'))
+    args=parser.parse_args()
+    args.state_dir.mkdir(parents=True,exist_ok=True)
+    if args.apply:
+        if not os.getenv('RUNR_CATALOG_MAINTENANCE_LOCK'):
+            raise RuntimeError('shared ingestion/maintenance lock must be configured')
+        recovery=json.loads((args.state_dir/'recovery-verified.json').read_text())
+        if not recovery.get('full_offhost_readback_verified') or time.time()-recovery['verified_at']>7*86400:
+            raise RuntimeError('a verified off-host recovery copy within seven days is required')
+    if args.mode=='database':
+        receipt=prune_observations(args.db,apply=args.apply,max_seconds=args.max_seconds)
+        receipt['versions']=prune_versions(args.db,apply=args.apply)
+        receipt['cycles']=prune_cycle_history(args.db,apply=args.apply)
+        if args.apply:
+            rollup=args.state_dir/'cycle-rollups.json'
+            totals=json.loads(rollup.read_text()) if rollup.exists() else {'all_time':[0]*6,'days':{}}
+            for day,*values in receipt['cycles']['daily_rollups']:
+                values=[v or 0 for v in values]
+                totals['all_time']=[a+b for a,b in zip(totals['all_time'],values)]
+                totals['days'][day]=[a+b for a,b in zip(totals['days'].get(day,[0]*6),values)]
+            totals['days']=dict(sorted(totals['days'].items())[-30:])
+            temporary=rollup.with_suffix('.tmp');temporary.write_text(json.dumps(totals));temporary.replace(rollup)
+    elif args.mode=='objects':
+        import boto3
+        from botocore.config import Config
+        if args.apply:
+            evidence=json.loads((args.state_dir/'evidence-recovery-verified.json').read_text())
+            if not evidence.get('full_offhost_readback_verified'):raise RuntimeError('evidence recovery archive required')
+        env=effective_service_environment('runr-api-candidate.service')
+        client=boto3.client('s3',endpoint_url=env['S3_ENDPOINT_URL'],
+            aws_access_key_id=env['S3_ACCESS_KEY_ID'],aws_secret_access_key=env['S3_SECRET_ACCESS_KEY'],
+            region_name=env.get('S3_REGION','auto'),config=Config(
+                signature_version='s3v4',s3={'addressing_style':'path'},
+                connect_timeout=5,read_timeout=30,retries={'max_attempts':2}))
+        receipt=collect_evidence_garbage(args.db,client,env['S3_BUCKET'],
+            apply=args.apply,max_seconds=args.max_seconds,cursor_path=args.state_dir/'object-cursor.json')
+    else:
+        receipt=prune_operational_files(apply=args.apply)
+    receipt.update(mode=args.mode,finished_at=time.time())
+    target=args.state_dir/(args.mode+'-latest.json');temporary=target.with_suffix('.tmp')
+    temporary.write_text(json.dumps(receipt,indent=2));temporary.replace(target)
+    print(json.dumps(receipt),flush=True)
+
+
+if __name__=='__main__':main()

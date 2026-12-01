@@ -63,6 +63,11 @@ def test_unchanged_recollection_does_not_create_a_repair_version(tmp_path, monke
     second['jobs'][0]['last_seen_at'] = second['observed_at']
     store.ingest_snapshots_bulk([second])
     with store._connect() as connection:
+        assert connection.execute('SELECT count(*) FROM job_source_observations').fetchone()[0] == 1
+        membership = connection.execute('SELECT cycle_id,observed_at FROM job_source_cycle_observations ORDER BY observed_at').fetchall()
+        assert [(r[0],r[1]) for r in membership] == [('first',first['observed_at']),('second',second['observed_at'])]
+        assert connection.execute('SELECT last_seen_at FROM canonical_jobs').fetchone()[0] == second['observed_at']
+        assert connection.execute('SELECT last_seen_at FROM job_source_states').fetchone()[0] == second['observed_at']
         assert connection.execute('SELECT count(*) FROM job_posting_versions').fetchone()[0] == 1
         assert connection.execute("SELECT count(*) FROM acquisition_field_provenance WHERE state IN ('unknown','missing') AND raw_value_json IN ('null','[]','{}','\"\"') AND normalized_value_json IN ('null','[]','{}','\"\"') AND evidence_json IN ('null','[]','{}','\"\"')").fetchone()[0] == 0
         outputs = connection.execute('SELECT output_json FROM acquisition_rule_outputs').fetchall()
