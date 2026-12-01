@@ -17,8 +17,10 @@ def main():
     user_id = 'parity_probe_' + uuid4().hex
     store = AlertStore()
     results = {}
+    created = False
     try:
-        app.upsert_user(UserRecord(user_id=user_id, email=user_id + '@example.invalid', role='user'))
+        app.upsert_user(UserRecord(user_id=user_id, email=user_id + '@example.invalid', role='editor'))
+        created = True
         _, token = app.issue_api_token(user_id=user_id, name='temporary parity smoke', expires_at=utc_plus_seconds(600))
         def request(method, path, body=None):
             payload = None if body is None else json.dumps(body).encode()
@@ -46,7 +48,8 @@ def main():
         with store.connection() as connection:
             for table in ('subscriptions','deliveries','attempts'):
                 connection.execute(f'DELETE FROM {table} WHERE user_id=?',(user_id,))
-        app.repositories.auth_repository.delete_user(user_id)
+        if created:
+            app.repositories.auth_repository.delete_user(user_id)
         store.backup(app.object_storage)
     print(json.dumps({'state':'passed','checks':results}))
 
