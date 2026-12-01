@@ -1,0 +1,23 @@
+[Unit]
+Description=Runr opt-in saved-search job alerts
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=runr
+Group=runr
+WorkingDirectory=/opt/runr
+EnvironmentFile=/etc/runr/job-alerts-runtime.env
+EnvironmentFile=-/etc/runr/jobright-parity.env
+ExecStart=/opt/runr/.venv/bin/python -m scripts.deliver_job_alerts
+TimeoutStartSec=10min
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/runr /opt/runr/data
+
+[Install]
+WantedBy=multi-user.target

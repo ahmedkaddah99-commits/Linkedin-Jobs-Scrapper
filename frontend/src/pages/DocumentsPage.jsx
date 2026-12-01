@@ -14,7 +14,7 @@ const tabs = [
   { id: RESUMES_TAB, label: "Resumes", icon: "description" },
   { id: COVER_LETTERS_TAB, label: "Motivation Letters", icon: "article" },
   { id: MASTER_CV_TAB, label: "Master CV", icon: "auto_awesome" },
-  { id: TEMPLATES_TAB, label: "Templates", icon: "dashboard_customize" },
+  { id: TEMPLATES_TAB, label: "Resume designs", icon: "dashboard_customize" },
 ];
 
 function normalizedDocumentValue(document, key) {
@@ -24,7 +24,11 @@ function normalizedDocumentValue(document, key) {
 function documentTab(document) {
   const assetKind = normalizedDocumentValue(document, "asset_kind");
   const sourceOrigin = normalizedDocumentValue(document, "source_origin");
-  if (sourceOrigin !== "upload") return "";
+  const documentType = normalizedDocumentValue(document, "document_type");
+  if (sourceOrigin !== "upload") {
+    if (["cv", "resume", "tailored_cv"].includes(documentType)) return RESUMES_TAB;
+    if (["cover_letter", "motivation_letter"].includes(documentType)) return COVER_LETTERS_TAB;
+  }
   if (assetKind === "workspace_cv") return RESUMES_TAB;
   if (["cover_letter", "motivation_letter"].includes(assetKind)) {
     return COVER_LETTERS_TAB;
@@ -73,7 +77,7 @@ function triggerDownload(blob, fileName) {
 }
 
 function Icon({ children, className = "" }) {
-  return <span className={["material-symbols-outlined", className].join(" ")}>{children}</span>;
+  return <span aria-hidden="true" className={["material-symbols-outlined", className].join(" ")}>{children}</span>;
 }
 
 function ActionCard({ description, icon, label, onClick }) {
@@ -92,17 +96,17 @@ function ActionCard({ description, icon, label, onClick }) {
 function EmptyState({ tab, onCreate }) {
   const copy = tab === COVER_LETTERS_TAB
     ? {
-      title: "Create your first motivation letter!",
-      body: "Get started with a personalized motivation letter that highlights your qualifications.",
+      title: "Prepare your first cover letter",
+      body: "Choose a job to create a tailored draft, or use Upload to add an existing letter.",
     }
     : tab === TEMPLATES_TAB
       ? {
-        title: "Create your first template!",
-        body: "Build a reusable document template for your next application.",
+        title: "Design your resume",
+        body: "Choose a resume layout and edit it in CV Studio.",
       }
       : {
-        title: "Create your first resume!",
-        body: "Upload a resume or start tailoring one for your next opportunity.",
+        title: "Upload your first resume",
+        body: "Add a PDF, DOCX or text resume, then choose a job to tailor your application.",
       };
 
   return (
@@ -146,6 +150,15 @@ export default function DocumentsPage() {
     { cacheKey: "documents:all", staleMs: 30000, backgroundRefresh: true },
   );
 
+  const primaryPreference = useApiResource(() => request("/resume-preference"), [request], {cacheKey:"resume-preference",staleMs:30000});
+  const [primaryBusy,setPrimaryBusy] = useState(false);
+  const primaryAssetId = primaryPreference.data?.asset_id || "";
+  async function makePrimary(document) {
+    setPrimaryBusy(true);setActionState({message:"",error:""});
+    try {const result=await request("/resume-preference",{method:"PUT",body:{asset_id:document.asset_id}});primaryPreference.setData(result);setOpenMenuId("");setActionState({message:"Primary resume updated. It will be selected when preparing an application.",error:""});}
+    catch(e){setActionState({message:"",error:e.message || "Unable to set the primary resume."});}
+    finally{setPrimaryBusy(false);}
+  }
   const allDocuments = documentsPayload?.documents || [];
   const visibleDocuments = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -280,8 +293,8 @@ export default function DocumentsPage() {
   }
 
   function createCoverLetter() {
-    setActiveTab(COVER_LETTERS_TAB);
-    openUpload("cover_letter");
+    const jobId = searchParams.get("job");
+    navigate(jobId ? `/jobs/${encodeURIComponent(jobId)}?prepare=1&task=letter` : "/jobs", {state:{preparationTask:"letter"}});
   }
 
   function createResume() {
@@ -307,7 +320,8 @@ export default function DocumentsPage() {
   }
 
   function answerQuestions() {
-    navigate("/career-evidence");
+    const jobId = searchParams.get("job");
+    navigate(jobId ? `/jobs/${encodeURIComponent(jobId)}?prepare=1&task=answer` : "/jobs", {state:{preparationTask:"answer"}});
   }
 
   return (
@@ -325,16 +339,18 @@ export default function DocumentsPage() {
       />
 
       <header className="documents-page__header">
-        <h1>My Documents</h1>
-        <p>Manage and tailor all of your job search documents here.</p>
+        <h1>My Resumes</h1>
+        <p>Upload and manage your resumes. Select a job to tailor your application.</p>
       </header>
 
-      <section aria-label="Create a document" className="documents-action-grid">
-        <ActionCard description="Craft and tailor to a job description" icon="description" label="New Resume" onClick={createResume} />
-        <ActionCard description="Create and customize with AI" icon="article" label="New Motivation Letter" onClick={createCoverLetter} />
-        <ActionCard description="Capture the complete record of your career" icon="auto_awesome" label="Master CV" onClick={createMasterCv} />
-        <ActionCard description="Create a reusable cover letter template" icon="dashboard_customize" label="New Template" onClick={createTemplate} />
-        <ActionCard description="Generate tailored responses to application questions" icon="question_answer" label="Question Response" onClick={answerQuestions} />
+      <section aria-label="Document actions" className="documents-action-grid">
+        <ActionCard description="Add a PDF, DOCX or text resume" icon="upload" label="Upload resume" onClick={createResume} />
+        <details className="documents-secondary-tools"><summary>More tools</summary><div>
+        <button type="button" onClick={createCoverLetter}>Create tailored cover letter — choose a job</button>
+        <button type="button" onClick={answerQuestions}>Answer an application question — choose a job</button>
+        <button type="button" onClick={createTemplate}>Design resume</button>
+        <button type="button" onClick={createMasterCv}>Manage master career record</button>
+        </div></details>
       </section>
 
       <nav aria-label="Document types" className="documents-tabs">
@@ -405,7 +421,7 @@ export default function DocumentsPage() {
                     <button className="documents-file-icon" onClick={() => setPreviewDocument(document)} title="Preview document" type="button"><Icon>{documentExtension(document) === "PDF" ? "picture_as_pdf" : "description"}</Icon></button>
                     <button className="documents-name-button" onClick={() => setPreviewDocument(document)} type="button">
                       <strong>{documentName(document)}</strong>
-                      <span><em className={documentStatus(document) === "Ready" ? "is-ready" : ""}>{documentSource(document)}</em><em>{documentExtension(document)}</em>{document.asset_kind === "workspace_cv" ? <em>Default</em> : null}</span>
+                      <span><em className={documentStatus(document) === "Ready" ? "is-ready" : ""}>{documentSource(document)}</em><em>{documentExtension(document)}</em>{document.asset_id && document.asset_id === primaryAssetId ? <em>Primary</em> : null}<em>{documentStatus(document)}</em>{document.target_job_title || document.job_title ? <em>{document.target_job_title || document.job_title}</em> : null}</span>
                     </button>
                   </div>
                   <span className="documents-date-cell">{formatDateTime(document.created_at)}</span>
@@ -415,7 +431,7 @@ export default function DocumentsPage() {
                     <span className="documents-row-actions__divider" />
                     <div className="documents-row-menu">
                       <button aria-expanded={openMenuId === document.document_id} className="documents-more-button" onClick={() => setOpenMenuId((current) => current === document.document_id ? "" : document.document_id)} type="button">More <Icon>expand_more</Icon></button>
-                      {openMenuId === document.document_id ? <div className="documents-row-menu__popup"><button onClick={() => setPreviewDocument(document)} type="button"><Icon>visibility</Icon>Preview</button><button onClick={() => void downloadDocument(document)} type="button"><Icon>download</Icon>Download</button><button onClick={() => void deleteDocument(document)} type="button"><Icon>delete_outline</Icon>Delete</button></div> : null}
+                      {openMenuId === document.document_id ? <div className="documents-row-menu__popup">{document.asset_kind === "workspace_cv" && document.asset_id !== primaryAssetId ? <button type="button" disabled={primaryBusy} onClick={() => void makePrimary(document)}>Set as primary resume</button> : null}<button onClick={() => setPreviewDocument(document)} type="button"><Icon>visibility</Icon>Preview</button><button onClick={() => void downloadDocument(document)} type="button"><Icon>download</Icon>Download</button><button onClick={() => void deleteDocument(document)} type="button"><Icon>delete_outline</Icon>Delete</button></div> : null}
                     </div>
                   </div>
                 </div>

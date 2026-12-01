@@ -226,3 +226,8 @@ Generation preserves identity, employers, titles, dates, unselected sections, an
 Generation uses the existing Pro gate. `CV_CUSTOMIZATION_PREVIEW_USER_ID` plus `CV_CUSTOMIZATION_PREVIEW_JOB_ID` may grant one specifically scoped owner-requested preview without changing billing. Both must match. The owner preview is configured for the PERI Senior Consultant S&OP & SAP IBP role. `DEEPSEEK_API_KEY` is required; optional `DEEPSEEK_CV_CUSTOMIZATION_MODEL` defaults to `deepseek-chat`. No schema migration or worker change is needed.
 
 Verification and live reference links: [CV assistance refinement report](../../reports/cv-assistance-refinement-2026-10-11.md).
+
+
+## Jobright reference experience (2026-12-01)
+
+POST /cv-customization/letter, /answer and /assistant reuse owned resume resolution, revision conflict, paid entitlement and concurrency checks. Outputs require exact resume evidence and explicit review; they never submit applications. GET/PUT /resume-preference stores an owned uploaded-resume ID in account metadata using a narrow atomic JSON update. Documents shows one Primary badge, generated artifacts and real processing status. Job-specific drafts stay device-local; source changes clear generated output. See [implementation and release evidence](../../reports/jobright-parity-2026-12-01.md).

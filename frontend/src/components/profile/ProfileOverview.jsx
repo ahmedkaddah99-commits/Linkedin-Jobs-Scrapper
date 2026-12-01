@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { employmentQuestions } from "../../lib/profileEditor";
 import ProfilePage from "../../pages/ProfilePage";
 
@@ -13,6 +13,12 @@ export default function ProfileOverview({ settings, preferences, onSaved }) {
   const dialog = useRef(null);
   const opener = useRef(null);
   const profile = settings?.profile || {};
+  const {hash} = useLocation();
+  useEffect(() => {
+    if (!hash.startsWith('#profile-')) return;
+    const frame = requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({block:'start'}));
+    return () => cancelAnimationFrame(frame);
+  }, [hash]);
   const [activeSection, setActiveSection] = useState("personal");
   useEffect(() => {
     function trackSection() {

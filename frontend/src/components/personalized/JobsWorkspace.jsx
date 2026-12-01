@@ -31,6 +31,8 @@ import AccountSetupPanel from "./AccountSetupPanel";
 import JobConnections from "./JobConnections";
 import ExternalJobImport from "./ExternalJobImport";
 import { matchLabel, matchScore } from "../../lib/profileJobMatch";
+import { companySummary, jobLocations, matchCoverage, salaryText, workModelLabel } from "../../lib/jobCardPresentation";
+import ApplicationPreparation from "./ApplicationPreparation";
 
 const NETWORK_ITEMS = [
   ["hiring", "People hiring for this team", "Recruiters & hiring leads", "work"],
@@ -44,7 +46,7 @@ const NETWORK_ITEMS = [
 const JOBS_FEED_TIMEOUT_MS = 20000;
 
 function Icon({ children, className = "", ...props }) {
-  return <span className={["material-symbols-outlined", className].join(" ")} {...props}>{children}</span>;
+  return <span aria-hidden="true" className={["material-symbols-outlined", className].join(" ")} {...props}>{children}</span>;
 }
 
 function CompanyMark({ company, large = false, logoUrl = "", monogram = "" }) {
@@ -66,26 +68,18 @@ function FilterPill({ icon, label, onChange, options, value }) {
   </label>;
 }
 
-function JobListCard({ isSaved, job, onSave, onSelect, selected }) {
-  const arrangement = job.workArrangement === "onsite" ? "On-site" : job.workArrangement === "unknown" ? "Unknown" : job.workArrangement;
-  return <article className={["jobs-list-card", selected ? "is-selected" : ""].join(" ")}>
-    <button className="jobs-list-card__select" onClick={onSelect} type="button">
-      <div className="jobs-list-card__score"><strong>{matchScore(job.matchIntelligence?.score)}</strong><span>{matchLabel(job.matchIntelligence)}</span></div>
-      <div className="jobs-list-card__company"><CompanyMark company={job.company} logoUrl={job.companyLogoUrl} monogram={job.companyMonogram || job.companyProfile?.monogram} /><span>{job.company}</span></div>
-      <strong>{job.title}</strong>
-      <div className="jobs-list-card__meta">
-        {jobSeniorityLabel(job) ? <span><Icon>stairs</Icon>{jobSeniorityLabel(job)}</span> : null}
-        {availabilityLabel(job.availability) ? <span className="jobs-availability-tag" data-state={job.availability?.state}><Icon>info</Icon>{availabilityLabel(job.availability)}</span> : null}
-        <span><Icon>schedule</Icon>{employmentTypeLabel(job.employmentType) || "Job type unspecified"}</span>
-        {formatPostingAge(job.publishedAt) ? <span>{formatPostingAge(job.publishedAt)}</span> : null}
-        <span><Icon>location_on</Icon>{job.location}</span>
-        <span><Icon>{job.workArrangement === "remote" ? "wifi" : job.workArrangement === "hybrid" ? "sync_alt" : "business"}</Icon>{arrangement}</span>
-        {job.applicantLabel !== "Unknown" ? <span><Icon>groups</Icon>{job.applicantLabel}</span> : null}
-      </div>
+export function JobListCard({ isSaved, job, onSave, onSelect, onPrepare, selected, saving = false }) {
+  const locations = jobLocations(job.location), arrangement = workModelLabel(job.workArrangement);
+  const pay = salaryText(job), summary = companySummary(job), match = job.matchIntelligence || {};
+  const scored = typeof match.score === "number" && Number.isFinite(match.score);
+  return <article className={["jobs-list-card", "reference-job-card", selected ? "is-selected" : ""].join(" ")}>
+    <button className="reference-job-card__open" onClick={onSelect} type="button" aria-label={`View ${job.title} at ${job.company}`}>
+      <CompanyMark company={job.company} logoUrl={job.companyLogoUrl} monogram={job.companyMonogram} large />
+      <div className="reference-job-card__summary"><div className="reference-job-card__eyebrow"><span>{job.company}</span>{formatPostingAge(job.publishedAt) ? <time className="reference-age">{formatPostingAge(job.publishedAt)}</time> : null}</div><h2>{job.title}</h2>{summary ? <p className="reference-company-summary">{summary}</p> : null}
+      <div className="reference-job-card__facts">{locations.length ? <span title={locations.join("; ")}><Icon>location_on</Icon>{locations[0]}{locations.length > 1 ? ` +${locations.length - 1} more` : ""}</span> : null}{employmentTypeLabel(job.employmentType) ? <span><Icon>schedule</Icon>{employmentTypeLabel(job.employmentType)}</span> : null}{arrangement ? <span><Icon>home_work</Icon>{arrangement}</span> : null}{jobSeniorityLabel(job) ? <span><Icon>stairs</Icon>{jobSeniorityLabel(job)}</span> : null}{pay ? <span><Icon>payments</Icon>{pay}</span> : null}</div></div>
+      <div className={`reference-match ${scored ? "" : "reference-match--pending"}`}><strong>{scored ? matchScore(match.score) : "—"}</strong><span>{matchLabel(match)}</span>{matchCoverage(match) ? <small>{matchCoverage(match)}</small> : null}</div>
     </button>
-    <button aria-label={isSaved ? `Unsave ${job.title}` : `Save ${job.title}`} aria-pressed={isSaved} className={["jobs-list-card__save", isSaved ? "is-saved" : ""].join(" ")} onClick={() => onSave(job)} type="button">
-      <Icon style={isSaved ? { fontVariationSettings: "'FILL' 1" } : undefined}>bookmark</Icon>
-    </button>
+    <footer className="reference-job-card__footer"><div>{job.applicantLabel !== "Unknown" ? <span>{job.applicantLabel}</span> : null}{job.availability?.state === "deleted" ? <span className="reference-unavailable">Deleted at source</span> : job.availability?.state !== "active" ? <span title="The employer's current availability has not been verified">Availability unverified</span> : null}</div><div><button aria-label={isSaved ? `Unsave ${job.title}` : `Save ${job.title}`} aria-pressed={isSaved} className="reference-save" disabled={saving} onClick={() => onSave(job)} type="button"><Icon>{isSaved ? "favorite" : "favorite_border"}</Icon></button><button className="jobs-outline-button" onClick={onSelect} type="button">Why this match?</button><button className="jobs-primary-button" onClick={onPrepare} type="button">Prepare application<Icon>arrow_forward</Icon></button></div></footer>
   </article>;
 }
 
@@ -202,8 +196,8 @@ function ReadableJob({ job, company, detailsLoaded, detailError, onPrepare, onHi
     const extractedLevels = (job.experienceLevels || []).map(seniorityLabel).filter(Boolean).join(", ");
     const seniority = jobSeniorityLabel(job) || extractedLevels || seniorityFromYears(yearsMin) || alternativeSeniority(summary.required_qualifications, structured.source_passages) || seniorityLabel(extracted("seniority"));
     const facts = [
-    ["location_on", present(job.location) || extracted("location")],
-    ["home_work", arrangementLabel(present(job.workArrangement)) || arrangementLabel(extracted("work_arrangement"))],
+    ["location_on", jobLocations(job.location).join("; ") || extracted("location")],
+    ["home_work", workModelLabel(job.workArrangement) || arrangementLabel(extracted("work_arrangement"))],
     ["alarm", employment, "jobs-reading__fact--stacked"],
     ["crown", seniority, "jobs-reading__fact--stacked"],
     ["calendar_month", years],
@@ -226,6 +220,7 @@ function ReadableJob({ job, company, detailsLoaded, detailError, onPrepare, onHi
   const postingAge = formatPostingAge(job.publishedAt);
   return <article className="jobs-reading"><aside className="jobs-reading__match"><EvaluationPanel job={job} /></aside>
     <header className="jobs-reading__header"><div className="jobs-reading__employer"><CompanyMark company={job.company} large logoUrl={job.companyLogoUrl} monogram={job.companyMonogram} /><span><strong>{job.company}</strong>{postingAge ? <small>{postingAge}</small> : null}</span></div><h1>{job.title}</h1><div className="jobs-reading__facts">{facts.filter(([, value]) => value && value !== "Unknown").map(([icon, value, className]) => <span className={className} key={icon}><Icon>{icon.startsWith("language-") ? "language" : icon.startsWith("function-") ? "work" : icon}</Icon>{value}</span>)}</div></header>
+    {job.location && job.location !== "Unknown" ? <details className="jobs-source-location"><summary>All source locations</summary><p>{typeof job.location === "string" ? job.location : JSON.stringify(job.location)}</p></details> : null}
     <div className="jobs-reading__actions"><button className="jobs-outline-button" onClick={onPrepare} type="button"><Icon>auto_awesome</Icon>Prepare</button><button className="jobs-outline-button" onClick={onHide} type="button"><Icon>{job.userState === "hidden" ? "visibility" : "visibility_off"}</Icon>{job.userState === "hidden" ? "Restore" : "Hide"}</button><button className="jobs-outline-button" onClick={onReport} type="button"><Icon>flag</Icon>Report</button></div>
     {available ? <>
       {summary.overview ? <section className="jobs-reading__section" id="job-overview"><h2><Icon>subject</Icon>Overview</h2><p>{summary.overview}</p></section> : null}
@@ -342,6 +337,8 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
   const cvOwnerKey = `${user?.user_id || ""}:${routeJobId || ""}`;
   const [improveResult, setImproveResult] = useState(null);
   const [preparing, setPreparing] = useState(searchParams.get("prepare") === "1");
+  const [preparationTask, setPreparationTask] = useState("resume");
+  useEffect(() => { setPreparing(searchParams.get("prepare") === "1"); setPreparationTask(searchParams.get("task") || "resume"); setCvOpen(false); }, [routeJobId, searchParams]);
   const [feedback, setFeedback] = useState("");
   const [busyAction, setBusyAction] = useState("");
   const [feedAttempt, setFeedAttempt] = useState(0);
@@ -763,7 +760,7 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
   function selectJob(job) {
     setSelectedJobId(job.id);
     setDetailJob(null);
-    navigate(`${jobsPath}/${encodeURIComponent(job.id)}`, { state: { jobFilters: filters } });
+    navigate(`${jobsPath}/${encodeURIComponent(job.id)}${location.state?.preparationTask ? `?prepare=1&task=${encodeURIComponent(location.state.preparationTask)}` : ""}`, { state: { jobFilters: filters } });
   }
 
   function applyToJob() {
@@ -785,7 +782,7 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
       <div className="jobs-cv-layout"><div className="jobs-cv-main"><ReadableJob confirmations={cvConfirmations[cvOwnerKey] || {}} onConfirmations={value => setCvConfirmations(current => ({ ...current, [cvOwnerKey]: value }))} company={{ name: selectedJob.company, profile: selectedJob.companyProfile }} detailsLoaded={detailsLoaded} detailError={detailError} job={selectedJob} onHide={toggleHide} onImprove={openImproveResume} onPrepare={() => setPreparing(true)} onReport={() => setReportOpen(true)} />
       {detailsLoaded ? <JobConnections job={selectedJob} request={request} /> : null}</div></div>
       {cvOpen ? <CvCustomization key={cvOwnerKey} job={selectedJob} userId={user?.user_id} request={request} initialConfirmations={cvConfirmations[cvOwnerKey] || {}} onClose={() => setCvOpen(false)} /> : null}
-      {preparing ? <section className="jobs-preparation-panel"><div><span className="jobs-eyebrow">Application preparation</span><h2>Prepare this application with Runr</h2><p>Review the verified job details, then tailor your documents before opening the employer application.</p></div><div className="jobs-preparation-actions"><Link className="jobs-outline-button" to="/documents"><Icon>description</Icon>Documents</Link><Link className="jobs-outline-button" to="/cv-studio"><Icon>edit_note</Icon>CV Studio</Link><button className="jobs-text-link" onClick={() => setPreparing(false)} type="button">Close</button></div></section> : null}
+      {preparing ? <ApplicationPreparation key={cvOwnerKey} job={selectedJob} userId={user?.user_id} request={request} initialTask={preparationTask} onClose={() => setPreparing(false)} onCustomize={() => {setPreparing(false); setCvOpen(true);}} /> : null}
       {improveOpen ? <ImproveResumeReview job={selectedJob} onClose={() => setImproveOpen(false)} onCustomize={() => { setImproveOpen(false); setCvOpen(true); }} result={improveResult} /> : null}
     </div>
   </> : <div className="jobs-empty jobs-empty--detail"><Icon>work_off</Icon><strong>{detailError || (routeJobId ? "Loading job details" : "Select a job")}</strong><span>{detailError ? "Return to the job list and try again." : routeJobId ? "Runr is loading this job." : "Choose a role from the shortlist to see details."}</span></div>;
@@ -826,9 +823,9 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
         setFilters(filtersFromSavedSearch(item));
       }} onSave={saveSearch} /> : null}
     </AccountSetupPanel> : null}
-    {routeJobId && selectedJob ? <CvTools onCustomize={() => setCvOpen(true)} onAnalyze={openImproveResume} /> : null}
+    {routeJobId && selectedJob ? <CvTools onCustomize={() => setCvOpen(true)} onAnalyze={openImproveResume} onLetter={() => {setPreparationTask("letter"); setPreparing(true);}} /> : null}
     <div className={["jobs-workspace", routeJobId ? "jobs-workspace--detail-only" : "jobs-workspace--cards-only", showMobileList ? "jobs-workspace--mobile-list" : "", isMobile && routeJobId ? "jobs-workspace--mobile-detail" : ""].join(" ")}>
-      {!routeJobId ? <aside className="jobs-list-panel"><div className="jobs-list-panel__header"><strong>{canSearch ? (Number.isInteger(feed?.total) ? `${feed.total.toLocaleString()} ${external ? "external" : "matching"} jobs` : "Matching jobs") : "Choose a Job Function"}</strong>{!external ? <label className="jobs-sort-select"><span>Sort by</span><select aria-label="Sort jobs" onChange={(event) => updateFilter("sort", event.target.value)} value={filters.sort}>{JOB_SORT_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label> : null}</div><div className="jobs-list-panel__body" ref={listBodyRef}>{!canSearch ? <div className="jobs-empty"><Icon>work</Icon><strong>Choose a Job Function</strong><span>Select at least one Job Function to find relevant jobs.</span><button className="jobs-primary-button" onClick={() => { setFilterSection("Basic Job Criteria"); setFiltersOpen(true); }} type="button">Choose Job Function</button></div> : loading && !feed ? <div className="jobs-empty"><Icon>progress_activity</Icon><strong>Loading jobs</strong></div> : jobs.length ? <>{jobs.map((job) => <JobListCard isSaved={job.userState === "saved"} job={job} key={job.id} onSave={saveJob} onSelect={() => selectJob(job)} selected={selectedJob?.id === job.id} />)}{feed?.next_cursor ? <><div aria-label="More jobs available" className="jobs-load-more-sentinel" ref={loadMoreSentinelRef} role="status">{loadingMore ? <><Icon>progress_activity</Icon>Loading more jobs...</> : null}</div><button className="jobs-load-more jobs-load-more--fallback" disabled={loadingMore} onClick={loadMore} type="button">{loadingMore ? "Loading..." : "Load more jobs"}</button></> : null}</> : <div className="jobs-empty"><Icon>search_off</Icon><strong>{external ? "Add your first job" : "No jobs match"}</strong><span>{external ? "Paste a job posting URL above." : "Clear a filter to see more roles."}</span>{!external ? <button className="jobs-outline-button" onClick={clearFilters} type="button">Clear filters</button> : null}</div>}</div></aside> : null}
+      {!routeJobId ? <aside className="jobs-list-panel"><div className="jobs-list-panel__header"><strong>{canSearch ? (Number.isInteger(feed?.total) ? `${feed.total.toLocaleString()} ${external ? "external" : "matching"} jobs` : "Matching jobs") : "Choose a Job Function"}</strong>{!external ? <label className="jobs-sort-select"><span>Sort by</span><select aria-label="Sort jobs" onChange={(event) => updateFilter("sort", event.target.value)} value={filters.sort}>{JOB_SORT_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label> : null}</div><div className="jobs-list-panel__body" ref={listBodyRef}>{!canSearch ? <div className="jobs-empty"><Icon>work</Icon><strong>Choose a Job Function</strong><span>Select at least one Job Function to find relevant jobs.</span><button className="jobs-primary-button" onClick={() => { setFilterSection("Basic Job Criteria"); setFiltersOpen(true); }} type="button">Choose Job Function</button></div> : loading && !feed ? <div className="jobs-empty"><Icon>progress_activity</Icon><strong>Loading jobs</strong></div> : jobs.length ? <>{jobs.map((job) => <JobListCard isSaved={job.userState === "saved"} job={job} key={job.id} onSave={saveJob} onSelect={() => selectJob(job)} onPrepare={() => navigate(`${jobsPath}/${encodeURIComponent(job.id)}?prepare=1`, {state:{jobFilters:filters}})} selected={selectedJob?.id === job.id} />)}{feed?.next_cursor ? <><div aria-label="More jobs available" className="jobs-load-more-sentinel" ref={loadMoreSentinelRef} role="status">{loadingMore ? <><Icon>progress_activity</Icon>Loading more jobs...</> : null}</div><button className="jobs-load-more jobs-load-more--fallback" disabled={loadingMore} onClick={loadMore} type="button">{loadingMore ? "Loading..." : "Load more jobs"}</button></> : null}</> : <div className="jobs-empty"><Icon>search_off</Icon><strong>{external ? "Add your first job" : "No jobs match"}</strong><span>{external ? "Paste a job posting URL above." : "Clear a filter to see more roles."}</span>{!external ? <button className="jobs-outline-button" onClick={clearFilters} type="button">Clear filters</button> : null}</div>}</div></aside> : null}
       {routeJobId ? <section className="jobs-detail-panel">{detailContent}</section> : null}
 
     </div>

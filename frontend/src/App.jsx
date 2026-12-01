@@ -19,6 +19,9 @@ const appSubdomain = typeof window !== "undefined" && window.location.hostname =
 
 const CareerEvidencePage = lazy(() => import("./pages/CareerEvidencePage"));
 const CvStudioPage = lazy(() => import("./pages/CvStudioPage"));
+const ExplorePage = lazy(() => import("./pages/ExplorePage"));
+const InterviewPage = lazy(() => import("./pages/InterviewPage"));
+const SavedJobsPage = lazy(() => import("./pages/SavedJobsPage"));
 const DocumentsPage = lazy(() => import("./pages/DocumentsPage"));
 const CvEditorPage = lazy(() => import("./pages/CvEditorPage"));
 const MasterCvPage = lazy(() => import("./pages/MasterCvPage"));
@@ -226,6 +229,10 @@ function AuthenticatedApp() {
               <Route path="/home" element={<Navigate replace to="/jobs" />} />
               <Route path="/onboarding" element={personalizedJobsExperienceEnabled && personalizedJobsDataMode !== "real" ? <PersonalizedOnboardingPage /> : <Navigate replace to="/jobs" />} />
               <Route path="/jobs/:jobId?" element={<PersonalizedJobsPage />} />
+              <Route path="/explore" element={<ExplorePage />} />
+              <Route path="/agent" element={<ExplorePage agent />} />
+              <Route path="/interview" element={<InterviewPage />} />
+              <Route path="/saved-jobs" element={<SavedJobsPage />} />
               <Route path="/matches" element={<Navigate replace to="/jobs" />} />
               <Route path="/jobs/hidden" element={personalizedJobsExperienceEnabled ? <HiddenJobsPage /> : <Navigate replace to="/" />} />
               <Route path="/career-profiles" element={<Navigate replace to="/career-evidence" />} />

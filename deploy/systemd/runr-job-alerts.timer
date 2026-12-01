@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Runr saved-search alerts every ten minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=10min
+RandomizedDelaySec=30s
+Unit=runr-job-alerts.service
+
+[Install]
+WantedBy=timers.target

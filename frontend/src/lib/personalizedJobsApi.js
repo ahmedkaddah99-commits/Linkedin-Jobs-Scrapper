@@ -1,3 +1,4 @@
+import {cleanJobTitle} from './jobCardPresentation.js';
 export const INITIAL_PERSONALIZED_JOB_FILTERS = {
   query: "",
   location: "",
@@ -399,7 +400,8 @@ export function toPersonalizedJobView(job = {}) {
     companyMonogram,
     source: text(safeJob.source) || null,
     sourceJobId: text(safeJob.source_job_id) || null,
-    title: unknown(safeJob.title, "Untitled job"),
+    title: cleanJobTitle(unknown(safeJob.title, "Untitled job"), company),
+    sourceTitle: safeJob.title,
     location: unknown(safeJob.location),
     experienceLevel,
     availability: safeJob.availability || { state: "unverified" },

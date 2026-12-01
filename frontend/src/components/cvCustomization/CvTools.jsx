@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { requirementsForJob } from '../../lib/cvCustomization.js';
 import './cvCustomization.css';
 
-export function CvTools({ onCustomize, onAnalyze }) {
-  return <aside className="cv-tools-rail" aria-label="AI Tools"><h2>AI Tools</h2><button type="button" className="cv-tool-primary" aria-label="Customize CV" onClick={onCustomize}><span className="material-symbols-outlined">auto_awesome</span><strong>Customize CV</strong><small>Bring your relevant experience forward</small><span className="cv-tool-arrow">↗</span></button><button type="button" onClick={onAnalyze}><span className="material-symbols-outlined">query_stats</span><strong>Analyze your fit</strong><small>Review your saved-profile match</small></button><div className="cv-tool-coming"><span className="material-symbols-outlined">mail</span><strong>Build cover letter</strong><small>Coming next</small></div></aside>;
+export function CvTools({ onCustomize, onAnalyze, onLetter }) {
+  return <aside className="cv-tools-rail" aria-label="AI Tools"><h2>AI Tools</h2><button type="button" className="cv-tool-primary" aria-label="Customize CV" onClick={onCustomize}><span aria-hidden="true" className="material-symbols-outlined">auto_awesome</span><strong>Customize CV</strong><small>Bring your relevant experience forward</small><span aria-hidden="true" className="cv-tool-arrow">↗</span></button><button type="button" onClick={onAnalyze}><span aria-hidden="true" className="material-symbols-outlined">query_stats</span><strong>Analyze your fit</strong><small>Review your saved-profile match</small></button><button type="button" onClick={onLetter}><span className="material-symbols-outlined" aria-hidden="true">mail</span><strong>Build cover letter</strong><small>Draft from your resume and this role</small></button></aside>;
 }
 export function QualificationTags({ job, confirmations, onChange }) {
   const terms = requirementsForJob(job).keywords;

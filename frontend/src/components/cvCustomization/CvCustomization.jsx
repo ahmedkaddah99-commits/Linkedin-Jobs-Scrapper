@@ -49,8 +49,8 @@ export default function CvCustomization({ job, userId, request, onClose, initial
 
   useEffect(() => {
     let active = true;
-    request('/documents?limit=500&include_preview_profile=false', { timeoutMs: 30000 }).then(result => {
-      if (active) setAssets((result.documents || []).filter(item => item.asset_id && (item.asset_kind === 'workspace_cv' || /cv|resume/i.test(item.document_type || ''))));
+    Promise.all([request('/documents?limit=500&include_preview_profile=false', { timeoutMs: 30000 }), request('/resume-preference').catch(() => ({}))]).then(async ([result, preference]) => {
+      if (active) {const choices=(result.documents || []).filter(item => item.asset_id && (item.asset_kind === 'workspace_cv' || /cv|resume/i.test(item.document_type || '')));setAssets(choices);if(choices.some(item => item.asset_id === preference.asset_id)) await selectAsset(preference.asset_id);}
     }).catch(e => { if (active) setError(e.message || 'Unable to load your CVs.'); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [request]);

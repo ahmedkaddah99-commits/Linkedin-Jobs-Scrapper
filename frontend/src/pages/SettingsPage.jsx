@@ -5,6 +5,7 @@ import { useSession } from "../context/SessionContext";
 import { useApiResource } from "../hooks/useApiResource";
 import { billingMessage } from "../lib/billingPresentation";
 import "../settings.css";
+import JobAlertPreferences from "../components/JobAlertPreferences";
 
 export default function SettingsPage({ onClose }) {
   const navigate = useNavigate();
@@ -22,7 +23,6 @@ export default function SettingsPage({ onClose }) {
   }
   useEffect(() => { const dialog = dialogRef.current; dialog.showModal(); return () => dialog.close(); }, []);
   const settings = useApiResource(() => request("/settings"), [request], { cacheKey: "settings", staleMs: 30000 });
-  const preferences = useApiResource(() => request("/personalized-jobs/preferences"), [request], { cacheKey: "job-preferences", staleMs: 30000 });
   const { data: subscriptionData, loading: usageLoading, error: usageError, refresh: refreshSubscription } = useApiResource(() => request("/billing/subscription"), [request], { cacheKey: "billing:subscription", staleMs: 300000 });
   async function refreshUsage() { await Promise.all([refreshSubscription(), refreshSession()]); }
   async function handleManageBilling() {
@@ -37,13 +37,11 @@ export default function SettingsPage({ onClose }) {
   const currentPlanName = subscriptionData?.plan?.display_name || "Free";
   const subscriptionDetails = subscriptionData?.subscription || {};
   const hasBillingPortalAccess = Boolean(subscriptionDetails.creem_customer_id || subscriptionDetails.creem_subscription_id);
-  const tabs = [["login", "person", "Login & Security"], ["subscriptions", "account_balance_wallet", "Subscriptions"], ["alerts", "notifications", "Job Alerts Preference"], ["email", "mail", "Email Providers"]];
-  const pref = preferences.data?.preferences || preferences.data || {};
-  const chips = [pref.target_roles, pref.job_functions, pref.employment_types, pref.work_arrangements, pref.experience_levels, pref.preferred_locations, pref.countries].flat().filter(value => typeof value === "string" && value);
+  const tabs = [["login", "person", "Login & Security"], ["subscriptions", "account_balance_wallet", "Subscriptions"], ["alerts", "notifications", "Job Alerts Preference"], ["email", "mail", "Email connections"]];
   return <dialog ref={dialogRef} className="runr-settings-dialog" aria-labelledby="settings-title" onCancel={close} onClick={event => { if (event.target === event.currentTarget) close(); }}>
     <div className="runr-settings-layout">
       <nav className="runr-settings-menu" aria-label="Settings sections">
-        <div>{tabs.map(([id, icon, label]) => <button key={id} type="button" aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}><span aria-hidden="true" className="material-symbols-outlined">{icon}</span>{label}{id === "email" ? <small className="runr-coming-soon">Coming soon</small> : null}</button>)}</div>
+        <div>{tabs.map(([id, icon, label]) => <button key={id} type="button" aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}><span aria-hidden="true" className="material-symbols-outlined">{icon}</span>{label}</button>)}</div>
         <div className="runr-settings-footer"><a href="https://userunr.com/privacy" target="_blank" rel="noreferrer"><span className="material-symbols-outlined">description</span>Privacy Policy</a><button type="button" onClick={disconnect}><span className="material-symbols-outlined">logout</span>Log Out</button></div>
       </nav>
       <section className="runr-settings-content">
@@ -52,10 +50,10 @@ export default function SettingsPage({ onClose }) {
           <h2>Current Plan</h2>
           {usageLoading ? <p role="status">Loading subscription…</p> : usageError ? <p role="alert">{billingMessage(usageError, "Unable to load your subscription. Please try again.")}</p> : <div className="runr-settings-plan"><div className="runr-settings-plan-heading"><strong>{currentPlanName}</strong><Link to="/pricing" onClick={onClose}>View Detail</Link><a href="https://userunr.com/terms-and-conditions" target="_blank" rel="noreferrer">Terms and Conditions</a></div><div className="runr-settings-plan-action"><p>{currentPlanId === "free" ? "Unlock more features with Runr Pro" : `Subscription status: ${subscriptionDetails.status || "Not available"}`}</p>{hasBillingPortalAccess ? <button type="button" disabled={billingPortalState.loading} onClick={handleManageBilling}>{billingPortalState.loading ? "Opening…" : "Manage subscription"}</button> : <Link to="/pricing" onClick={onClose}>Upgrade Now</Link>}</div></div>}
           {billingPortalState.error ? <p role="alert">{billingPortalState.error}</p> : null}
-          <div className="runr-settings-refresh"><h3>Not Seeing Your Updated Subscription?</h3><p>If you’ve completed your payment or changed your subscription but don’t see the latest status, refresh your subscription to see the latest status.</p><button type="button" disabled={usageLoading} onClick={() => refreshUsage().catch(() => undefined)}>Refresh Status</button></div>
+          <div className="runr-settings-refresh"><h3>Not Seeing Your Updated Subscription?</h3><p>Payment completed? Refresh your subscription status.</p><button type="button" disabled={usageLoading} onClick={() => refreshUsage().catch(() => undefined)}>Refresh Status</button></div>
         </> : null}
-        {tab === "alerts" ? <><div className="runr-settings-chips">{[...new Set(chips)].map(chip => <span key={chip}>{chip.replaceAll("_", " ")}</span>)}<Link to="/jobs" onClick={onClose}><span className="material-symbols-outlined">edit</span>Filters</Link></div><p className="runr-settings-coming-note">Automatic emails <span className="runr-coming-soon">Coming soon</span></p>{[["Instant Job Alerts", "Be the first to apply — get fresh, tailored job alerts within an hour of posting.", ["Up to 1 alert/day", "Up to 2 alerts/day", "Up to 5 alerts/day", "Unlimited"]], ["Digest Job Alerts", "Receive a curated list of matching job opportunities in a single email, delivered daily or weekly.", ["Daily", "Weekly"]]].map(([title, description, options]) => <section className="runr-settings-alert" key={title}><h2>{title}<span className="runr-coming-soon">Coming soon</span></h2><div><label>Enable {title}<small>{description}</small></label><button type="button" role="switch" aria-label={`Enable ${title}`} aria-checked="false" disabled className="runr-settings-switch"><span /></button></div><div><label htmlFor={title}>Job Alerts Frequency</label><select id={title} disabled defaultValue={options[0]}>{options.map(option => <option key={option}>{option}</option>)}</select></div></section>)}</> : null}
-        {tab === "email" ? <><h2>Automatic emails <span className="runr-coming-soon">Coming soon</span></h2><p className="runr-settings-coming-note">Connect an email provider to receive job alerts when this feature becomes available.</p><button type="button" disabled className="runr-settings-provider">Connect email provider</button></> : null}
+        {tab === "alerts" ? <JobAlertPreferences request={request} onClose={close} /> : null}
+        {tab === "email" ? <><h2>Application-status inbox sync</h2><p>Connect your inbox in Applications to recognize employer updates. This reads application-related messages; it does not send job alerts.</p><Link className="jobs-outline-button" to="/tracker" onClick={close}>Manage inbox connection</Link><h2>Outgoing job alerts</h2><p>Choose your saved search and delivery frequency in Job Alerts Preference.</p><button className="jobs-outline-button" type="button" onClick={() => setTab("alerts")}>Manage job alerts</button></> : null}
         {tab === "login" ? <section className="runr-settings-security">
           <h2>Account</h2>
           <div className="runr-settings-security-row"><div><strong>Email Address</strong><p>{clerkUser?.primaryEmailAddress?.emailAddress || settings.data?.account?.email || user?.email || ""}</p></div><button type="button" onClick={manageAccount}>Manage account</button></div>

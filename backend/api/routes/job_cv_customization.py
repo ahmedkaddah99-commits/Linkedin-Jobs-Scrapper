@@ -12,6 +12,7 @@ from backend.api.routes.registry import ApiRouteContext, RouteRegistry
 from backend.domain.models import TOKEN_SCOPE_ARTIFACTS_READ
 from backend.profiles.cv_editor import build_cv_editor_payload
 from backend.profiles.job_cv_customization import GenerationUnavailable, analyze, generate, normalize_cv
+from backend.profiles.job_preparation import prepare_text
 
 _cache: OrderedDict = OrderedDict()
 _lock = Lock()
@@ -19,7 +20,7 @@ _active: set[str] = set()
 
 
 def register_routes(registry: RouteRegistry) -> None:
-    for action in ("analyze", "generate"):
+    for action in ("analyze", "generate", "letter", "answer", "assistant"):
         registry.exact("POST", ("cv-customization", action), _handle, auth_required=True,
                        name=f"cv_customization.{action}")
 
@@ -36,8 +37,8 @@ def _handle(context: ApiRouteContext) -> None:
     preview_allowed = (user.user_id == os.getenv("CV_CUSTOMIZATION_PREVIEW_USER_ID", "")
                        and str(payload.get("job_id") or "") == os.getenv("CV_CUSTOMIZATION_PREVIEW_JOB_ID", "")
                        and bool(os.getenv("CV_CUSTOMIZATION_PREVIEW_JOB_ID")))
-    if action == "generate" and not preview_allowed and not has_runr_pro_access(context.application.get_user_plan_id(user.user_id)):
-        context.send_error(403, "runr_pro_required", "AI CV customization is included in Runr Pro."); return
+    if action != "analyze" and not preview_allowed and not has_runr_pro_access(context.application.get_user_plan_id(user.user_id)):
+        context.send_error(403, "runr_pro_required", "AI application preparation is included in Runr Pro."); return
     try:
         asset = _get_candidate_asset_by_id(user, str(payload.get("asset_id") or ""))
         if asset.get("asset_kind") != "workspace_cv": raise ValueError("Choose an uploaded CV.")
@@ -57,6 +58,10 @@ def _handle(context: ApiRouteContext) -> None:
                 context.send_error(429, "cv_request_in_progress", "Your CV request is already running. Please wait."); return
             _active.add(user.user_id)
         try:
+            if action in {"letter", "answer", "assistant"}:
+                result = prepare_text(cv, job, action, payload.get("question", ""))
+                context.send_json({**result, "job_id": str(payload.get("job_id")), "revision": editor["revision"]})
+                return
             requirements = cached[1] if cached else analyze(cv, job)
             with _lock:
                 _cache[key] = (time.monotonic(), requirements)

@@ -316,3 +316,8 @@ The other WS-7 IDs (C4–C6, N-5, U8, U9, WS7-G5…G12) are in the secondary doc
 5. **Queryable release metadata (WS7-G3, U1).** Expose `ReleaseMetadata` via a health/version route (WS-1 route owner) so U1 can be answered without dashboard access.
 6. **Extend `affected_services` to the VPS plane, or document it as Render-only (WS7-G2).**
 7. **Stale deployment docs (WS7-G14):** hand to WS-11 for HISTORICAL marking.
+
+
+## Jobright reference overlay (2026-12-01)
+
+Owner-authorized frontend/API overlay uses `deploy/package-jobright-parity.mjs`, `deploy/deploy-jobright-parity.py` and `deploy/verify-jobright-parity.py`. It preserves the active runtime, checks hashes and staged authenticated behavior, provisions a separately backed-up alerts store, and records rollback material. See [implementation report](../../reports/jobright-parity-2026-12-01.md). Coaching is excluded; SMTP credentials remain an external configuration dependency.

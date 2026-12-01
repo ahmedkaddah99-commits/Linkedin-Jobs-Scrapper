@@ -526,3 +526,8 @@ point to an employer. This does not assert absence from other job boards and is
 independent of the existing per-account dismissed/hidden-job list. No paywall or
 schema migration is added. Focused tests cover source selection, pagination and
 saved-search/query round trips.
+
+
+## Jobright reference experience (2026-12-01)
+
+GET /job-collections/saved paginates the account-owned saved collection. POST /job-discovery/interpret is Pro-gated and maps only whitelisted existing taxonomy values, returning criteria for review. GET/PUT /job-alerts persists opt-in preferences in a separate SQLite store. A bounded timer sends via configured TLS SMTP, deduplicates before delivery, records ambiguous sends without retry duplicates, and backs up state to seven private rotating object-storage snapshots with SHA256 readback. Signed unsubscribe requires confirmation or one-click POST. Sender remains pending until SMTP is configured. No main schema migration, acquisition or worker behavior changes. See [implementation and release evidence](../../reports/jobright-parity-2026-12-01.md).

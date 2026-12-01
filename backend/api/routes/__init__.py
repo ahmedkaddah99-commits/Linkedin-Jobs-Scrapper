@@ -13,6 +13,10 @@ from backend.api.routes.master_cv import register_routes as register_master_cv_r
 from backend.api.routes.career_evidence import register_routes as register_career_evidence_routes
 from backend.api.routes.cv_bullet_suggestions import register_routes as register_cv_bullet_suggestions_routes
 from backend.api.routes.job_cv_customization import register_routes as register_job_cv_customization_routes
+from backend.api.routes.job_alerts import register_routes as register_job_alert_routes
+from backend.api.routes.job_discovery import register_routes as register_job_discovery_routes
+from backend.api.routes.job_collections import register_routes as register_job_collection_routes
+from backend.api.routes.resume_preference import register_routes as register_resume_preference_routes
 from backend.api.routes.motivation_letters import register_routes as register_motivation_letters_routes
 
 
@@ -51,6 +55,10 @@ def build_route_registry() -> RouteRegistry:
     register_career_evidence_routes(registry)
     register_cv_bullet_suggestions_routes(registry)
     register_job_cv_customization_routes(registry)
+    register_job_alert_routes(registry)
+    register_job_discovery_routes(registry)
+    register_job_collection_routes(registry)
+    register_resume_preference_routes(registry)
 
     register_motivation_letters_routes(registry)
 

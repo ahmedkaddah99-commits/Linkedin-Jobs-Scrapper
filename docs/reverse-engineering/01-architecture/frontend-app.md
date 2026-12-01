@@ -840,3 +840,8 @@ point to an employer. This does not assert absence from other job boards and is
 independent of the existing per-account dismissed/hidden-job list. No paywall or
 schema migration is added. Focused tests cover source selection, pagination and
 saved-search/query round trips.
+
+
+## Jobright reference experience (2026-12-01)
+
+The customer shell now uses ReferenceNavigation and referenceExperience.css with Jobs, Explore, Resume, Profile, Agent, Interview and Connections. Job cards normalize location/work model/pay and show explicit match coverage. Preparation keeps the selected job and owned resume revision through CV, cover-letter, question and assistant tasks. Explore interprets into editable existing filter criteria; Agent saves only after explicit review. Interview practice contains six original Runr exercises and JavaScript-only execution in an opaque sandbox iframe plus terminable worker. Coaching is excluded by owner instruction. See [implementation and release evidence](../../reports/jobright-parity-2026-12-01.md).

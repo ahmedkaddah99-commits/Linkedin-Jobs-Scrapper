@@ -77,23 +77,26 @@ def context(action="analyze", payload=None, plan="runr_pro"):
     return ctx
 
 
-def test_cross_account_asset_rejected_before_ai():
-    ctx = context()
+@pytest.mark.parametrize('action',['analyze','generate','letter','answer','assistant'])
+def test_cross_account_asset_rejected_before_ai(action):
+    ctx = context(action)
     with patch("backend.api.server._get_candidate_asset_by_id", side_effect=ValueError("Asset not found")), patch.object(routes, "analyze") as ai:
         routes._handle(ctx)
     assert ctx.errors[0][0] == 422
     ai.assert_not_called()
 
 
-def test_paid_generation_gate_precedes_provider():
-    ctx = context("generate", plan="free")
+@pytest.mark.parametrize('action',['generate','letter','answer','assistant'])
+def test_paid_generation_gate_precedes_provider(action):
+    ctx = context(action, plan="free")
     with patch.object(routes, "generate") as ai: routes._handle(ctx)
     assert ctx.errors[0][0] == 403
     ai.assert_not_called()
 
 
-def test_stale_baseline_rejected_before_ai():
-    ctx = context(payload={"asset_id": "mine", "job_id": "job", "revision": 99})
+@pytest.mark.parametrize('action',['analyze','generate','letter','answer','assistant'])
+def test_stale_baseline_rejected_before_ai(action):
+    ctx = context(action,payload={"asset_id": "mine", "job_id": "job", "revision": 99})
     with patch("backend.api.server._get_candidate_asset_by_id", return_value={"asset_kind": "workspace_cv"}), patch("backend.api.routes.documents._editor_source_text", return_value="cv"), patch.object(routes, "build_cv_editor_payload", return_value={"revision": 2, "profile": {}}), patch.object(routes, "analyze") as ai:
         routes._handle(ctx)
     assert ctx.errors[0][0] == 409

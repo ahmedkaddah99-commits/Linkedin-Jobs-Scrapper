@@ -10,6 +10,8 @@ import {
 } from "../lib/personalizedJobsConfig";
 import { requestRouteNavigation, resolveRouteParent } from "../lib/routeParents";
 
+import {ReferenceSidebar, ReferenceTopHeader} from './ReferenceNavigation';
+
 const DESKTOP_SIDEBAR_STORAGE_KEY = "runr.sidebarCollapsed";
 const SettingsPanel = lazy(() => import("../pages/SettingsPage"));
 
@@ -138,47 +140,6 @@ function BrandMark() {
       <span />
       <span />
     </div>
-  );
-}
-
-function JobsTopNav({ displayName, isDark, onOpenWorkspaceMenu, onToggleTheme }) {
-  const links = [
-    { label: "Jobs", icon: "work_outline", to: "/jobs" },
-    { label: "External jobs", icon: "add_link", to: "/external-jobs" },
-    { label: "Job tracker", icon: "history", to: "/tracker" },
-    { label: "Documents", icon: "description", to: "/documents" },
-    { label: "Connection", icon: "group_add", to: "/refer" },
-  ];
-  const location = useLocation();
-
-  return (
-    <header className="jobs-top-nav">
-      <NavLink className="jobs-top-nav__brand" to="/jobs">
-        <BrandMark />
-        <span>runr.</span>
-      </NavLink>
-      <nav aria-label="Jobs navigation" className="jobs-top-nav__links">
-        {links.map((link) => {
-          const active = link.label === "Jobs"
-            ? location.pathname.startsWith("/jobs")
-            : link.label === "Documents"
-                ? location.pathname === "/documents" || location.pathname === "/master-cv"
-              : location.pathname.startsWith(link.to);
-          return <NavLink aria-current={active ? "page" : undefined} className={active ? "is-active" : ""} key={link.label} to={link.to}><span className="material-symbols-outlined">{link.icon}</span>{link.label}</NavLink>;
-        })}
-      </nav>
-      <div className="jobs-top-nav__utilities">
-        <button aria-label="Open Runr workspace menu" onClick={onOpenWorkspaceMenu} title="Dashboard, workspaces, runs and tools" type="button"><span className="material-symbols-outlined">apps</span></button>
-        <button aria-label="Announcements" type="button"><span className="material-symbols-outlined">campaign</span></button>
-        <button aria-label="Help" type="button"><span className="material-symbols-outlined">help</span></button>
-        <button aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"} onClick={onToggleTheme} type="button"><span className="material-symbols-outlined">{isDark ? "light_mode" : "dark_mode"}</span></button>
-        <button aria-label="Notifications" type="button"><span className="material-symbols-outlined">notifications</span></button>
-        <div className="jobs-top-nav__divider" />
-        <NavLink aria-label="Open profile" className="jobs-top-nav__avatar" to="/profile">{String(displayName || "AK").split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase()}</NavLink>
-        <NavLink to="/settings" aria-label="Open settings" className="jobs-top-nav__avatar"><span className="material-symbols-outlined">settings</span></NavLink>
-        <UserButton />
-      </div>
-    </header>
   );
 }
 
@@ -533,7 +494,7 @@ export default function AppShell({ children, muteSidebar = false }) {
   const routeParent = resolveRouteParent(location);
   const isDocumentsExperience = location.pathname === "/documents" || location.pathname === "/master-cv";
   const isMasterCvExperience = location.pathname === "/master-cv";
-  const productRoutes = ["/", "/jobs", "/external-jobs", "/tracker", "/documents", "/master-cv", "/refer", "/profile", "/settings", "/pricing", "/apply-extension", "/referrals/linkedin-csv-guide"];
+  const productRoutes = ["/", "/jobs", "/external-jobs", "/tracker", "/documents", "/master-cv", "/refer", "/profile", "/settings", "/pricing", "/apply-extension", "/referrals/linkedin-csv-guide", "/career-assets", "/career-evidence", "/cv-studio", "/job-workspaces", "/workspaces", "/runs", "/explore", "/agent", "/interview", "/saved-jobs"];
   const isJobsExperience = productRoutes.some((route) => route === "/" ? location.pathname === "/" : location.pathname === route || location.pathname.startsWith(`${route}/`));
   const isCareerAssetsRoute = navItems
     .find((item) => item.label === "Career Assets")
@@ -676,8 +637,9 @@ export default function AppShell({ children, muteSidebar = false }) {
         </aside>
       </> : null}
 
+      {isJobsExperience && !muteSidebar ? <ReferenceSidebar open={mobileNavOpen} onClose={() => setMobileNavOpen(false)} plan={planBadgeLabel} /> : null}
       <div className="app-shell__main">
-        {isJobsExperience ? <JobsTopNav displayName={shellUser.name} isDark={isDark} onOpenWorkspaceMenu={() => setMobileNavOpen(true)} onToggleTheme={toggleTheme} /> : <header
+        {isJobsExperience ? <ReferenceTopHeader onOpen={() => setMobileNavOpen(true)} /> : <header
           className="top-ribbon top-ribbon--teal sticky top-0 z-30 flex h-16 items-center justify-between overflow-visible border-b border-outline-variant/10 bg-background/95 px-4 py-4 backdrop-blur-[20px] transition-all duration-200 md:px-8"
         >
           <div className="flex min-w-0 items-center gap-3">
