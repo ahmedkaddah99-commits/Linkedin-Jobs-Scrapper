@@ -4298,7 +4298,7 @@ def _apply_observation_presence(connection):
 
 
 MIGRATIONS = (*MIGRATIONS, Migration.from_callable(
-    '081_observation_presence', 'Retain cycle membership without duplicating unchanged source payloads.', _apply_observation_presence,
+    '082_observation_presence', 'Retain cycle membership without duplicating unchanged source payloads.', _apply_observation_presence,
 ))
 
 
