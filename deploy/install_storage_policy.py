@@ -29,7 +29,15 @@ def main():
     import grp
     os.chown(lock,0,grp.getgrnam('runr-database').gr_gid);lock.chmod(0o660)
     env=Path('/etc/runr/storage-policy.env')
-    write(env,'RUNR_CATALOG_MAINTENANCE_LOCK='+str(lock)+'\n',0o640)
+    settings='RUNR_CATALOG_MAINTENANCE_LOCK='+str(lock)+'\n'
+    overlay=release/'storage-policy-overlay.json'
+    if overlay.exists():
+        commit=json.loads(overlay.read_text())['source_commit']
+        from backend.repositories.sqlite_migrations import current_migration_head
+        settings+='RUNR_MIGRATION_HEAD='+current_migration_head()+'\n'
+        for key in ('RUNR_RELEASE_COMMIT','RENDER_GIT_COMMIT'):settings+=key+'='+commit+'\n'
+        for key in ('RUNR_RELEASE_BRANCH','RENDER_GIT_BRANCH'):settings+=key+'=fix/persistent-storage-retention-20261201\n'
+    write(env,settings,0o640)
     os.chown(env,0,grp.getgrnam('runr-database').gr_gid)
     for name in ('storage_backup.py','check-storage-headroom.py'):
         shutil.copy2(release/'deploy'/name,Path('/opt/runr-ops')/name)
