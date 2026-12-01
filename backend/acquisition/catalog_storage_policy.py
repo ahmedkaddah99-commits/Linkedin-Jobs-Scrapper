@@ -420,6 +420,13 @@ def prune_operational_files(*, apply=False, root=Path('/srv/runr')):
         receipt['availability']=prune_directories(availability,keep=2,days=1,apply=apply)
     release_root=root/'releases'
     if release_root.exists():
+        # A patch overlay shares dependencies with its base. Keep that exact
+        # prior runtime as the rollback for each serving role.
+        for current in list(releases):
+            manifest=Path(current)/'storage-policy-overlay.json'
+            if manifest.exists():
+                previous=json.loads(manifest.read_text()).get('base_release','')
+                if previous and Path(previous).parent==release_root:releases.add(previous)
         archive=Path('/var/lib/runr/storage-policy/code-recovery-verified.json')
         covered=set(json.loads(archive.read_text()).get('archived_releases',[])) if archive.exists() else set()
         # Unmanaged or newly created releases must be archived before retirement.
