@@ -159,8 +159,12 @@ def deploy(archive, operations):
     for relative, expected in manifest['baseline_hashes'].items():
         path = baseline / relative
         assert (sha(path) if path.exists() else None) == expected, f'Runtime changed during staging: {relative}'
+    dropins = [Path(name).name for name in run('systemctl', 'show', SERVICE, '-p', 'DropInPaths', '--value').split()]
+    prefix = 'z' * (max((len(name) - len(name.lstrip('z')) for name in dropins), default=0) + 1)
+    override_name = prefix + '-jobright-parity.conf'
+    assert all(name < override_name for name in dropins), 'Cannot establish final service override precedence'
     files = {
-        Path('/etc/systemd/system/runr-api-candidate.service.d/zzzz-jobright-parity.conf'):
+        Path('/etc/systemd/system/runr-api-candidate.service.d') / override_name:
             f'[Service]\nWorkingDirectory={release}\nExecStart=\nExecStart={release}/deploy/start.sh api\nEnvironmentFile={secret_file}\nEnvironment=RUNR_JOBRIGHT_PARITY_COMMIT={commit}\n'.encode(),
         Path('/etc/systemd/system/runr-job-alerts.service'): (stage / 'deploy/systemd/runr-job-alerts.service').read_bytes(),
         Path('/etc/systemd/system/runr-job-alerts.timer'): (stage / 'deploy/systemd/runr-job-alerts.timer').read_bytes(),
