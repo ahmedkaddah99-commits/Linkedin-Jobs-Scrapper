@@ -3416,3 +3416,6 @@ html.dark .people-workspace-page .people-step-progress .rounded-2xl { background
 }
 
 .job-connections__grid{align-items:start}
+/* Source availability remains visible on both compact cards and the job reader. */
+.jobs-availability-tag { color: #92400e; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 6px; padding: 3px 7px; font-weight: 600; }
+.jobs-availability-tag[data-state="deleted"] { color: #991b1b; background: #fef2f2; border-color: #fca5a5; }

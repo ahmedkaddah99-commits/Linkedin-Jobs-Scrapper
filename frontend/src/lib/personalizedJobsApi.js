@@ -4,6 +4,7 @@ export const INITIAL_PERSONALIZED_JOB_FILTERS = {
   workArrangement: "all",
   employmentType: "all",
   experienceLevel: "all",
+  availability: "",
   category: "",
   datePosted: "all",
   employerSiteOnly: false,
@@ -101,6 +102,7 @@ export function buildPersonalizedJobsQuery(filters = {}, { cursor = "", includeH
     work_arrangement: filters.workArrangement !== "all" ? filters.workArrangement : "",
     employment_type: filters.employmentType !== "all" ? filters.employmentType : "",
     experience_level: filters.experienceLevel !== "all" ? filters.experienceLevel : "",
+    availability: filters.availability,
     category: filters.category,
     salary_min: filters.salaryMin,
     salary_max: filters.salaryMax,
@@ -220,8 +222,10 @@ export function countPersonalizedJobFilters(filters = {}) {
 }
 
 export function toPersonalizedJobsFilterPayload(filters = {}) {
+  // Availability is a catalog filter and must survive named-filter persistence.
   const query = {};
   const values = {
+    availability: filters.availability,
     q: filters.query,
     location: filters.location,
     work_arrangement: filters.workArrangement !== "all" ? filters.workArrangement : "",
@@ -398,8 +402,13 @@ export function toPersonalizedJobView(job = {}) {
     title: unknown(safeJob.title, "Untitled job"),
     location: unknown(safeJob.location),
     experienceLevel,
+    availability: safeJob.availability || { state: "unverified" },
+    languageRequirements: Array.isArray(safeJob.language_requirements) ? safeJob.language_requirements : [],
+    jobFunctions: Array.isArray(safeJob.job_functions) ? safeJob.job_functions : [],
+    jobClassification: safeJob.job_classification || {},
       experienceLevels: Array.isArray(safeJob.experience_levels) ? safeJob.experience_levels : [],
       requiredExperienceYears: typeof safeJob.required_experience_years === "number" ? safeJob.required_experience_years : null,
+      experienceYearsVerified: Boolean(safeJob.experience_years_verified),
     workArrangement,
     employmentType: unknown(safeJob.employment_type),
     category: unknown(safeJob.category),
@@ -473,6 +482,7 @@ export function filtersFromSavedSearch(payload = {}) {
     workArrangement: saved.work_arrangement || "all",
     employmentType: saved.employment_type || "all",
     experienceLevel: saved.experience_level || saved.experience || "all",
+    availability: firstValue(saved.availability),
     category: firstValue(saved.category),
     salaryMin: firstValue(saved.salary_min),
     salaryMax: firstValue(saved.salary_max),

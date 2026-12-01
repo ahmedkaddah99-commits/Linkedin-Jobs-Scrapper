@@ -22,7 +22,7 @@ import {
 import unverifiedCompanyTeam from "../../assets/company-enrichment-team.svg";
 import { JOB_CATEGORY_OPTIONS, JOB_SORT_OPTIONS } from "../../data/jobSearchTaxonomy";
 import { FILTER_GROUP_ICONS, formatFilterOption, JOB_MORE_FILTER_GROUPS } from "../../data/jobMoreFilterTaxonomy";
-import { alternativeSeniority, descriptionLines, descriptionPlaceholder, employmentTypeLabel, formatPostingAge, hasRunrDescription, seniorityFromYears } from "../../lib/jobReadingPresentation";
+import { alternativeSeniority, descriptionLines, descriptionPlaceholder, employmentTypeLabel, formatPostingAge, hasRunrDescription, seniorityFromYears, jobSeniorityLabel, availabilityLabel, languageRequirementLabel } from "../../lib/jobReadingPresentation";
 import AllJobFilters from "./AllJobFilters";
 import CompanySearch from "./CompanySearch";
 import SavedFiltersPanel from "./SavedFiltersPanel";
@@ -74,7 +74,8 @@ function JobListCard({ isSaved, job, onSave, onSelect, selected }) {
       <div className="jobs-list-card__company"><CompanyMark company={job.company} logoUrl={job.companyLogoUrl} monogram={job.companyMonogram || job.companyProfile?.monogram} /><span>{job.company}</span></div>
       <strong>{job.title}</strong>
       <div className="jobs-list-card__meta">
-        <span><Icon>calendar_month</Icon>{job.experienceLevel}</span>
+        {jobSeniorityLabel(job) ? <span><Icon>stairs</Icon>{jobSeniorityLabel(job)}</span> : null}
+        {availabilityLabel(job.availability) ? <span className="jobs-availability-tag" data-state={job.availability?.state}><Icon>info</Icon>{availabilityLabel(job.availability)}</span> : null}
         <span><Icon>schedule</Icon>{employmentTypeLabel(job.employmentType) || "Job type unspecified"}</span>
         {formatPostingAge(job.publishedAt) ? <span>{formatPostingAge(job.publishedAt)}</span> : null}
         <span><Icon>location_on</Icon>{job.location}</span>
@@ -188,7 +189,7 @@ function ReadableJob({ job, company, detailsLoaded, detailError, onPrepare, onHi
   const structured = job.structuredDescription || {};
   const extracted = (name) => structured[name]?.value;
   const present = (value) => value && String(value).toLowerCase() !== "unknown" ? value : null;
-    const yearsMin = extracted("experience_years_min") ?? job.requiredExperienceYears;
+    const yearsMin = job.experienceYearsVerified ? job.requiredExperienceYears : extracted("experience_years_min") ?? job.requiredExperienceYears;
   const yearsMax = extracted("experience_years_max");
   const years = typeof yearsMin === "number" ? (typeof yearsMax === "number" ? `${yearsMin}â€“${yearsMax} years experience` : `${yearsMin}+ years experience`) : (typeof yearsMax === "number" ? `Up to ${yearsMax} years experience` : null);
   const salary = extracted("salary");
@@ -199,7 +200,7 @@ function ReadableJob({ job, company, detailsLoaded, detailError, onPrepare, onHi
   const scrapedSalary = present(job.salaryLabel) && job.salary?.period ? `${job.salaryLabel}/${job.salary.period}` : null;
   const employment = employmentTypeLabel(present(job.employmentType), extracted("employment_type"), job.title);
     const extractedLevels = (job.experienceLevels || []).map(seniorityLabel).filter(Boolean).join(", ");
-    const seniority = extractedLevels || seniorityFromYears(yearsMin) || alternativeSeniority(summary.required_qualifications, structured.source_passages) || seniorityLabel(extracted("seniority")) || seniorityLabel(present(job.experienceLevel));
+    const seniority = jobSeniorityLabel(job) || extractedLevels || seniorityFromYears(yearsMin) || alternativeSeniority(summary.required_qualifications, structured.source_passages) || seniorityLabel(extracted("seniority"));
     const facts = [
     ["location_on", present(job.location) || extracted("location")],
     ["home_work", arrangementLabel(present(job.workArrangement)) || arrangementLabel(extracted("work_arrangement"))],
@@ -207,6 +208,10 @@ function ReadableJob({ job, company, detailsLoaded, detailError, onPrepare, onHi
     ["crown", seniority, "jobs-reading__fact--stacked"],
     ["calendar_month", years],
     ["payments", scrapedSalary || salaryText],
+    ["info", availabilityLabel(job.availability), "jobs-availability-tag"],
+    ["category", job.jobClassification?.function ? `Function: ${job.jobClassification.function}` : null],
+    ...(job.languageRequirements || []).map((item, index) => [`language-${index}`, languageRequirementLabel(item), "jobs-reading__fact--stacked"]),
+    ...(job.jobFunctions || []).map((role, index) => [`function-${index}`, `Role: ${role}`]),
     ];
   const placeholder = descriptionPlaceholder(job, detailsLoaded, detailError);
   const available = hasRunrDescription(job);
@@ -220,7 +225,7 @@ function ReadableJob({ job, company, detailsLoaded, detailError, onPrepare, onHi
   const companyDescription = company?.profile?.fields?.description?.state === "known" ? company.profile.fields.description.value : "";
   const postingAge = formatPostingAge(job.publishedAt);
   return <article className="jobs-reading"><aside className="jobs-reading__match"><EvaluationPanel job={job} /></aside>
-    <header className="jobs-reading__header"><div className="jobs-reading__employer"><CompanyMark company={job.company} large logoUrl={job.companyLogoUrl} monogram={job.companyMonogram} /><span><strong>{job.company}</strong>{postingAge ? <small>{postingAge}</small> : null}</span></div><h1>{job.title}</h1><div className="jobs-reading__facts">{facts.filter(([, value]) => value && value !== "Unknown").map(([icon, value, className]) => <span className={className} key={icon}><Icon>{icon}</Icon>{value}</span>)}</div></header>
+    <header className="jobs-reading__header"><div className="jobs-reading__employer"><CompanyMark company={job.company} large logoUrl={job.companyLogoUrl} monogram={job.companyMonogram} /><span><strong>{job.company}</strong>{postingAge ? <small>{postingAge}</small> : null}</span></div><h1>{job.title}</h1><div className="jobs-reading__facts">{facts.filter(([, value]) => value && value !== "Unknown").map(([icon, value, className]) => <span className={className} key={icon}><Icon>{icon.startsWith("language-") ? "language" : icon.startsWith("function-") ? "work" : icon}</Icon>{value}</span>)}</div></header>
     <div className="jobs-reading__actions"><button className="jobs-outline-button" onClick={onPrepare} type="button"><Icon>auto_awesome</Icon>Prepare</button><button className="jobs-outline-button" onClick={onHide} type="button"><Icon>{job.userState === "hidden" ? "visibility" : "visibility_off"}</Icon>{job.userState === "hidden" ? "Restore" : "Hide"}</button><button className="jobs-outline-button" onClick={onReport} type="button"><Icon>flag</Icon>Report</button></div>
     {available ? <>
       {summary.overview ? <section className="jobs-reading__section" id="job-overview"><h2><Icon>subject</Icon>Overview</h2><p>{summary.overview}</p></section> : null}
@@ -793,6 +798,7 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
       <QuickJobFilter filters={filters} icon="badge" label="Job Function" name="role" onApply={(next) => { filtersTouchedRef.current = true; setFilters(next); }} />
       {[["employmentType", "Job Type", "work_outline"], ["experienceLevel", "Experience Level", "stairs"], ["workArrangement", "Work Model", "home_work"], ["datePosted", "Date Posted", "schedule"], ["industry", "Industry", "apartment"], ["requiredExperience", "Years of Experience", "timeline"]].map(([name, label, icon]) => <QuickJobFilter filters={filters} icon={icon} key={name} label={label} name={name} onApply={(next) => { filtersTouchedRef.current = true; setFilters(next); }} />)}
     </div><div className="jobs-search-bar__actions">
+      <label className={["jobs-filter-pill", filters.availability ? "is-active" : ""].join(" ")}><Icon>fact_check</Icon><span>Availability</span><select aria-label="Job availability" value={filters.availability || ""} onChange={(event) => { filtersTouchedRef.current = true; setFilters((current) => ({ ...current, availability: event.target.value })); }}><option value="">All jobs</option><option value="active">Available</option><option value="deleted">Deleted at source</option><option value="unverified">Unverified</option></select></label>
       <button aria-pressed={Boolean(filters.employerSiteOnly)} className={["jobs-filter-pill", filters.employerSiteOnly ? "is-active" : ""].join(" ")} title="Only jobs sourced directly from employer career websites and hiring platforms" onClick={() => { filtersTouchedRef.current = true; setFilters((current) => ({ ...current, employerSiteOnly: !current.employerSiteOnly })); }} type="button"><Icon>travel_explore</Icon><span>Hidden Jobs</span></button>
       <button className={["jobs-filter-pill", activeFilterCount ? "is-active" : ""].join(" ")} onClick={() => { setFilterSection("Basic Job Criteria"); setFiltersOpen(true); }} type="button"><Icon>tune</Icon><span>All Filters{activeFilterCount ? ` (${activeFilterCount})` : ""}</span><Icon className="jobs-filter-pill__chevron">expand_more</Icon></button>
       <button aria-expanded={showFilterSets} aria-label="Saved filters" className="jobs-search-link" onClick={() => setShowFilterSets((value) => !value)} type="button"><Icon>bookmark</Icon>Saved filters</button>

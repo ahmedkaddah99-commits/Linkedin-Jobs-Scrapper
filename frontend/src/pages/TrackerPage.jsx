@@ -436,20 +436,56 @@ function BoardColumn({ column, items, onOpen, onStatusChange, updating }) {
 
 function TrackerBoard({ items, onOpen, onStatusChange, updating }) {
   return (
-    <div className="overflow-x-auto rounded-md border border-[#d7e1e9] shadow-sm">
-      <div className="flex min-w-[1280px]">
-        {BOARD_COLUMNS.map((column) => (
-          <BoardColumn
-            column={column}
-            items={items.filter((item) =>
-              column.statuses.includes(statusFor(item)),
+    <div className="overflow-hidden rounded-lg border border-[#d7e1e9] bg-white shadow-sm">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[760px] border-collapse text-left">
+          <thead className="bg-[#f7fafc] text-[11px] font-bold uppercase tracking-[0.08em] text-[#718398]">
+            <tr>
+              <th className="px-3 py-3">Role</th>
+              <th className="px-3 py-3">Company</th>
+              <th className="px-3 py-3">Location</th>
+              <th className="px-3 py-3">Applied</th>
+              <th className="px-3 py-3">Source</th>
+              <th className="px-3 py-3">Status</th>
+              <th className="w-10 px-4 py-3"><span className="sr-only">Open</span></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#edf1f4]">
+            {items.length ? items.map((item) => {
+              const currentStatus = statusFor(item);
+              const jobType = item.job_type || item.tracker_table_row?.job_type || item.tracker_table_row?.type || "";
+              return (
+                <tr className="group cursor-pointer transition-colors hover:bg-[#f8fcfd]" key={item.review_id} onClick={() => onOpen(item)}>
+                  <td className="max-w-[260px] px-3 py-3">
+                    <div className="flex items-center gap-3">
+                      <Logo company={item.company} />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-[#18314b]">{item.title || "Untitled role"}</p>
+                        {jobType ? <p className="mt-0.5 truncate text-xs text-[#718398]">{jobType}</p> : null}
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-3 py-3 text-sm font-medium text-[#536b80]">{item.company || "Unknown company"}</td>
+                  <td className="px-3 py-3 text-sm text-[#62788c]">{item.location || "—"}</td>
+                  <td className="whitespace-nowrap px-3 py-3 text-sm text-[#62788c]">{shortDate(item.application_date || item.placed_in_tracker_at || item.run_finished_at) || "—"}</td>
+                  <td className="px-3 py-3 text-xs font-semibold text-[#718398]">{sourceLabel(item)}</td>
+                  <td className="px-3 py-3" onClick={(event) => event.stopPropagation()}>
+                    <label className="relative inline-flex items-center">
+                      <span className="sr-only">Change status for {item.title || "job"}</span>
+                      <select aria-label={`Change status for ${item.title || "job"}`} className="appearance-none rounded-full border border-[#cbd8e2] bg-white py-1.5 pl-3 pr-7 text-xs font-bold text-[#31516b] outline-none hover:border-[#159fbd]" disabled={updating === item.review_id} onChange={(event) => onStatusChange(item, event.target.value)} value={currentStatus}>
+                        {STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                      </select>
+                      {icon("expand_more", "pointer-events-none absolute right-1.5 text-[15px] text-[#7c8d9d]")}
+                    </label>
+                  </td>
+                  <td className="px-4 py-3 text-right text-[#8a99a8]">{icon("chevron_right", "text-[20px] transition-transform group-hover:translate-x-0.5")}</td>
+                </tr>
+              );
+            }) : (
+              <tr><td className="px-4 py-16 text-center text-sm text-[#8a9aaa]" colSpan="7">No applications match your filters.</td></tr>
             )}
-            key={column.key}
-            onOpen={onOpen}
-            onStatusChange={onStatusChange}
-            updating={updating}
-          />
-        ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );
@@ -1428,12 +1464,7 @@ export default function TrackerPage() {
     status: "",
   });
   const [tab, setTab] = useState("active");
-  const [view, setView] = useState("board");
   const [selectedItem, setSelectedItem] = useState(null);
-  const [addOpen, setAddOpen] = useState(false);
-  const [addBusy, setAddBusy] = useState(false);
-  const [, setImportRef] = useState(null);
-  const [emailOpen, setEmailOpen] = useState(false);
   const [feedback, setFeedback] = useState("");
   const {
     items,
@@ -1443,15 +1474,6 @@ export default function TrackerPage() {
     updating,
     updateCard,
     deleteCard,
-    emailIntegration,
-    syncTask,
-    integrationBusy,
-    loadEmailIntegration,
-    refreshEmailIntegration,
-    startGoogleEmailIntegration,
-    syncEmailIntegration,
-    approveEmailDetections,
-    dismissEmailDetections,
   } = useTracker();
 
   const jobTypes = useMemo(
@@ -1551,64 +1573,6 @@ export default function TrackerPage() {
       window.open(item.apply_link, "_blank", "noopener,noreferrer");
     handleStatusChange(item, "applied").catch(() => undefined);
   }
-  async function createApplication(form) {
-    setAddBusy(true);
-    try {
-      await request("/tracker/manual", { method: "POST", body: form });
-      await refresh({ showLoading: false });
-      setAddOpen(false);
-      setFeedback("Application added.");
-    } finally {
-      setAddBusy(false);
-    }
-  }
-  async function importApplications(event) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    const rows = parseCsv(await file.text());
-    if (!rows.length) {
-      setFeedback("No valid rows found. Include title and company columns.");
-      return;
-    }
-    setAddBusy(true);
-    try {
-      for (const row of rows)
-        await request("/tracker/manual", { method: "POST", body: row });
-      await refresh({ showLoading: false });
-      setFeedback(
-        `Imported ${rows.length} application${rows.length === 1 ? "" : "s"}.`,
-      );
-    } catch (requestError) {
-      setFeedback(requestError.message || "Unable to import CSV.");
-    } finally {
-      setAddBusy(false);
-    }
-  }
-  async function openEmailSync() {
-    setEmailOpen((current) => !current);
-    if (!emailIntegration) await loadEmailIntegration({ showLoading: true });
-  }
-  async function connectGoogle() {
-    const result = await startGoogleEmailIntegration({
-      folder: "INBOX",
-      email_sync_start_date: new Date().toISOString().slice(0, 10),
-    });
-    if (result?.authorization_url)
-      window.open(
-        result.authorization_url,
-        "tracker-google-oauth",
-        "popup=yes,width=520,height=720",
-      );
-  }
-  async function approveDetection(detection) {
-    await approveEmailDetections([detection]);
-    await refresh({ showLoading: false });
-  }
-  async function dismissDetection(detection) {
-    await dismissEmailDetections([detection]);
-  }
-
   return (
     <div className="-mx-4 -mt-6 min-h-[calc(100vh-4rem)] bg-[#f8fafc] text-[#18314b] md:-mx-8">
       <header className="border-b border-[#d6e0e8] bg-white px-4 pb-0 pt-8 md:px-8">
@@ -1638,64 +1602,9 @@ export default function TrackerPage() {
             </div>
           </div>
           <div className="relative flex flex-wrap items-center gap-2 pb-4">
-            <div className="flex rounded-md border border-[#cbd8e2] bg-white p-0.5">
-              <button
-                className={`rounded px-3 py-2 text-sm font-semibold ${view === "board" ? "bg-[#effafd] text-[#0783a9]" : "text-[#718398]"}`}
-                onClick={() => setView("board")}
-                type="button"
-              >
-                {icon("table_rows", "mr-1 text-[17px] align-middle")} Tracked
-                Jobs
-              </button>
-              <button
-                className={`rounded px-3 py-2 text-sm font-semibold ${view === "insights" ? "bg-[#effafd] text-[#0783a9]" : "text-[#718398]"}`}
-                onClick={() => setView("insights")}
-                type="button"
-              >
-                {icon("query_stats", "mr-1 text-[17px] align-middle")} Flow
-                Chart
-              </button>
-            </div>
             <Button onClick={() => downloadCsv(visibleItems)}>
               {icon("upload", "rotate-180 text-[17px]")} Export CSV
             </Button>
-            <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border border-[#b8c9d7] bg-white px-3 py-2 text-sm font-semibold text-[#087ea7] hover:bg-[#f0fbfd]">
-              {icon("download", "text-[17px]")} Import CSV
-              <input
-                accept=".csv,text/csv"
-                className="hidden"
-                onChange={importApplications}
-                ref={setImportRef}
-                type="file"
-              />
-            </label>
-            <Button onClick={() => setAddOpen(true)} variant="primary">
-              {icon("add", "text-[18px]")} Add Application
-            </Button>
-            <div className="relative">
-              <Button
-                aria-expanded={emailOpen}
-                onClick={openEmailSync}
-                variant="quiet"
-              >
-                {icon("mail", "text-[18px]")} Connect Email
-              </Button>
-              {emailOpen ? (
-                <EmailSyncPopover
-                  busy={integrationBusy}
-                  integration={emailIntegration}
-                  task={syncTask}
-                  onApprove={approveDetection}
-                  onClose={() => setEmailOpen(false)}
-                  onConnect={connectGoogle}
-                  onDismiss={dismissDetection}
-                  onSync={async () => {
-                    await syncEmailIntegration();
-                    await refresh({ showLoading: false });
-                  }}
-                />
-              ) : null}
-            </div>
           </div>
         </div>
       </header>
@@ -1763,20 +1672,16 @@ export default function TrackerPage() {
                     {icon("refresh", "text-[17px]")} Refresh
                   </Button>
                   <span className="hidden text-sm text-[#62788c] sm:inline">
-                    Visible columns (5)
+                    Select a row to view details
                   </span>
                 </div>
               </div>
-              {view === "board" ? (
-                <TrackerBoard
-                  items={visibleItems}
-                  onOpen={setSelectedItem}
-                  onStatusChange={handleStatusChange}
-                  updating={updating}
-                />
-              ) : (
-                <Insights items={visibleItems} />
-              )}
+              <TrackerBoard
+                items={visibleItems}
+                onOpen={setSelectedItem}
+                onStatusChange={handleStatusChange}
+                updating={updating}
+              />
           </div>
         </>
       )}
@@ -1791,13 +1696,6 @@ export default function TrackerPage() {
           onStatusChange={handleStatusChange}
           request={request}
           updating={updating}
-        />
-      ) : null}
-      {addOpen ? (
-        <AddApplicationModal
-          busy={addBusy}
-          onClose={() => setAddOpen(false)}
-          onCreate={createApplication}
         />
       ) : null}
     </div>

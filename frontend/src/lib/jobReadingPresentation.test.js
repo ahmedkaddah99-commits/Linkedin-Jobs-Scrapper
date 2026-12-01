@@ -10,7 +10,7 @@ test("compact cards and failed detail loads never claim employer text is missing
 });
 
 test("published Nemo v3 facts and preserved summaries are displayable", () => {
-  for (const prompt_version of ["runr_description_v1", "runr_description_nemo_v2", "runr_description_nemo_v3"]) {
+  for (const prompt_version of ["runr_description_v1", "runr_description_nemo_v2", "runr_description_nemo_v3", "runr_description_nemo_v4"]) {
     const descriptionIntelligence = { prompt_version };
     assert.equal(hasRunrDescription({ descriptionIntelligence, runrSummary: { responsibilities: [{ text: "Build data pipelines", source_ids: ["p1"] }] } }), true);
     assert.equal(hasRunrDescription({ descriptionIntelligence, runrSummary: { overview: "Existing approved overview" } }), true);
@@ -55,4 +55,13 @@ test("employment defaults to full-time without mistaking a contract specialist f
 
 test("each source line becomes one list item", () => {
   assert.deepEqual(descriptionLines([{ text: "First\n- Second" }, { text: "Third" }]), ["First", "Second", "Third"]);
+});
+import { availabilityLabel, jobSeniorityLabel, languageRequirementLabel } from "./jobReadingPresentation.js";
+
+test("availability and seniority labels preserve source state", () => {
+  assert.equal(availabilityLabel({ state: "deleted" }), "Deleted at source");
+  assert.equal(availabilityLabel({ state: "active" }), "");
+  assert.equal(jobSeniorityLabel({ experienceLevels: ["director"], requiredExperienceYears: 2 }), "Director");
+  assert.equal(jobSeniorityLabel({}), null);
+  assert.match(languageRequirementLabel({ language: "German", level: "good", requiredness: "assumed" }), /assumed from posting language/);
 });

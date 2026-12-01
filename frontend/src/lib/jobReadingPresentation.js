@@ -8,7 +8,7 @@ export function descriptionPlaceholder(job, detailsLoaded, error = "") {
 }
 
 export function hasRunrDescription(job) {
-  const supported = ["runr_description_v1", "runr_description_nemo_v2", "runr_description_nemo_v3"];
+  const supported = ["runr_description_v1", "runr_description_nemo_v2", "runr_description_nemo_v3", "runr_description_nemo_v4"];
   if (!supported.includes(job.descriptionIntelligence?.prompt_version)) return false;
   const summary = job.runrSummary || {};
   if (typeof summary.overview === "string" && summary.overview.trim()) return true;
@@ -35,6 +35,22 @@ export function seniorityFromYears(minimum) {
   if (minimum < 6) return "Mid level";
   if (minimum < 10) return "Senior level";
   return "Lead level";
+}
+
+export function jobSeniorityLabel(job) {
+  const labels = { intern: "Intern", entry: "Entry level", mid: "Mid level", senior: "Senior", lead: "Lead", director: "Director", executive: "Executive" };
+  const levels = job.experienceLevels?.length ? job.experienceLevels : [job.experienceLevel];
+  return levels.map((level) => labels[String(level || "").toLowerCase()]).filter(Boolean).join(", ") || seniorityFromYears(job.requiredExperienceYears);
+}
+
+export function availabilityLabel(availability) {
+  return availability?.state === "deleted" ? "Deleted at source" : availability?.state === "active" ? "" : "Availability unverified";
+}
+
+export function languageRequirementLabel(item) {
+  const level = item.level || "level not stated";
+  const qualifier = item.requiredness === "assumed" ? "assumed from posting language" : item.requiredness === "not_required" ? "not required" : item.requiredness === "preferred" ? "preferred" : item.requiredness === "alternative" ? "either/or requirement" : "required";
+  return `${item.language}: ${level} (${qualifier}${item.level_assumed ? "; level assumed from posting language" : ""})`;
 }
 
 export function alternativeSeniority(requiredItems, sourcePassages) {
