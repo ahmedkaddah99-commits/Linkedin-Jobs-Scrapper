@@ -36,8 +36,16 @@ def pull(args,command,receipt):
     verified=folder/'offhost-verified.json'
     if not verified.exists():
         partial=archive.with_suffix('.partial')
-        with partial.open('wb') as output:
-            subprocess.run(['ssh',args.host,'sudo -n cat /var/lib/runr/storage-policy/backups/'+role+'/'+name+'/database.sqlite3.gz'],stdout=output,check=True)
+        remote='/var/lib/runr/storage-policy/backups/'+role+'/'+name+'/database.sqlite3.gz'
+        offset=partial.stat().st_size if partial.exists() else 0
+        if offset>receipt['compressed_bytes']:offset=0
+        if offset:
+            with partial.open('rb') as source:local_prefix=hashlib.file_digest(source,'sha256').hexdigest()
+            remote_prefix=subprocess.check_output(['ssh',args.host,
+                'sudo -n head -c '+str(offset)+' '+remote+' | sha256sum'],text=True).split()[0]
+            if local_prefix!=remote_prefix:offset=0
+        with partial.open('ab' if offset else 'wb') as output:
+            subprocess.run(['ssh',args.host,'sudo -n dd if='+remote+' bs=1048576 skip='+str(offset)+'B status=none'],stdout=output,check=True)
         with partial.open('rb') as source:digest=hashlib.file_digest(source,'sha256').hexdigest()
         if digest!=receipt['compressed_sha256'] or partial.stat().st_size!=receipt['compressed_bytes']:
             raise RuntimeError('compressed backup readback mismatch')
