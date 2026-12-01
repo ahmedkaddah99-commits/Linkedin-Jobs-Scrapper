@@ -4,6 +4,8 @@ import {cleanJobTitle, jobLocations, workModelLabel, salaryText, matchCoverage, 
 test('locations accept structured source arrays and remove street-level noise', () => {
   assert.deepEqual(jobLocations('[{"city":"Munich","country":"DE"},{"city":"Berlin","country":"DE"}]'), ['Munich, DE', 'Berlin, DE']);
   assert.deepEqual(jobLocations('Rückertstraße 4, 91054 Erlangen, DE, DE'), ['Erlangen, DE']);
+  assert.deepEqual(jobLocations('Puma Way 1, Herzogenaurach, Germany Corporate, Germany'), ['Herzogenaurach, Germany']);
+  assert.deepEqual(jobLocations('Oslo, Norway'), ['Oslo, Norway']);
   assert.deepEqual(jobLocations('Unknown'), []);
 });
 test('raw workplace values never appear in display labels', () => {

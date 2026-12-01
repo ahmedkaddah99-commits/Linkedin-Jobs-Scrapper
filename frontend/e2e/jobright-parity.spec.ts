@@ -145,8 +145,9 @@ test('resume library saves one account primary and hides coaching navigation',as
     if(route.request().method()==='PUT')primary=route.request().postDataJSON().asset_id;
     return route.fulfill({json:{asset_id:primary}});
   });
-  await page.route('**/v1/documents?*',route => route.fulfill({json:{documents:[{document_id:'resume-owned',asset_id:'owned',asset_kind:'workspace_cv',source_origin:'upload',display_name:'My Resume.pdf'}]}}));
+  await page.route('**/v1/documents?*',route => route.fulfill({json:{documents:[{document_id:'resume-owned',asset_id:'owned',asset_kind:'workspace_cv',source_origin:'upload',content_type:'application/octet-stream',display_name:'My Resume.pdf'}]}}));
   await page.goto('/documents');
+  await expect(page.getByText('PDF',{exact:true})).toBeVisible();
   await page.locator('.documents-more-button').click();
   await page.getByRole('button',{name:'Set as primary resume',exact:true}).click();
   await expect(page.getByText('Primary',{exact:true})).toBeVisible();

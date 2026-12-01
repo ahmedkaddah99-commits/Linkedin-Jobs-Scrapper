@@ -41,7 +41,7 @@ function documentName(document) {
 }
 
 function documentExtension(document) {
-  const value = document?.content_type || document?.file_name || documentName(document);
+  const value = [document?.content_type, document?.file_name, document?.filename, documentName(document)].filter(Boolean).join(" ");
   const contentType = String(value || "").toLowerCase();
   if (contentType.includes("pdf") || /\.pdf(?:$|\?)/.test(contentType)) return "PDF";
   if (contentType.includes("word") || /\.docx?(?:$|\?)/.test(contentType)) return "DOCX";

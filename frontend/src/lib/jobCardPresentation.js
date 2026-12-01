@@ -17,7 +17,7 @@ export function jobLocations(value) {
   if (!Array.isArray(locations)) locations = [locations];
   return [...new Set(locations.flatMap(item => {
     if (item && typeof item === 'object') return [item.city, item.region || item.state, item.country].filter(v => !missing(v)).join(', ');
-    return String(item || '').split(',').map(s => s.trim().replace(/^\d{4,6}\s+/, '')).filter(s => !missing(s) && !/^\d+$/.test(s) && !/(?:straße|strasse|street|road|avenue|boulevard|platz|rue)\b/i.test(s) && !/^\d+\s+\S/.test(s)).filter((s, i, all) => all.indexOf(s) === i).join(', ');
+    return String(item || '').split(',').map(s => s.trim().replace(/^\d{4,6}\s+/, '').replace(/\s+Corporate$/i, '')).filter(s => !missing(s) && !/^\d+$/.test(s) && !/(?:straße|strasse|street|road|avenue|boulevard|platz|rue|allee|weg)\b|\b(?:way|drive|lane)\b/i.test(s) && !/^\d+\s+\S/.test(s)).filter((s, i, all) => all.indexOf(s) === i).join(', ');
   }).filter(Boolean))];
 }
 

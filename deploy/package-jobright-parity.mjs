@@ -18,13 +18,17 @@ const baselineProbe=`import hashlib,json,subprocess
 from pathlib import Path
 root=Path(subprocess.check_output(['systemctl','show','runr-api-candidate.service','-p','WorkingDirectory','--value'],text=True).strip())
 paths=json.loads(${JSON.stringify(JSON.stringify([...apiFiles,...dependencyFiles]))})
-print(json.dumps({'root':str(root),'hashes':{p:hashlib.sha256((root/p).read_bytes()).hexdigest() if (root/p).exists() else None for p in paths},'normalized_hashes':{p:hashlib.sha256((root/p).read_bytes().replace(b'\\r\\n',b'\\n')).hexdigest() if (root/p).exists() else None for p in paths}}))
+receipt=Path('/srv/runr/ops')/root.name/'release.json'
+previous=json.loads(receipt.read_text()) if root.name.startswith('jobright-parity-') and receipt.exists() else None
+print(json.dumps({'root':str(root),'previous':previous,'hashes':{p:hashlib.sha256((root/p).read_bytes()).hexdigest() if (root/p).exists() else None for p in paths},'normalized_hashes':{p:hashlib.sha256((root/p).read_bytes().replace(b'\\r\\n',b'\\n')).hexdigest() if (root/p).exists() else None for p in paths}}))
 `;
 const baseline=JSON.parse(execute('ssh',['runr-vps','sudo /opt/runr/.venv/bin/python -'],{input:baselineProbe,encoding:'utf8'}));
 const sha=data=>crypto.createHash('sha256').update(data).digest('hex');
-for(const name of apiFiles.slice(2))if(baseline.hashes[name]!==null)throw new Error(`New module already exists in production: ${name}`);
-for(const name of [apiFiles[0],apiFiles[1],...dependencyFiles]){
-  const expected=sha(execute('git',['show',`2534814ba45322473ec5f09b1978c4c025bb69e0:${name}`]).toString('utf8').replaceAll('\r\n','\n'));
+if(baseline.previous && (baseline.previous.state!=='verified' || baseline.previous.runtime!==baseline.root || !/^[a-f0-9]{40}$/.test(baseline.previous.commit)))throw new Error('Unverified previous parity release');
+if(!baseline.previous)for(const name of apiFiles.slice(2))if(baseline.hashes[name]!==null)throw new Error(`New module already exists in production: ${name}`);
+for(const name of [...(baseline.previous ? apiFiles : apiFiles.slice(0,2)),...dependencyFiles]){
+  const revision=baseline.previous && apiFiles.includes(name) ? baseline.previous.commit : '2534814ba45322473ec5f09b1978c4c025bb69e0';
+  const expected=sha(execute('git',['show',`${revision}:${name}`]).toString('utf8').replaceAll('\r\n','\n'));
   if(expected!==baseline.normalized_hashes[name])throw new Error(`Production dependency differs from reviewed baseline: ${name}`);
 }
 const html=await(await fetch('https://app.userunr.com/')).text();

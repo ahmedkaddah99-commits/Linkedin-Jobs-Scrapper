@@ -16,6 +16,6 @@ export function ReferenceSidebar({open, onClose, plan}) {
 export function ReferenceTopHeader({onOpen}) {
   const {pathname} = useLocation();
   const jobs = pathname.startsWith('/jobs') || pathname.startsWith('/external-jobs') || pathname === '/tracker' || pathname === '/saved-jobs';
-  const title = jobs ? 'JOBS' : pathname.startsWith('/documents') ? 'RESUME' : pathname === '/profile' ? 'PROFILE' : pathname === '/refer' ? 'CONNECTIONS' : pathname === '/pricing' ? 'PLANS' : pathname === '/interview' ? 'INTERVIEW' : pathname === '/explore' ? 'EXPLORE' : pathname === '/agent' ? 'AGENT' : 'WORKSPACE';
+  const title = jobs ? 'JOBS' : pathname.startsWith('/documents') ? 'RESUME' : pathname === '/profile' ? 'PROFILE' : pathname === '/refer' ? 'CONNECTIONS' : pathname === '/settings' ? 'SETTINGS' : pathname === '/pricing' ? 'PLANS' : pathname === '/interview' ? 'INTERVIEW' : pathname === '/explore' ? 'EXPLORE' : pathname === '/agent' ? 'AGENT' : 'WORKSPACE';
   return <header className="reference-top-header"><button className="reference-mobile-menu reference-icon-button" type="button" onClick={onOpen} aria-label="Open navigation">☰</button><h1>{title}</h1>{jobs ? <nav aria-label="Job views"><NavLink to="/jobs" className={pathname.startsWith('/jobs') ? 'is-active' : ''}>Recommended</NavLink><NavLink to="/saved-jobs">Liked</NavLink><NavLink to="/tracker">Applied</NavLink><NavLink to="/external-jobs">External</NavLink></nav> : null}</header>;
 }
