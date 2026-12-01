@@ -165,14 +165,16 @@ def deploy(archive, operations):
     assert all(name < override_name for name in dropins), 'Cannot establish final service override precedence'
     files = {
         Path('/etc/systemd/system/runr-api-candidate.service.d') / override_name:
-            f'[Service]\nWorkingDirectory={release}\nExecStart=\nExecStart={release}/deploy/start.sh api\nEnvironmentFile={secret_file}\nEnvironment=RUNR_JOBRIGHT_PARITY_COMMIT={commit}\n'.encode(),
+            f'[Service]\nWorkingDirectory={release}\nExecStart=\nExecStart={release}/deploy/start.sh api\nEnvironmentFile={secret_file}\nEnvironment=RUNR_JOBRIGHT_PARITY_COMMIT={commit}\nReadWritePaths={alert_dir}\n'.encode(),
         Path('/etc/systemd/system/runr-job-alerts.service'): (stage / 'deploy/systemd/runr-job-alerts.service').read_bytes(),
         Path('/etc/systemd/system/runr-job-alerts.timer'): (stage / 'deploy/systemd/runr-job-alerts.timer').read_bytes(),
         secret_file: secret_data,
     }
     env_files = re.findall(r'EnvironmentFiles=(.*?) \(ignore_errors=', run('systemctl', 'show', SERVICE, '-p', 'EnvironmentFiles'))
     assert env_files
-    timer_override = f'[Service]\nWorkingDirectory={release}\nEnvironmentFile=\n' + ''.join(f'EnvironmentFile={path}\n' for path in env_files) + f'EnvironmentFile={secret_file}\n'
+    writable = run('systemctl', 'show', SERVICE, '-p', 'ReadWritePaths', '--value')
+    assert writable and '\n' not in writable
+    timer_override = f'[Service]\nWorkingDirectory={release}\nEnvironmentFile=\n' + ''.join(f'EnvironmentFile={path}\n' for path in env_files) + f'EnvironmentFile={secret_file}\nReadWritePaths=\nReadWritePaths={writable} {alert_dir}\n'
     files[Path('/etc/systemd/system/runr-job-alerts.service.d/runtime.conf')] = timer_override.encode()
     previous = {str(path): path.read_text() if path.exists() else None for path in files}
     atomic(evidence / 'rollback-files.json', json.dumps(previous).encode(), 0o600)

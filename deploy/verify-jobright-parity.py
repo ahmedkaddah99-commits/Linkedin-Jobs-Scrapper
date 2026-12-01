@@ -35,6 +35,8 @@ def main():
             results[path] = 'passed'
         status, _ = request('PUT','/resume-preference',{'asset_id':'unowned-resume'})
         assert status == 404
+        status, data = request('PUT','/resume-preference',{'asset_id':''})
+        assert status == 200 and data['asset_id'] == '', ('primary-preference-write',status)
         for action in ('letter','answer','assistant'):
             status, _ = request('POST','/cv-customization/' + action,{'asset_id':'unowned-resume','job_id':'unowned-job','revision':0,'question':'How do I fit?'})
             assert status == 403, (action,status)
