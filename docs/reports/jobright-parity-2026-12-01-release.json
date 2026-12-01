@@ -1,0 +1,85 @@
+{
+  "schema": "runr.jobright-parity.release.v1",
+  "verified_at": "2026-12-01T20:28:18.442Z",
+  "state": "verified",
+  "commit": "a6dc90439aecb90f289386a006526ef7527cfa9e",
+  "runtime_base": "/srv/runr/releases/jobright-parity-ace51cef47a0",
+  "runtime": "/srv/runr/releases/jobright-parity-a6dc90439aec",
+  "frontend": "/srv/runr/releases/jobright-parity-a6dc90439aec/frontend/dist",
+  "public": {
+    "schema_version": "runr.release.v1",
+    "service": "frontend",
+    "branch": "feature/jobright-parity-20261201",
+    "commit": "a6dc90439aecb90f289386a006526ef7527cfa9e",
+    "contract_version": "runr-contract-v1",
+    "generated_at": "2026-12-01T20:22:06.706Z"
+  },
+  "smtp_configured": false,
+  "production_smoke": {
+    "state": "passed",
+    "checks": {
+      "/job-alerts": "passed",
+      "/job-collections/saved": "passed",
+      "/resume-preference": "passed",
+      "ownership": "passed",
+      "paid_boundary": "passed",
+      "alert_backup_readback": "passed",
+      "providers_called": false,
+      "emails_sent": false
+    }
+  },
+  "public_readiness": 200,
+  "verification": {
+    "frontend_unit": 206,
+    "backend": 38,
+    "browser": 26,
+    "production_build": 1
+  },
+  "coaching": "excluded_by_owner",
+  "email_delivery": "pending_existing_smtp_configuration",
+  "interview_content": "six_original_runr_questions_javascript_practice",
+  "screenshots": {
+    "live": [
+      "runr-release-agent.png",
+      "runr-release-alerts.png",
+      "runr-release-before.png",
+      "runr-release-connections.png",
+      "runr-release-explore.png",
+      "runr-release-extension.png",
+      "runr-release-external.png",
+      "runr-release-filters.png",
+      "runr-release-interview.png",
+      "runr-release-jobs.png",
+      "runr-release-letter.png",
+      "runr-release-preparation.png",
+      "runr-release-pricing.png",
+      "runr-release-profile.png",
+      "runr-release-question.png",
+      "runr-release-resume.png",
+      "runr-release-saved.png",
+      "runr-release-tracker.png"
+    ],
+    "qa": [
+      "cv-compare-desktop-chromium.png",
+      "cv-compare-mobile-chromium.png",
+      "cv-editor-desktop-chromium.png",
+      "cv-editor-mobile-chromium.png",
+      "cv-options-desktop-chromium.png",
+      "cv-options-mobile-chromium.png",
+      "cv-viewport-desktop-chromium.png",
+      "cv-viewport-mobile-chromium.png",
+      "job-connections-v2-desktop-chromium.png",
+      "job-connections-v2-mobile-chromium.png",
+      "parity-feed-desktop-chromium.png",
+      "parity-feed-mobile-chromium.png",
+      "parity-letter-desktop-chromium.png",
+      "parity-letter-mobile-chromium.png",
+      "parity-match-desktop-chromium.png",
+      "parity-match-mobile-chromium.png",
+      "parity-practice-desktop-chromium.png",
+      "parity-practice-mobile-chromium.png"
+    ]
+  },
+  "rea_bundle": "rea-release-verification.json",
+  "source_branch": "feature/jobright-parity-20261201"
+}

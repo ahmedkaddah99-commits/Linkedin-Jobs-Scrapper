@@ -55,3 +55,12 @@ This is functional reference parity for the implemented journeys, not a claim th
 The installer stores the original nginx configuration and private systemd/environment rollback material under `/srv/runr/ops/jobright-parity-<commit-prefix>/`. Any installation failure restores those files and readiness-checks the previous API. The release manifest distinguishes the preserved backend base from the overlay commit; frontend release metadata contains the exact built commit. The original shared dirty checkout remains untouched; sync uses the isolated feature branch.
 
 SMTP settings: `RUNR_ALERT_SMTP_HOST`, `RUNR_ALERT_SMTP_PORT` (587 STARTTLS or 465 TLS), `RUNR_ALERT_FROM`, optional `RUNR_ALERT_SMTP_USER` / `RUNR_ALERT_SMTP_PASSWORD`. The deployment provisions a private unsubscribe secret. Store credentials in a private environment file included by both API and alerts service; never put them in Git.
+
+
+## Verified production receipt
+
+Deployed code: `a6dc90439aecb90f289386a006526ef7527cfa9e` on `feature/jobright-parity-20261201`. The frontend public release matches that commit; the API serves the verified overlay on the preserved prior runtime. Public authenticated checks and alert backup readback passed. The alert timer is active and records `sender_not_configured` with verified backup; no emails were sent. Coaching is excluded.
+
+Final validation: 206 frontend unit tests, 38 backend tests, 26 desktop/mobile browser checks and the production-build assertion. REA observed the signed-in live pages, including corrected DOCX labels and compact employer location. The adjacent mapping directory now contains `release-review.html`, 18 live/before screenshots, 18 retained QA screenshots and `evidence/rea-release-verification.json`. The original Runr job URL was restored. Screenshots remain local because they include authenticated account data.
+
+Machine-readable receipt: [jobright-parity-2026-12-01-release.json](jobright-parity-2026-12-01-release.json). Later documentation commits do not change the deployed code revision.
