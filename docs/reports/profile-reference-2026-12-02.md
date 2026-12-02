@@ -105,3 +105,12 @@ staging/production smoke and measured UI receipts. Final REA page evidence is
 `ev_ab9329d8e9cb6b77614fc5219369a376669f08789c8ec7436d56b190d0d48ff0`;
 the screenshot is
 `ev_18397ce074272f76fdb45fe1ea2db2dabdbf283316a07a728900028f93d351c6`.
+
+Follow-up release `aa71308b0d173cb75592a7380146e0dfbbb2f2c2` fixes instant
+section jumps and the clipped pencil tip. Four focused desktop/mobile navigation
+checks pass, along with ESLint and the production build assertion. Live scrolling
+recorded 21/32/36/12 intermediate positions for Work Experience, Skills, Education
+and Personal. Pencil bounds including stroke are inside its 24-unit canvas.
+Staging and production smoke passed. Private navigation receipts/screenshots and
+`rea-navigation-fix-evidence.json` retain the evidence; final screenshot:
+`ev_762c0cff3f8bc8d7634693163e691906b70af26e719f939b744aeddf6de7491e`.
