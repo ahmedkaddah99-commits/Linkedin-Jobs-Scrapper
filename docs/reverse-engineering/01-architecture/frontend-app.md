@@ -874,3 +874,13 @@ breakpoint remains intact. Browser journey assertions verify the 2544px header
 uses 20px text, 64px minimum height and an 80px footer rather than the previous
 38px/128px/160px enlargement. REA comparisons must use identical capture
 settings and report CSS viewport separately from physical screenshot resolution.
+
+## Fixed-width drawer correction (2026-12-02)
+
+The owner's paired 1920px screenshots exposed the missed layout difference:
+Jobright's custom-resume drawer is approximately 1206px wide and right aligned;
+Runr used 95vw (about 1816px). The drawer now caps at 1206 CSS pixels, with a
+64px header, 18px heading, 128px comparison banner, compact 14px table text and
+16px cell padding. FIX caps at 880px. Mobile still uses the available viewport.
+Browser tests use the screenshot's 1920×956 content viewport and assert the
+1206px drawer starts at x=714, in addition to the end-to-end preparation checks.

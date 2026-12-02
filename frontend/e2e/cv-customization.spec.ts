@@ -29,7 +29,7 @@ async function fixtures(page){
   return {versions,generated,exports};
 }
 async function shot(page,name){await page.screenshot({path:`test-results/reconstruction-${name}-${test.info().project.name}.png`});}
-test.beforeEach(async({page})=>{if(test.info().project.name.startsWith('desktop'))await page.setViewportSize({width:2544,height:1192});});
+test.beforeEach(async({page})=>{if(test.info().project.name.startsWith('desktop'))await page.setViewportSize({width:1920,height:956});});
 
 test('reference tailoring journey: compact selection, rewrite, edit, export and account restore',async({page})=>{
   const state=await fixtures(page);
@@ -41,7 +41,10 @@ test('reference tailoring journey: compact selection, rewrite, edit, export and 
   await expect(drawer.getByText('CV quality & fixes')).toHaveCount(0);
   await expect(drawer.locator('.cv-source-bar,.cv-version-bar')).toHaveCount(0);
   if(test.info().project.name.startsWith('desktop')) {
-    await expect(drawer.locator('.cv-drawer-header h2')).toHaveCSS('font-size','20px');
+    const bounds = await drawer.boundingBox();
+    expect(bounds?.width).toBe(1206);
+    expect(bounds?.x).toBe(714);
+    await expect(drawer.locator('.cv-drawer-header h2')).toHaveCSS('font-size','18px');
     await expect(drawer.locator('.cv-drawer-header')).toHaveCSS('min-height','64px');
     await expect(drawer.locator('.cv-drawer-footer')).toHaveCSS('min-height','80px');
   }
