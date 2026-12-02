@@ -88,3 +88,20 @@ row, and different scrollbar geometry. These measurements guide the follow-up
 polish. Legacy combined degree strings are split for editing and recombined into
 canonical CV text on save; education detail bullets remain saved but are omitted
 from the reference overview.
+
+Final implementation release `5bcad6127416d1bbf8175d16313cbb0eb3e844bc` is live
+and verified. Staging and production smoke both passed, including authenticated
+profile save/readback/clears, ownership boundaries and real PDF/DOCX export.
+Validation totals: 212 frontend unit tests, 23 backend tests and 16 browser checks;
+ESLint and the production build passed. The final live review opened and closed
+all five editors without changing either account's data. At the observed
+1866×964 viewport, both applications use 808px personal/education/work/skills
+drawers and an 816px employment drawer. Small font-metric differences remain;
+the heading widths measured 98.59px and 99.20px respectively.
+
+Private `profile-reconstruction-2026-12-02/review.html` contains paired live
+overview and editor screenshots. That directory also retains final release,
+staging/production smoke and measured UI receipts. Final REA page evidence is
+`ev_ab9329d8e9cb6b77614fc5219369a376669f08789c8ec7436d56b190d0d48ff0`;
+the screenshot is
+`ev_18397ce074272f76fdb45fe1ea2db2dabdbf283316a07a728900028f93d351c6`.
