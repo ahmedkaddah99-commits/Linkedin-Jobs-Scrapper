@@ -57,7 +57,7 @@ def _prepare(context: ApiRouteContext) -> None:
         if action == "quality":
             context.send_json({"quality": quality_report(cv)}); return
         if action in {"repair", "quality-ai"} and not has_runr_pro_access(context.application.get_user_plan_id(user.user_id)):
-            context.send_error(403, "runr_pro_required", "AI CV repairs are included in Runr Pro."); return
+            context.send_error(403, "runr_pro_required", "AI CV repairs are included in Runr Sprint."); return
         # Bound costly work and serialize saves in the same process as generation.
         with _lock:
             if user.user_id in _active:
@@ -104,7 +104,7 @@ def _handle(context: ApiRouteContext) -> None:
                        and str(payload.get("job_id") or "") == os.getenv("CV_CUSTOMIZATION_PREVIEW_JOB_ID", "")
                        and bool(os.getenv("CV_CUSTOMIZATION_PREVIEW_JOB_ID")))
     if action != "analyze" and not preview_allowed and not has_runr_pro_access(context.application.get_user_plan_id(user.user_id)):
-        context.send_error(403, "runr_pro_required", "AI application preparation is included in Runr Pro."); return
+        context.send_error(403, "runr_pro_required", "AI application preparation is included in Runr Sprint."); return
     try:
         asset = _get_candidate_asset_by_id(user, str(payload.get("asset_id") or ""))
         if asset.get("asset_kind") != "workspace_cv": raise ValueError("Choose an uploaded CV.")

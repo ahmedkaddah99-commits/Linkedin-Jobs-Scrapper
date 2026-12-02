@@ -83,8 +83,6 @@ def quality_report(cv: dict) -> dict:
                     continue
                 if re.match(r"(?i)^(responsible for|helped with|worked on|duties included)\b", text):
                     add(section, "Lead with your contribution", "Name your actual action and outcome rather than listing a general duty.", "urgent", ei, bi, text, category="Impact")
-                if not re.search(r"\d|\b(improved|reduced|increased|delivered|launched|saved|enabled|resolved|achieved)\b", text, re.I):
-                    add(section, "Make the outcome clearer", "Describe the result or scope if known. A meaningful outcome can be qualitative; do not invent metrics.", "optional", ei, bi, text, category="Impact")
                 if len(text.split()) > 42:
                     add(section, "Make this bullet easier to scan", "Split or shorten the wording while preserving its facts.", "optional", ei, bi, text, category="Brevity")
                 if re.search(r"\b(results[- ]driven|hard[- ]working|team player|go[- ]getter|various|synergy)\b", text, re.I):

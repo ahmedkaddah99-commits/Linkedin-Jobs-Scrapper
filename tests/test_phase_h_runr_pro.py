@@ -36,7 +36,7 @@ class PhaseHRunrProTests(unittest.TestCase):
         with patch.dict(os.environ, CANONICAL_ENV, clear=False):
             self.assertEqual([item["plan_id"] for item in list_plans()], ["free", "runr_pro"])
             plan = get_plan("runr_pro")
-            self.assertEqual(plan["display_name"], "Runr Pro")
+            self.assertEqual(plan["display_name"], "Runr Sprint")
             self.assertEqual(
                 [(offer["offer_id"], offer["amount"], offer["billing_period"]) for offer in plan["offers"]],
                 [

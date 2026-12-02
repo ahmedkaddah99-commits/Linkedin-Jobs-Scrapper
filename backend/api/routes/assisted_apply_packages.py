@@ -413,7 +413,7 @@ def _profile_package_sections(
     if not answers:
         warnings.append("No confirmed standard profile facts are available; complete the fields manually.")
     if not email:
-        warnings.append("No email is saved in your Runr profile.")
+        warnings.append("No email is saved in your Runr Sprintfile.")
     return candidate, answers, experiences, education, skills, languages, warnings
 
 

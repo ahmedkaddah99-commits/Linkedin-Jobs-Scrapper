@@ -22,7 +22,7 @@ export default function SubscriptionComparison({ plans, currentPlanId, actionSta
         <p className="runr-plan-price">{new Intl.NumberFormat("en-US", { style: "currency", currency: offer.currency || paid.currency || "USD" }).format(Number(offer.price || 0))}<small>/{periods[offer.offer_id] || offer.display_name}</small></p>
         <button type="button" disabled={Boolean(actionState.loadingPlanId) || actionState.managing} onClick={() => currentPlanId === "runr_pro" ? onManage() : onUpgrade("runr_pro", offer.offer_id)}>{actionState.loadingPlanId ? "Preparing checkout…" : actionState.managing ? "Opening…" : currentPlanId === "runr_pro" ? "Manage subscription" : "Upgrade Now"}</button>
       </article>)}</div>
-      <h3>All features included in <strong>{paid?.display_name || "Runr Pro"}</strong></h3>
+      <h3>All features included in <strong>{paid?.display_name || "Runr Sprint"}</strong></h3>
       {features.map(row => <div className="runr-plan-feature" key={row.label}><span>{row.label}</span><strong>{allowance(row.paid)}</strong></div>)}
       <div className="runr-plan-feature"><span>Automatic Email Alerts</span><span className="runr-coming-soon">Coming soon</span></div>
     </div>

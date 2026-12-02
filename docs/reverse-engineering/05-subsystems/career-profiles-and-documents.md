@@ -259,3 +259,32 @@ Verification and live reference links: [CV assistance refinement report](../../r
 ## Jobright reference experience (2026-12-01)
 
 POST /cv-customization/letter, /answer and /assistant reuse owned resume resolution, revision conflict, paid entitlement and concurrency checks. Outputs require exact resume evidence and explicit review; they never submit applications. GET/PUT /resume-preference stores an owned uploaded-resume ID in account metadata using a narrow atomic JSON update. Documents shows one Primary badge, generated artifacts and real processing status. Job-specific drafts stay device-local; source changes clear generated output. See [implementation and release evidence](../../reports/jobright-parity-2026-12-01.md).
+
+## Resume reconstruction correction (2026-12-02)
+
+The rejected CV preparation UI mixed resume-quality repairs into job tailoring.
+The replacement follows fresh REA observations of Jobright's separate journeys:
+comparison (resume selector inside Overview), grouped keyword alignment, and a
+three-tool generated resume workspace (AI Rewrite, Editor, Style). Samples,
+global baseline/version bars, quality tabs and repeated evidence guidance were
+removed from the customer tailoring drawer. Prepare links open this flow directly.
+
+The Resume editor shows a compact analysis strip and section-level FIX controls.
+FIX opens an independent drawer with section/bullet navigation, original text,
+issue, AI revision and editable new version. Submit changes only the anchored
+passage; undo and revision-checked save remain available. AI output is proposed,
+never silently applied. Missing numbers alone no longer produce quality issues.
+Generation now accepts bounded user edit instructions, supports user-selected
+and custom skill additions, can remove skills on explicit AI edit requests, and
+rejects wordy bullet expansions as well as unsupported numeric claims.
+
+The existing match-score arithmetic is unchanged. Paid UI naming is Runr Sprint;
+internal `runr_pro` identifiers remain compatible. The verified owner account has
+an active, non-expiring owner grant in subscription storage and Clerk; other free
+accounts retain their paid-generation boundary. SMTP and coaching stay deferred.
+
+Validation: Python 3.12.7; focused backend and browser journey suites; desktop
+2544×1192 and mobile 390×844 screenshots. Evidence and release receipts are in
+`../runr-jobright-capability-mapping-2026-12-01/preapply-reconstruction-2026-12-02/`
+outside the source repository. Functional parity does not establish access to
+Jobright's private implementation or scoring internals.

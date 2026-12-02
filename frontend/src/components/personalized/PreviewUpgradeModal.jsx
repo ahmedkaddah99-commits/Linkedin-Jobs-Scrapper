@@ -46,7 +46,7 @@ export default function PreviewUpgradeModal({ featureKey, onClose }) {
         <div className="preview-upgrade-modal__icon">
           <span className="material-symbols-outlined">auto_awesome</span>
         </div>
-        <p className="preview-eyebrow">Runr Pro</p>
+        <p className="preview-eyebrow">Runr Sprint</p>
         <h2 id="preview-upgrade-title">{copy.title}</h2>
         <p className="preview-upgrade-modal__body">{copy.body}</p>
         <div className="preview-upgrade-modal__example">

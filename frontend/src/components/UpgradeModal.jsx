@@ -12,7 +12,7 @@ const quotaLabels = {
 };
 
 function upgradeLabelForPlan(planId) {
-  return "Upgrade to Runr Pro";
+  return "Upgrade to Runr Sprint";
 }
 
 function targetPlanIdForPlan(planId) {

@@ -196,7 +196,7 @@ export default function PricingPage() {
         <div className="mt-4 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
           <div>
             <h1 className="font-headline text-[2.35rem] font-extrabold leading-tight tracking-tight text-on-surface">
-              Get more from your job search with Runr Pro
+              Get more from your job search with Runr Sprint
             </h1>
           </div>
 

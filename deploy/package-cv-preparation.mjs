@@ -11,7 +11,7 @@ const hash = data => crypto.createHash('sha256').update(data).digest('hex');
 if (run('git', ['status', '--porcelain', '--untracked-files=no'], { encoding: 'utf8' }).trim()) throw new Error('Commit tracked changes before packaging');
 const commit = run('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 const branch = run('git', ['branch', '--show-current'], { encoding: 'utf8' }).trim();
-const apiFiles = ['backend/api/server.py', 'backend/api/routes/job_cv_customization.py', 'backend/profiles/job_cv_customization.py', 'backend/profiles/cv_preparation.py', 'backend/profiles/cv_editor.py', 'backend/storage/s3.py',
+const apiFiles = ['backend/api/server.py', 'backend/api/routes/job_cv_customization.py', 'backend/profiles/job_cv_customization.py', 'backend/profiles/cv_preparation.py', 'backend/profiles/cv_editor.py', 'backend/storage/s3.py', 'backend/config/plans.py', 'backend/config/env_schema.py', 'backend/api/routes/admin.py', 'backend/api/routes/assisted_apply_packages.py', 'backend/api/routes/job_discovery.py', 'backend/application/personalized_jobs_service.py', 'backend/application/personalized_jobs_intelligence.py',
   'frontend/scripts/render-preparation-pdf.mjs', 'frontend/src/lib/cvExport.js'];
 const probe = `import hashlib,json,subprocess
 from pathlib import Path

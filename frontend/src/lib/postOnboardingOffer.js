@@ -7,7 +7,7 @@ export const POST_ONBOARDING_NOTIFICATION_DURATION_MS = 8000;
 export const PREVIEW_PRO_PLANS = Object.freeze([
   Object.freeze({
     plan_id: "runr_pro",
-    display_name: "Runr Pro",
+    display_name: "Runr Sprint",
     offers: Object.freeze([
       Object.freeze({ offer_id: "one_week", display_name: "1 week", price: 19.99, currency: "USD" }),
       Object.freeze({ offer_id: "one_month", display_name: "1 month", price: 39.99, currency: "USD" }),

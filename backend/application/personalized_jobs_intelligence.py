@@ -804,7 +804,7 @@ def build_match_intelligence(row: Mapping[str, Any], intelligence: Mapping[str, 
         "profile_version": v2["profile_version"],
         "job_version": v2["job_version"],
         "evaluated_at": evaluated_at or datetime.now(timezone.utc).isoformat(),
-        "improve_resume": {"free_explanations": suggestions, "rewriting_available": False, "tailored_documents_available": False, "note": "Only truthful improvement explanations are available in Free match intelligence. Rewriting and tailored documents remain Runr Pro capabilities."},
+        "improve_resume": {"free_explanations": suggestions, "rewriting_available": False, "tailored_documents_available": False, "note": "Only truthful improvement explanations are available in Free match intelligence. Rewriting and tailored documents remain Runr Sprint capabilities."},
     }
 
 

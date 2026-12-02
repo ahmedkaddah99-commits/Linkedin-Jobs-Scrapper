@@ -197,15 +197,15 @@ function RunrProOfferModal({ dataMode, open, plans, summary, loadingPlans, onClo
         ref={dialogRef}
         role="dialog"
       >
-        <button aria-label="Close Runr Pro offer" className="preview-modal-close post-onboarding-modal__close" onClick={() => onClose("dismissed")} type="button">
+        <button aria-label="Close Runr Sprint offer" className="preview-modal-close post-onboarding-modal__close" onClick={() => onClose("dismissed")} type="button">
           <span aria-hidden="true" className="material-symbols-outlined">close</span>
         </button>
         <div className="post-onboarding-modal__layout">
           <section className="post-onboarding-modal__intro">
             <div className="post-onboarding-pro-mark"><span className="material-symbols-outlined">auto_awesome</span></div>
-            <p className="preview-eyebrow">Runr Pro</p>
+            <p className="preview-eyebrow">Runr Sprint</p>
             <h2 id="post-onboarding-offer-title" ref={headingRef} tabIndex={-1}>Turn your shortlist into stronger applications</h2>
-            <p className="post-onboarding-modal__lead">Runr Pro helps you avoid unsuitable jobs, understand every match and prepare job-specific applications using evidence from your real experience.</p>
+            <p className="post-onboarding-modal__lead">Runr Sprint helps you avoid unsuitable jobs, understand every match and prepare job-specific applications using evidence from your real experience.</p>
             <ul className="post-onboarding-benefits">
               <Benefit icon="filter_alt" title="Review fewer unsuitable jobs">Check language, authorization, location and experience requirements before jobs reach your shortlist.</Benefit>
               <Benefit icon="insights" title="Understand why every job fits">See supporting evidence, missing qualifications and requirements Runr could not confirm.</Benefit>
@@ -220,12 +220,12 @@ function RunrProOfferModal({ dataMode, open, plans, summary, loadingPlans, onClo
           </section>
 
           <section className="post-onboarding-modal__plans" aria-labelledby="post-onboarding-plans-title">
-            <div className="post-onboarding-plans-heading"><p className="preview-eyebrow">Choose your plan</p><h3 id="post-onboarding-plans-title">Start with the pace that fits your search</h3><p>Real Runr Pro plans from current billing configuration.</p></div>
+            <div className="post-onboarding-plans-heading"><p className="preview-eyebrow">Choose your plan</p><h3 id="post-onboarding-plans-title">Start with the pace that fits your search</h3><p>Real Runr Sprint plans from current billing configuration.</p></div>
             {loadingPlans ? <div className="post-onboarding-plans-loading" role="status"><span className="material-symbols-outlined">progress_activity</span>Loading current plans…</div> : null}
-            {!loadingPlans && paidPlans.length ? <div aria-label="Runr Pro plans" className="post-onboarding-plan-list" role="radiogroup">{paidPlans.map((plan) => <PlanOption key={plan.plan_id} onSelect={(planId) => { setSelectedPlanId(planId); logPersonalizedEvent("post_onboarding_plan_selected", { dataMode, selectedPlanId: planId, offerSource: POST_ONBOARDING_OFFER_SOURCE, notificationMode: PERSONAL_VALUE_NOTIFICATION_MODE }); }} plan={plan} selected={selectedPlanId === String(plan.plan_id || "").trim()} />)}</div> : null}
+            {!loadingPlans && paidPlans.length ? <div aria-label="Runr Sprint plans" className="post-onboarding-plan-list" role="radiogroup">{paidPlans.map((plan) => <PlanOption key={plan.plan_id} onSelect={(planId) => { setSelectedPlanId(planId); logPersonalizedEvent("post_onboarding_plan_selected", { dataMode, selectedPlanId: planId, offerSource: POST_ONBOARDING_OFFER_SOURCE, notificationMode: PERSONAL_VALUE_NOTIFICATION_MODE }); }} plan={plan} selected={selectedPlanId === String(plan.plan_id || "").trim()} />)}</div> : null}
             {!loadingPlans && !paidPlans.length ? <p className="post-onboarding-plans-empty">Current paid plans are unavailable. You can review the billing page and try again there.</p> : null}
             {checkoutError ? <p className="post-onboarding-checkout-error" role="alert">{checkoutError}</p> : null}
-            <button className="preview-button preview-button--primary preview-button--full post-onboarding-upgrade-button" disabled={!selectedPlanId || !paidPlans.length} onClick={handleCheckout} type="button">Continue with Runr Pro <span className="material-symbols-outlined">arrow_forward</span></button>
+            <button className="preview-button preview-button--primary preview-button--full post-onboarding-upgrade-button" disabled={!selectedPlanId || !paidPlans.length} onClick={handleCheckout} type="button">Continue with Runr Sprint <span className="material-symbols-outlined">arrow_forward</span></button>
             <button className="post-onboarding-free-button" onClick={() => onClose("free")} type="button">Continue with Free</button>
             <p className="post-onboarding-billing-note">You choose the plan before checkout. Prices and billing are handled by Runr&apos;s existing billing flow.</p>
             {preview ? <p className="post-onboarding-preview-note"><span className="material-symbols-outlined">visibility</span>Preview only — no plan change starts from this preview.</p> : null}

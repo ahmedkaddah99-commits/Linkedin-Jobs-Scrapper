@@ -383,7 +383,7 @@ export function toPersonalizedJobView(job = {}) {
   const exactApplicantCount = proApplicants?.latest_count;
   const applicantLabel = Number.isFinite(Number(exactApplicantCount))
     ? `${Number(exactApplicantCount).toLocaleString()} applicants`
-    : text(latestApplicants.label) || (applicantIntelligence.state === "available" ? "Applicant data available in Runr Pro" : "Unknown");
+    : text(latestApplicants.label) || (applicantIntelligence.state === "available" ? "Applicant data available in Runr Sprint" : "Unknown");
   const applyUrl = approvedApplyUrl(safeJob);
   const viewJobUrl = approvedViewJobUrl(safeJob);
   const applicationEntryUrl = applyUrl || viewJobUrl;

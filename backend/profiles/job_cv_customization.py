@@ -62,7 +62,7 @@ def job_text(job: dict) -> str:
 
 
 def analyze(cv: dict, job: dict) -> dict:
-    result = ask_json("""Analyze the full job description and CV. Extract explicit requirements from responsibilities as well as qualifications, including domain-specific ATS terms, tools, abbreviations and multilingual wording. If no numeric experience requirement exists, infer a reasonable seniority benchmark from title/responsibilities and explicitly mark it inferred. Infer industry/domain context from the actual work if needed. Never invent employer requirements. Provide all five assessment inputs, not a score. JSON schema: {years: number 0..40, yearsBasis: 'explicit'|'inferred', experienceNote: string explaining quotation or benchmark, industries: [string], industryBasis: 'explicit'|'inferred', industryNote: string, roleTerms: [string], priorities: [string], keywords: [{label:string, aliases:[string], source:string exact excerpt from job, evidence:string exact supporting excerpt from CV or empty}]}. 8-20 distinct meaningful keywords; omit generic filler. Evidence must actually support the skill, not just be tangentially related. Alias lists contain equivalent terms only. Never use candidate evidence to manufacture job requirements.""",
+    result = ask_json("""Analyze the full job description and CV. Extract explicit requirements from responsibilities as well as qualifications, including domain-specific ATS terms, tools, abbreviations and multilingual wording. If no numeric experience requirement exists, infer a reasonable seniority benchmark from title/responsibilities and explicitly mark it inferred. Infer industry/domain context from the actual work if needed. Never invent employer requirements. Provide all five assessment inputs, not a score. JSON schema: {years: number 0..40, yearsBasis: 'explicit'|'inferred', experienceNote: string explaining quotation or benchmark, industries: [string], industryBasis: 'explicit'|'inferred', industryNote: string, roleTerms: [string], priorities: [string], keywords: [{label:string, aliases:[string], category:'Functional Skills'|'Tools'|'Soft Skills', source:string exact excerpt from job, evidence:string exact supporting excerpt from CV or empty}]}. 8-20 distinct meaningful keywords; omit generic filler. Evidence must actually support the skill, not just be tangentially related. Alias lists contain equivalent terms only. Never use candidate evidence to manufacture job requirements.""",
                       {"job": job_text(job), "cv": cv})
     full_job = job_text(job).casefold()
     cv_strings = []
@@ -80,6 +80,7 @@ def analyze(cv: dict, job: dict) -> dict:
         if not source or source.casefold() not in full_job: continue
         evidence = str(term.get("evidence") or "").strip()
         keywords.append({"label": str(term["label"])[:100], "aliases": [str(v)[:100] for v in term.get("aliases", [])[:8]],
+                         "category": term.get("category") if term.get("category") in {"Functional Skills", "Tools", "Soft Skills"} else "Functional Skills",
                          "source": source[:1000], "evidence": evidence if evidence and any(evidence.casefold() in s for s in cv_strings) else ""})
     years = result.get("years")
     if not isinstance(years, (float, int)) or isinstance(years, bool) or not 0 <= years <= 40:
@@ -104,6 +105,11 @@ def generate(cv: dict, job: dict, requirements: dict, options: dict) -> tuple[di
     confirmations = options.get("confirmations") or {}
     if not isinstance(selected, list) or not all(isinstance(v, str) for v in selected) or not isinstance(confirmations, dict):
         raise ValueError("Invalid keyword choices.")
+    if len(selected) > 80 or any(not v.strip() or len(v) > 100 for v in selected):
+        raise ValueError("Invalid keyword choices.")
+    instruction = options.get("instruction", "")
+    if not isinstance(instruction, str) or len(instruction) > 800:
+        raise ValueError("Keep your edit request under 800 characters.")
     supported = []
     for term in requirements["keywords"]:
         if term["label"] not in selected: continue
@@ -111,10 +117,16 @@ def generate(cv: dict, job: dict, requirements: dict, options: dict) -> tuple[di
         if not isinstance(confirmation, dict): raise ValueError("Invalid keyword confirmation.")
         if confirmation.get("confirmed") is False: continue
         evidence = str(confirmation.get("example") or "").strip() if confirmation.get("confirmed") is True else term.get("evidence", "")
-        if evidence: supported.append({"label": term["label"], "evidence": evidence[:1500]})
-    result = ask_json("""Tailor a CV to this job, using only source CV facts and confirmed keyword evidence. Actively rewrite each requested section for the supplied target role; do not echo the source unchanged. Remove framing aimed at unrelated previous target jobs (such as aerospace startups) and express the actual underlying work for this role, without claiming new specialist experience. Rephrase and prioritize; never invent achievements, figures, employers, dates, qualifications, seniority or experience. Preserve all original factual meaning. Only enhance requested sections. Use selected supported keywords naturally; don't imply other missing skills. Quick scope edits only the first two experience entries. Return JSON {summary:string, skills:[string], experience:[{index:number,bullets:[string]}], projects:[{index:number,bullets:[string]}]}. Include requested sections only, and include every requested experience/project entry with its zero-based numeric index, including unchanged entries. Experience/projects index identifies original entry; preserve number and order of bullets, and keep all dates, titles and employers out of the response. Do not add career aspirations as existing experience. No markdown.""",
+        if not evidence: evidence = "User explicitly selected this skill for inclusion; do not invent an employment example."
+        supported.append({"label": term["label"], "evidence": evidence[:1500]})
+    for label in selected:
+        if label not in {t["label"] for t in requirements["keywords"]}:
+            if not label.strip() or len(label) > 100 or len(supported) >= 80:
+                raise ValueError("Invalid custom keyword.")
+            supported.append({"label": label.strip(), "evidence": "User explicitly supplied this skill; do not invent an employment example."})
+    result = ask_json("""Tailor a CV to this job, using only source CV facts and confirmed keyword evidence. Actively rewrite each requested section for the supplied target role; do not echo the source unchanged. Remove framing aimed at unrelated previous target jobs (such as aerospace startups) and express the actual underlying work for this role, without claiming new specialist experience. Rephrase and prioritize; never invent achievements, figures, employers, dates, qualifications, seniority or experience. Preserve all original factual meaning. Write concise, direct CV language: remove filler, inflated adjectives, generic transferable-skill explanations, and appended claims about relevance to the target job. Keep each revised bullet no longer than its source unless the user specifically asks for more detail. Do not invent metrics. Follow the user edit request within these factual and section limits. Only enhance requested sections. Use selected supported keywords naturally; don't imply other missing skills. Quick scope edits only the first two experience entries. Return JSON {summary:string, skills:[string], experience:[{index:number,bullets:[string]}], projects:[{index:number,bullets:[string]}]}. Include requested sections only, and include every requested experience/project entry with its zero-based numeric index, including unchanged entries. Experience/projects index identifies original entry; preserve number and order of bullets, and keep all dates, titles and employers out of the response. Do not add career aspirations as existing experience. No markdown.""",
         {"source_cv": cv, "job": job_text(job), "requirements": requirements,
-         "sections": sections, "scope": options.get("scope", "quick"), "selected_supported_keywords": supported})
+         "sections": sections, "scope": options.get("scope", "quick"), "selected_supported_keywords": supported, "user_edit_request": instruction})
     draft = deepcopy(cv)
     allowed_numbers = set(re.findall(r"\d+(?:[.,]\d+)?", json.dumps(cv) + json.dumps(supported)))
     def checked(value, max_length=4000):
@@ -127,7 +139,11 @@ def generate(cv: dict, job: dict, requirements: dict, options: dict) -> tuple[di
         draft["summary"] = checked(result.get("summary"))
     if "skills" in sections:
         # Only factual source skills and explicitly selected supported additions are allowed.
-        draft["skills"] = list(dict.fromkeys(cv["skills"] + [v["label"] for v in supported]))
+        allowed_skills = list(dict.fromkeys(cv["skills"] + [v["label"] for v in supported]))
+        draft["skills"] = allowed_skills
+        if instruction and isinstance(result.get("skills"), list):
+            requested_skills = {s.casefold() for s in result["skills"] if isinstance(s, str)}
+            draft["skills"] = [s for s in allowed_skills if s.casefold() in requested_skills]
     for section in ("experience", "projects"):
         if section not in sections: continue
         seen = set()
@@ -139,6 +155,9 @@ def generate(cv: dict, job: dict, requirements: dict, options: dict) -> tuple[di
             if not isinstance(bullets, list) or len(bullets) != len(cv[section][index]["bullets"]):
                 raise GenerationUnavailable("The draft changed the source structure and was not applied. Please retry.")
             draft[section][index]["bullets"] = [checked(b, 1800) for b in bullets]
+            for original, revised in zip(cv[section][index]["bullets"], draft[section][index]["bullets"]):
+                if len(revised.split()) > max(24, min(len(original.split()), 42)):
+                    raise GenerationUnavailable("The revision was too wordy. Please retry for a shorter version.")
             seen.add(index)
     changes = [{"section": s, "before": cv[s], "after": draft[s]} for s in sections if cv[s] != draft[s]]
     if not changes:

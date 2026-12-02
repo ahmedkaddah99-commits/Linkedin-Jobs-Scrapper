@@ -179,3 +179,9 @@ def test_lightweight_library_does_not_ship_full_cv_or_analysis_payloads():
     assert not {"source_text", "parsed_profile", "cv_editor", "cv_preparation"}.intersection(result["metadata"])
     assert result["status"] == "ready"
     assert asset["metadata"]["cv_preparation"]["cv"] == CV
+
+def test_bullet_without_metrics_is_not_automatically_an_issue():
+    cv = deepcopy(CV)
+    cv['experience'][0]['bullets'] = ['Designed an automated reporting tool for operations.']
+    report = service.quality_report(cv)
+    assert not any(i['anchor']['section']=='experience' for i in report['issues'])

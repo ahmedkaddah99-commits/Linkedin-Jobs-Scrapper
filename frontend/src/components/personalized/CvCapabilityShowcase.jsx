@@ -155,7 +155,7 @@ export default function CvCapabilityShowcase({
           <button aria-label="Next capability" className="cv-showcase-control" onClick={() => moveTo(sceneIndex + 1)} type="button"><span>Next</span><span className="material-symbols-outlined">arrow_forward</span></button>
         </div>
         <div className="cv-showcase__meta"><span>{sceneIndex + 1} of {CV_SHOWCASE_SCENES.length}</span><button className="cv-showcase-skip" onClick={handleSkip} type="button">Skip showcase</button>{paused ? <span className="cv-showcase-paused"><span className="material-symbols-outlined">pause</span>Paused</span> : null}</div>
-        {!entitlement.available ? <div className="cv-showcase-pro"><span>Runr Pro</span><small>{entitlement.explanation}</small></div> : null}
+        {!entitlement.available ? <div className="cv-showcase-pro"><span>Runr Sprint</span><small>{entitlement.explanation}</small></div> : null}
       </div>
       <div className="cv-showcase__visual"><SceneDemo sceneKey={scene.key} /><ProcessingStatus dataLabel={dataMode === "synthetic" ? "Preview extraction" : "Live extraction"} status={processingStatus} /></div>
     </section>

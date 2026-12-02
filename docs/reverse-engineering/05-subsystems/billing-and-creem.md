@@ -191,3 +191,14 @@ The `lemonsqueezy_*` columns in the base schema (`sqlite_migrations.py:146–161
 | — | Primary-doc gaps WS6-G1…G11, C7 (retired admin billing tools), U1, T08, T10 are recorded in [../01-architecture/security-and-auth.md](../01-architecture/security-and-auth.md) §10. |
 
 Agent context, registry row and ticket candidates are in the primary doc's "Agent context and remaining work". Billing-specific ticket candidates: WS6-B1 replay/ordering protection; WS6-B2 bind confirmation to the checkout `request_id`/user; WS6-B4 provider cancellation on account deletion; WS6-B5 plan reconciliation between Clerk metadata and subscriptions.
+
+## Runr Sprint naming and owner access (2026-12-02)
+
+Customer-facing plan labels now use **Runr Sprint**. Internal `runr_pro` plan,
+product environment variables and existing Creem product mappings are unchanged.
+The signed-in owner requested default paid access. Their identity was verified
+against the live account settings and Clerk, then an active non-expiring
+`owner_grant` subscription and matching Clerk public metadata were stored. No
+checkout, payment, provider product mutation or customer-wide default was added.
+A private before-state and verification receipt are retained under the VPS ops
+directory. Public billing APIs return the Sprint display name through plans.py.

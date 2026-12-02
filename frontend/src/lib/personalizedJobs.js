@@ -551,7 +551,7 @@ export const PREVIEW_UPGRADE_COPY = Object.freeze({
   ai_eligibility_filter: {
     title: "Stop reviewing jobs you cannot apply for",
     body: "Runr checks language, authorization, location and experience requirements before showing jobs as eligible.",
-    cta: "See Runr Pro",
+    cta: "See Runr Sprint",
   },
   full_match_explanation: {
     title: "Understand exactly why this job fits",
@@ -594,7 +594,7 @@ export function getPreviewUpgradeCopy(featureKey) {
   return PREVIEW_UPGRADE_COPY[featureKey] || {
     title: "See what Runr can prepare for you",
     body: "Explore the next step for this job and keep control of every application decision.",
-    cta: "See Runr Pro",
+    cta: "See Runr Sprint",
   };
 }
 
@@ -603,7 +603,7 @@ export function getPreviewEntitlement(featureKey, planId = "free") {
     featureKey,
     available: false,
     requiredPlan: "Pro",
-    explanation: "This preview feature is available on Runr Pro.",
+    explanation: "This preview feature is available on Runr Sprint.",
   };
   const normalizedPlanId = String(planId || "").trim().toLowerCase();
   const canonicalPlanId = ["runr_pro", "pro", "launch", "momentum", "scale", "business"].includes(normalizedPlanId)

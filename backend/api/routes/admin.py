@@ -286,7 +286,7 @@ def _handle_post(context: ApiRouteContext) -> bool | None:
                                 "creem_product_id": str(plan.get("creem_product_id") or "").strip(),
                             }
                         if offer is None:
-                            raise ValueError(f"Unknown Runr Pro offer '{offer_id}'.")
+                            raise ValueError(f"Unknown Runr Sprint offer '{offer_id}'.")
                         product_id = str(offer.get("creem_product_id") or "").strip()
                         if not product_id:
                             raise ValueError("Payments are temporarily unavailable. Please try again later.")

@@ -576,7 +576,7 @@ export default function AppShell({ children, muteSidebar = false }) {
   const normalizedPlanId = ["runr_pro", "pro", "launch", "momentum", "scale", "business"].includes(rawPlanId)
     ? "runr_pro"
     : "free";
-  const planBadgeLabel = normalizedPlanId === "runr_pro" ? "Runr Pro" : "Free";
+  const planBadgeLabel = normalizedPlanId === "runr_pro" ? "Runr Sprint" : "Free";
   const shellUser = {
     name: user?.display_name || user?.email || "",
     subtitle: user?.email || "",

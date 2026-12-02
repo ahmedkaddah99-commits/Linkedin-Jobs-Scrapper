@@ -18,7 +18,7 @@ def register_routes(registry: RouteRegistry):
 def interpret(context):
     user, _ = context.require_identity()
     if not has_runr_pro_access(context.application.get_user_plan_id(user.user_id)):
-        context.send_error(403,'runr_pro_required','AI search interpretation is included in Runr Pro. You can use All Filters with any plan.'); return
+        context.send_error(403,'runr_pro_required','AI search interpretation is included in Runr Sprint. You can use All Filters with any plan.'); return
     payload = context.read_json_body()
     prompt = payload.get('prompt') if isinstance(payload,dict) else None
     if not isinstance(prompt,str) or not 3 <= len(prompt.strip()) <= 2000:

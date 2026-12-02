@@ -154,22 +154,22 @@ ENV_SCHEMA: dict[str, dict[str, Any]] = {
     "CREEM_RUNR_PRO_PRODUCT_ID": {
         "required": False,
         "scope": "backend",
-        "description": "Primary Creem product id for the canonical Runr Pro plan; use the monthly product for compatibility.",
+        "description": "Primary Creem product id for the canonical Runr Sprint plan; use the monthly product for compatibility.",
     },
     "CREEM_RUNR_PRO_WEEKLY_PRODUCT_ID": {
         "required": False,
         "scope": "backend",
-        "description": "Creem product id for the Runr Pro 1-week offer.",
+        "description": "Creem product id for the Runr Sprint 1-week offer.",
     },
     "CREEM_RUNR_PRO_MONTHLY_PRODUCT_ID": {
         "required": False,
         "scope": "backend",
-        "description": "Creem product id for the Runr Pro 1-month offer.",
+        "description": "Creem product id for the Runr Sprint 1-month offer.",
     },
     "CREEM_RUNR_PRO_QUARTERLY_PRODUCT_ID": {
         "required": False,
         "scope": "backend",
-        "description": "Creem product id for the Runr Pro 3-month offer.",
+        "description": "Creem product id for the Runr Sprint 3-month offer.",
     },
     "CREEM_LAUNCH_PRODUCT_ID": {
         "required": False,

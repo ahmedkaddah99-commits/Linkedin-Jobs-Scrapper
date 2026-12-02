@@ -1231,7 +1231,7 @@ class PersonalizedJobsService:
             "review_available": True,
             "rewriting_available": normalize_plan_id(plan_id) != DEFAULT_PLAN_ID,
             "tailored_documents_available": normalize_plan_id(plan_id) != DEFAULT_PLAN_ID,
-            "required_plan": "Runr Pro",
+            "required_plan": "Runr Sprint",
         }
         result["entitlements"] = {
             "match_scores": {"free": True, "pro": True},
@@ -1273,20 +1273,20 @@ class PersonalizedJobsService:
                 generation = (cached.get("payload") or {}).get("generation") or {}
                 return {
                     "state": "available",
-                    "entitlement": {"available": True, "plan": "Runr Pro"},
+                    "entitlement": {"available": True, "plan": "Runr Sprint"},
                     "evidence": evidence,
                     "generation": generation,
                 }
             self.store.enqueue_intelligence(key)
             return {
                 "state": "queued",
-                "entitlement": {"available": True, "plan": "Runr Pro"},
+                "entitlement": {"available": True, "plan": "Runr Sprint"},
                 "evidence": evidence,
                 "generation": {"state": "queued", "cache_id": key["cache_id"], "message": "Tailored document generation has been queued for the worker."},
             }
         return {
             "state": _text(match.get("state")) or "pending",
-            "entitlement": {"available": True, "plan": "Free" if normalize_plan_id(plan_id) == DEFAULT_PLAN_ID else "Runr Pro"},
+            "entitlement": {"available": True, "plan": "Free" if normalize_plan_id(plan_id) == DEFAULT_PLAN_ID else "Runr Sprint"},
             "evidence": evidence,
             "guardrail": "Use only evidence you can truthfully support; never claim unsupported experience.",
         }

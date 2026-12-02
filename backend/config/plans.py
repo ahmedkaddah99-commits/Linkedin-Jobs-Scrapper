@@ -62,7 +62,7 @@ PLANS: dict[str, dict[str, Any]] = {
         },
     },
     RUNR_PRO_PLAN_ID: {
-        "display_name": "Runr Pro",
+        "display_name": "Runr Sprint",
         "currency": "USD",
         # Retained as a compatibility field for older consumers. New pricing
         # uses the offer amounts below because Pro has multiple durations.

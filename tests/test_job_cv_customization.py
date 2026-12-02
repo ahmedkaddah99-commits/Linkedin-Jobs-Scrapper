@@ -42,10 +42,10 @@ def test_rewrite_preserves_identity_titles_dates_unselected_sections_and_source(
     assert changes[0]["before"] == CV["experience"]
 
 
-def test_unconfirmed_keywords_never_added_to_skills():
+def test_user_selected_keywords_are_confirmed_skill_additions():
     with patch.object(service, "ask_json", return_value={"skills": ["Investment banking"]}):
         draft, _ = service.generate(CV, JOB, REQUIREMENTS, {"sections": ["skills"], "keywords": ["Data analysis", "Investment banking"]})
-    assert draft["skills"] == ["SQL", "Data analysis"]
+    assert draft["skills"] == ["SQL", "Data analysis", "Investment banking"]
 
 
 def test_unsupported_numbers_fail_without_changing_cv():
@@ -114,3 +114,29 @@ def test_preview_is_scoped_to_one_user_and_one_job(monkeypatch):
         routes._handle(allowed)
     asset.assert_called_once()
     assert allowed.errors[0][0] == 422
+
+def test_selected_keyword_opt_out_and_custom_addition():
+    with patch.object(service, 'ask_json', return_value={'skills': ['SQL','Power BI']}) as model:
+        draft, _ = service.generate(CV, JOB, REQUIREMENTS, {'sections':['skills'], 'keywords':['Investment banking','Power BI'], 'confirmations':{'Investment banking':{'confirmed':False}}, 'instruction':'Keep it concise'})
+    assert draft['skills'] == ['SQL','Power BI']
+    assert model.call_args.args[1]['user_edit_request'] == 'Keep it concise'
+    assert 'Investment banking' not in str(model.call_args.args[1]['selected_supported_keywords'])
+
+
+def test_long_edit_request_rejected_before_provider():
+    with patch.object(service, 'ask_json') as model:
+        with pytest.raises(ValueError, match='800'):
+            service.generate(CV, JOB, REQUIREMENTS, {'sections':['summary'], 'instruction':'x'*801})
+    model.assert_not_called()
+
+def test_ai_editor_can_remove_skills_but_cannot_add_model_invented_skills():
+    with patch.object(service, 'ask_json', return_value={'skills':['Invented Skill']}):
+        draft, _ = service.generate(CV, JOB, REQUIREMENTS, {'sections':['skills'], 'instruction':'Remove unrelated skills'})
+    assert draft['skills'] == []
+
+
+def test_wordy_generated_bullet_is_rejected():
+    answer = {'experience':[{'index':0,'bullets':['Improved '+ 'word '*30]}]}
+    with patch.object(service, 'ask_json', return_value=answer):
+        with pytest.raises(service.GenerationUnavailable, match='too wordy'):
+            service.generate(CV, JOB, REQUIREMENTS, {'sections':['experience']})
