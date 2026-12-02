@@ -14,7 +14,7 @@ const build = spawnSync(process.execPath, [npmCli, "run", "build"], { env, shell
 if (build.error) throw build.error;
 if (build.status !== 0) process.exit(build.status ?? 1);
 
-const preview = spawn(process.execPath, [npmCli, "run", "preview", "--", "--host", "127.0.0.1", "--port", "4173"], {
+const preview = spawn(process.execPath, [npmCli, "run", "preview", "--", "--host", "127.0.0.1", "--port", process.env.RUNR_E2E_PORT || "4173"], {
   env,
   shell: false,
   stdio: "inherit",

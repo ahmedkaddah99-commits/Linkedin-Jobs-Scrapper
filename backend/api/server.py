@@ -2431,17 +2431,9 @@ def _merge_profile_metadata(existing_profile: dict, profile_payload: dict, user)
     for key in ("name", "role_title", "industry", "email", "location", "website", "linkedin_url", "github_url", "summary"):
         if key in payload_keys:
             merged[key] = str(normalized_payload.get(key) or "")
-    application_details = profile_payload.get("application_details") if "application_details" in payload_keys else existing_profile.get("application_details")
-    if isinstance(application_details, dict):
-        options = {
-            "us_work_authorized": {"", "Yes", "No", "Decline to state"},
-            "requires_sponsorship": {"", "Yes", "No", "Decline to state"},
-            "disability": {"", "Yes", "No", "Decline to state"},
-            "veteran": {"", "Yes", "No", "Decline to state"},
-            "gender": {"", "Male", "Female", "Non-binary", "Decline to state"},
-            "lgbtq": {"", "Yes", "No", "Decline to state"},
-        }
-        merged["application_details"] = {key: value for key, value in application_details.items() if key in options and isinstance(value, str) and value in options[key]}
+    from backend.profiles.profile_reference import merge_reference_fields
+
+    merged = merge_reference_fields(existing_profile, profile_payload, merged)
     if not merged["avatar_url"] and merged["photo_data_url"]:
         merged["avatar_url"] = merged["photo_data_url"]
     return merged

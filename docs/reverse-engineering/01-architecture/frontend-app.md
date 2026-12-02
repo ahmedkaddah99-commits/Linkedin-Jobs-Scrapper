@@ -2,6 +2,40 @@
 
 # Customer web frontend (WS-8)
 
+## Profile reference reconstruction (2026-12-02)
+
+The December owner request supersedes the October profile presentation below.
+`/profile` now follows the live Jobright profile: five sticky section anchors,
+privacy line, identity pills, green timeline, neutral skills, question/answer
+rows, and a separate resume/LinkedIn/extension panel. Runr branding and plan
+behavior remain its own. Local Inter fonts are bundled under the OFL.
+
+`ReferenceProfileEditor` owns the 808px right drawer, 64px header, Update action,
+sync notice, structured personal/address form, month controls, education/work
+record ordering and deletion, skill tags, and country-specific employment form.
+The existing Jobs completion flow still uses `ProfileEditor`; preferences remain
+available through Jobs. Section saves send only that section and edited-field
+markers to `/settings`; failure retains the draft and Escape restores focus.
+
+`backend/profiles/profile_reference.py` whitelists explicit personal fields and
+application answers, including multiple orientations and per-country work
+authorization. These are never inferred from CVs. Explicit record/skill clears
+also remain cleared in the extension profile package. The package now exposes
+saved address fields and edited education/work records through its existing
+intents. Legal/demographic autofill permission rules are unchanged.
+
+Company suggestions use Runr's existing authenticated employer search. School,
+major and title controls accept custom values and suggest saved records; these
+do not use Jobright's proprietary suggestion service. LinkedIn Refresh uses
+Runr's existing extension network sync and reports its real result or install
+requirement; automatic public LinkedIn-profile enrichment is not implemented.
+
+Evidence, verification boundaries and release instructions:
+[profile reconstruction report](../../reports/profile-reference-2026-12-02.md).
+Focused browser command: `node frontend/node_modules/playwright/cli.js test -c frontend/playwright.profile.config.ts`.
+This uses isolated port 4187 and an E2E build; deployment packaging rebuilds with
+production authentication and checks that no E2E token enters the release.
+
 ## Settings reference popup (2026-10-12)
 
 Owner correction: Login & Security now uses compact account/security rows and

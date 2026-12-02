@@ -1,6 +1,7 @@
 import { expect, test } from "playwright/test";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
+import { fileURLToPath } from 'node:url';
 
 const job = {
   canonical_job_id: "job-profile", company_id: "company-profile", company: "Acme",
@@ -63,10 +64,11 @@ test("cards open a profile-scored detail with external posting and no embedded o
 });
 
 
-test("fill a saved profile and recompute actual rubric after a skill edit", async ({ page }, testInfo) => {
-  let profile: Record<string, unknown> = {};
-  const root = path.resolve(process.cwd(), '..');
-  const python = path.join(root, '.venv', 'Scripts', 'python.exe');
+test("saved profile recomputes actual rubric after skill edits", async ({ page }, testInfo) => {
+  let profile: Record<string, unknown> = { name: 'Matching QA', role_title: 'Business Analyst', industry: 'Insurance', competencies: [], recent_experience: [{ title: 'Business Analyst', company: 'QA Insurance', industry: 'Insurance', start_date: '2022-01', end_date: '2025-01', job_type: 'Full-time' }] };
+  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const python = process.env.RUNR_TEST_PYTHON || path.join(root, '.venv', 'Scripts', 'python.exe');
+  expect(execFileSync(python, ['--version'], { encoding: 'utf8' }).trim()).toBe('Python 3.12.7');
   function calculate() {
     const script = `import sys,json
 from types import SimpleNamespace
@@ -78,29 +80,15 @@ print(json.dumps(evaluate_profile_match(facts,profile_snapshot(SimpleNamespace(m
   }
   const payload = () => ({ ...job, match_intelligence: calculate(), runr_summary: { overview: 'Analyze business processes.', required_qualifications: [{ text: 'Power BI required' }], preferred_qualifications: [{ text: 'Python preferred' }] } });
   await page.route('**/v1/settings', async (route) => {
-    if (['POST', 'PUT', 'PATCH'].includes(route.request().method())) profile = route.request().postDataJSON().profile;
+    if (['POST', 'PUT', 'PATCH'].includes(route.request().method())) profile = { ...profile, ...route.request().postDataJSON().profile };
     return route.fulfill({ json: { account: { display_name: 'Matching QA' }, profile } });
   });
   await page.route('**/v1/personalized-jobs/job-profile', (route) => route.fulfill({ json: payload() }));
   await page.goto('/profile');
-  await page.getByRole('button', { name: 'Edit personal details' }).click();
-  await page.getByLabel('Role title', { exact: true }).fill('Business Analyst');
-  await page.getByLabel('Industry', { exact: true }).fill('Insurance');
-  await page.getByRole('button', { name: 'Update', exact: true }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('button', { name: 'Edit skills', exact: true }).click();
   await page.getByLabel('Skills', { exact: true }).fill('Power BI');
   await page.getByLabel('Skills', { exact: true }).press('Enter');
-  await page.getByRole('button', { name: 'Update', exact: true }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Edit work experience', exact: true }).click();
-  await page.getByRole('button', { name: 'Add experience', exact: false }).click();
-  await page.getByLabel('Role', { exact: true }).fill('Business Analyst');
-  await page.getByLabel('Company', { exact: true }).fill('QA Insurance');
-  await page.getByLabel('Industry', { exact: true }).fill('Insurance');
-  await page.getByLabel('Start date', { exact: true }).fill('2022-01');
-  await page.getByLabel('End date', { exact: true }).fill('2025-01');
-  await page.getByRole('button', { name: 'Update', exact: true }).click();
+  await page.getByRole('button', { name: 'UPDATE', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(profile.role_title).toBe('Business Analyst');
   expect(profile.competencies).toEqual(['Power BI']);
@@ -116,7 +104,7 @@ print(json.dumps(evaluate_profile_match(facts,profile_snapshot(SimpleNamespace(m
   await page.getByRole('button', { name: 'Edit skills', exact: true }).click();
   await page.getByLabel('Skills', { exact: true }).fill('Python');
   await page.getByLabel('Skills', { exact: true }).press('Enter');
-  await page.getByRole('button', { name: 'Update', exact: true }).click();
+  await page.getByRole('button', { name: 'UPDATE', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(profile.competencies).toEqual(['Power BI', 'Python']);
   await page.goto('/jobs/job-profile');

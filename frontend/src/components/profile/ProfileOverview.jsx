@@ -1,57 +1,59 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
-import { employmentQuestions } from "../../lib/profileEditor";
-import ProfilePage from "../../pages/ProfilePage";
-
-const sections = [["personal", "Personal"], ["education", "Education"], ["experience", "Work experience"], ["skills", "Skills"], ["employment", "Equal employment"], ["preferences", "Preferences"]];
-const items = value => Array.isArray(value) ? value : [];
-function Icon({ children }) { return <span className="material-symbols-outlined" aria-hidden="true">{children}</span>; }
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import ProfilePage from '../../pages/ProfilePage';
+import { employmentRows, referenceSections, sectionAnchor } from '../../lib/profileReference';
+import { list } from '../../lib/profileEditor';
+import { syncLinkedInConnections } from '../../lib/linkedinSync';
+import { useSession } from '../../context/SessionContext';
+import { clearApiResourceCache } from '../../hooks/useApiResource';
+import ReferenceProfileEditor from './ReferenceProfileEditor';
+import Icon from './ProfileIcon';
 
 export default function ProfileOverview({ settings, preferences, onSaved }) {
-  const [editing, setEditing] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const dialog = useRef(null);
-  const opener = useRef(null);
+  const { request } = useSession();
+  const [editing, setEditing] = useState(null), [busy, setBusy] = useState(false), [refreshing, setRefreshing] = useState(false), [feedback, setFeedback] = useState('');
+  const [activeSection, setActiveSection] = useState('personal');
+  const dialog = useRef(null), opener = useRef(null);
   const profile = settings?.profile || {};
-  const {hash} = useLocation();
+  const { hash } = useLocation();
   useEffect(() => {
-    if (!hash.startsWith('#profile-')) return;
-    const frame = requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({block:'start'}));
+    const raw = hash.slice(1).replace(/^profile-/, ''), key = referenceSections.find(([id]) => id === raw || sectionAnchor(id) === raw)?.[0];
+    if (!key) return;
+    const frame = requestAnimationFrame(() => { setActiveSection(key); document.getElementById(sectionAnchor(key))?.scrollIntoView({ block: 'start' }); });
     return () => cancelAnimationFrame(frame);
   }, [hash]);
-  const [activeSection, setActiveSection] = useState("personal");
   useEffect(() => {
-    function trackSection() {
-      let current = "personal";
-      for (const [id] of sections) {
-        if ((document.getElementById(`profile-${id}`)?.getBoundingClientRect().top ?? Infinity) < 170) current = id;
-      }
-      setActiveSection(current);
-    }
-    window.addEventListener("scroll", trackSection, true);
-    return () => window.removeEventListener("scroll", trackSection, true);
+    function track() { let current = 'personal'; for (const [id] of referenceSections) if ((document.getElementById(sectionAnchor(id))?.getBoundingClientRect().top ?? Infinity) < 150) current = id; setActiveSection(current); }
+    window.addEventListener('scroll', track, true); return () => window.removeEventListener('scroll', track, true);
   }, []);
   useEffect(() => {
     if (!editing) return;
-    const element = dialog.current;
-    element.showModal();
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const element = dialog.current; element.showModal(); const overflow = document.body.style.overflow; document.body.style.overflow = 'hidden';
     return () => { element.close(); document.body.style.overflow = overflow; opener.current?.focus(); };
   }, [editing]);
-  function edit(section, event) { opener.current = event.currentTarget; setEditing(section); }
-  function editButton(section, label) { return <button aria-label={`Edit ${label}`} onClick={event => edit(section, event)} type="button"><Icon>edit</Icon></button>; }
+  function edit(section, event) { opener.current = event.currentTarget; setEditing(section); setFeedback(''); }
+  function editButton(section, label) { return <button aria-label={`Edit ${label}`} onClick={event => edit(section, event)} type="button"><Icon name="edit"/></button>; }
+  async function refreshLinkedIn() {
+    if (refreshing) return; setRefreshing(true); setFeedback('');
+    try { const result = await syncLinkedInConnections(); clearApiResourceCache('linkedin-setup-status'); const saved = await request('/settings'); onSaved(saved, preferences); setFeedback(`LinkedIn connections refreshed. ${result.sync?.summary?.parsed || result.summary?.parsed || 0} connections processed.`); }
+    catch (error) { setFeedback(error.message || 'Unable to refresh LinkedIn. Please try again.'); }
+    finally { setRefreshing(false); }
+  }
+  const contacts = [['location', profile.location], ['mail', profile.email || settings.account?.email], ['phone', profile.phone], ['linkedin', profile.linkedin_url], ['link', profile.github_url], ['link', profile.website]].filter(([, value]) => value);
   return <div className="runr-profile-overview">
-    <header className="runr-profile-toolbar"><h1>Profile</h1><div><Link to="/documents">Manage resumes</Link><button className="career-button" onClick={e => edit("complete", e)} type="button">Fill profile</button></div></header>
-    <div className="runr-profile-layout"><main>
-      <nav aria-label="Profile overview sections">{sections.map(([id, label]) => <a aria-current={activeSection === id ? "location" : undefined} className={activeSection === id ? "is-active" : ""} onClick={() => setActiveSection(id)} href={`#profile-${id}`} key={id}>{label}</a>)}</nav>
-      <section id="profile-personal" className="runr-profile-identity"><div className="runr-profile-section-title"><div><h2>{profile.name || settings?.account?.display_name || "Your name"}</h2><p>{profile.headline || profile.role_title || ""}</p></div>{editButton("personal", "personal details")}</div><div className="runr-profile-contact"><span><Icon>location_on</Icon>{profile.location || "Add location"}</span><span><Icon>mail</Icon>{profile.email || settings?.account?.email || "Add email"}</span>{profile.phone ? <span><Icon>call</Icon>{profile.phone}</span> : null}{[profile.website, profile.linkedin_url, profile.github_url].filter(url => /^https?:\/\//.test(url || "")).map(url => <span key={url}><Icon>link</Icon><a href={url} target="_blank" rel="noreferrer">{url}</a></span>)}</div>{profile.summary ? <p className="runr-profile-summary">{profile.summary}</p> : <button className="runr-profile-add" onClick={e => edit("personal", e)} type="button">+ Add a little about yourself</button>}</section>
-      <section id="profile-education"><div className="runr-profile-section-title"><h2>Education</h2>{editButton("education", "education")}</div><div className="runr-profile-timeline">{items(profile.education).map((entry, i) => <article key={i}><h3>{entry.institution || entry.school || "Your institution"}</h3><p>{[entry.degree_title || entry.degree, entry.field || entry.field_of_study].filter(Boolean).join(" · ")}</p><small>{[entry.start_date, entry.current ? "Present" : entry.end_date].filter(Boolean).join(" - ") || entry.period || entry.graduation_year}</small></article>)}</div>{!items(profile.education).length ? <button className="runr-profile-add" onClick={e => edit("education", e)} type="button">+ Add education</button> : null}</section>
-      <section id="profile-experience"><div className="runr-profile-section-title"><h2>Work experience</h2>{editButton("experience", "work experience")}</div><div className="runr-profile-timeline">{items(profile.recent_experience).map((entry, i) => <article key={i}><h3>{entry.company || "Your company"}</h3><p>{entry.title || entry.role}</p><small>{[entry.start_date || entry.start, entry.current ? "Present" : entry.end_date || entry.end].filter(Boolean).join(" – ")}</small>{entry.description || entry.summary ? <p className="runr-profile-summary">{entry.description || entry.summary}</p> : null}<ul>{items(entry.bullets).map((bullet, j) => <li key={j}>{bullet}</li>)}</ul></article>)}</div>{!items(profile.recent_experience).length ? <button className="runr-profile-add" onClick={e => edit("experience", e)} type="button">+ Add work experience</button> : null}</section>
-      <section id="profile-skills"><div className="runr-profile-section-title"><h2>Skills</h2>{editButton("skills", "skills")}</div><div className="runr-profile-tags">{items(profile.competencies).map((skill, i) => <span key={i}>{skill}</span>)}</div>{!items(profile.competencies).length ? <button className="runr-profile-add" onClick={e => edit("skills", e)} type="button">+ Add your skills</button> : null}</section>
-      <section id="profile-employment"><div className="runr-profile-section-title"><h2>Equal employment</h2>{editButton("employment", "equal employment")}</div><dl className="profile-employment-summary">{employmentQuestions.map(([key, question]) => <div key={key}><dt>{question}</dt><dd>{profile.application_details?.[key] || "Not provided"}</dd></div>)}</dl></section>
-      <section id="profile-preferences"><div className="runr-profile-section-title"><h2>Job preferences</h2>{editButton("preferences", "preferences")}</div><p>{items(preferences.target_roles).join(" · ") || "Choose your target roles"}</p><small>{items(preferences.preferred_locations).join(" · ") || "Choose where you want to work"}</small></section>
-    </main></div>
-    {editing ? <dialog ref={dialog} className={`runr-profile-editor ${editing === "complete" ? "runr-profile-editor--complete" : ""}`} aria-label={editing === "complete" ? "Fill profile" : "Edit profile section"} onCancel={() => setEditing(null)}><header><h2>{editing === "complete" ? "Fill your profile" : sections.find(([id]) => id === editing)?.[1]}</h2>{editing !== "complete" ? <button className="profile-header-update" disabled={busy} form="profile-section-editor-form" type="submit">{busy ? "Please wait..." : "Update"}</button> : null}<button aria-label="Close profile editor" onClick={() => setEditing(null)} type="button"><Icon>close</Icon></button></header><ProfilePage completionFlow={editing === "complete"} editor onBusy={setBusy} initialSection={editing === "complete" ? "personal" : editing} onSaved={(saved, prefs) => { onSaved(saved, prefs); setEditing(null); }} /></dialog> : null}
+    <div className="runr-profile-layout"><div className="runr-profile-main">
+      <div className="rp-privacy"><Icon name="secure"/><span>Your profile data is kept private and secure.</span><button aria-label="Profile privacy information" type="button" title="Only you can manage your profile. Runr uses your saved details for job matching and application preparation.">?</button></div>
+      <main className="rp-profile-card">
+        <nav aria-label="Profile overview sections">{referenceSections.map(([id, label]) => <a aria-current={activeSection === id ? 'location' : undefined} className={activeSection === id ? 'is-active' : ''} onClick={() => setActiveSection(id)} href={`#${sectionAnchor(id)}`} key={id}>{label}</a>)}</nav>
+        <div className="rp-profile-sections">
+          <section id="personal" className="runr-profile-identity"><div className="runr-profile-section-title"><h2>{profile.name || settings.account?.display_name || 'Your name'}</h2>{editButton('personal', 'personal details')}</div><div className="runr-profile-contact">{contacts.map(([icon, value], i) => <span key={i} title={value}><Icon name={icon}/>{['linkedin', 'link'].includes(icon) && /^https?:\/\//.test(value) ? <a href={value} rel="noreferrer" target="_blank">{value}</a> : <span>{value}</span>}</span>)}</div>{!contacts.length ? <button className="runr-profile-add" type="button" onClick={e => edit('personal', e)}>＋ Add personal information</button> : null}</section>
+          <section id="education"><div className="runr-profile-section-title"><h2>Education</h2>{editButton('education', 'education')}</div><div className="runr-profile-timeline">{list(profile.education).map((entry, i) => <article key={i}>{entry.start_date || entry.end_date || entry.current || entry.period ? <div className="rp-timeline-dates">{[entry.start_date, entry.current ? 'Present' : entry.end_date].filter(Boolean).join(' ↔ ') || entry.period}</div> : null}<h3>{entry.institution || entry.school || 'Your institution'}</h3><p>{[entry.degree_title || entry.degree, entry.field || entry.field_of_study].filter(Boolean).join(' in ')}</p>{entry.gpa ? <p>GPA: {entry.gpa}</p> : null}{list(entry.details).length ? <ul>{entry.details.map((line, n) => <li key={n}>{line}</li>)}</ul> : null}</article>)}</div>{!list(profile.education).length ? <button className="runr-profile-add" onClick={e => edit('education', e)} type="button">＋ Add Education</button> : null}</section>
+          <section id="work-experience"><div className="runr-profile-section-title"><h2>Work Experience</h2>{editButton('experience', 'work experience')}</div><div className="runr-profile-timeline">{list(profile.recent_experience).map((entry, i) => <article key={i}>{entry.start_date || entry.start || entry.end_date || entry.current || entry.period ? <div className="rp-timeline-dates">{[entry.start_date || entry.start, entry.current ? 'Present' : entry.end_date || entry.end].filter(Boolean).join(' ↔ ') || entry.period}</div> : null}<h3>{entry.company || 'Your company'}</h3><p>{entry.title || entry.role}</p>{entry.description || entry.summary ? <p className="runr-profile-summary">{entry.description || entry.summary}</p> : null}{list(entry.bullets).length ? <ul>{list(entry.bullets).map((bullet, n) => <li key={n}>{bullet}</li>)}</ul> : null}</article>)}</div>{!list(profile.recent_experience).length ? <button className="runr-profile-add" onClick={e => edit('experience', e)} type="button">＋ Add Work Experience</button> : null}</section>
+          <section id="skills"><div className="runr-profile-section-title"><h2>Skills</h2>{editButton('skills', 'skills')}</div><div className="runr-profile-tags">{list(profile.competencies).map((skill, i) => <span key={i}>{skill}</span>)}</div>{!list(profile.competencies).length ? <button className="runr-profile-add" onClick={e => edit('skills', e)} type="button">＋ Add skills</button> : null}</section>
+          <section id="equal-employment"><div className="runr-profile-section-title"><h2>Equal Employment</h2>{editButton('employment', 'equal employment')}</div><dl className="profile-employment-summary">{employmentRows(profile.application_details).map(([question, answer]) => <div key={question}><dt>{question}</dt><dd><span>{answer || 'Not provided'}</span></dd></div>)}</dl></section>
+        </div>
+      </main>
+    </div><aside className="rp-profile-actions" aria-label="Profile actions"><div className="rp-extension-card"><span aria-hidden="true">!</span><p>{profile.name && list(profile.education).length && list(profile.recent_experience).length && list(profile.competencies).length ? 'Your profile is complete. Install our Autofill extension to autofill your applications.' : 'Complete your profile to autofill your applications.'}</p>{profile.name && list(profile.education).length && list(profile.recent_experience).length && list(profile.competencies).length ? <a href="https://chromewebstore.google.com/detail/runr-assisted-apply/najcdfohhfgbjpbokhmmekkahghfhegp" target="_blank" rel="noreferrer">Install Extension</a> : <button type="button" onClick={e => edit('complete', e)}>Complete Profile</button>}</div><div className="rp-profile-tools"><Link to="/documents"><Icon name="folder"/><span>Manage My Resume</span><Icon name="chevron"/></Link><button type="button" onClick={e => edit('linkedin', e)}><Icon name="linkedin"/><span>Update Linkedin URL</span><Icon name="chevron"/></button><p>We use your LinkedIn info to find Insider Connections at hiring companies. If you’ve updated your LinkedIn profile, refresh here. <button disabled={refreshing} type="button" onClick={refreshLinkedIn}>{refreshing ? 'Refreshing…' : 'Refresh'}</button></p></div><p className="rp-refresh-feedback" role="status">{feedback}</p></aside></div>
+    {editing ? <dialog ref={dialog} className={`runr-profile-editor ${editing === 'complete' ? 'runr-profile-editor--complete' : 'rp-reference-drawer'}`} aria-label={editing === 'complete' ? 'Fill profile' : 'Edit profile section'} onCancel={() => setEditing(null)} onClick={e => { if (e.target === e.currentTarget && e.clientX < e.currentTarget.getBoundingClientRect().left) setEditing(null); }}><header><button aria-label="Close profile editor" onClick={() => setEditing(null)} type="button"><Icon name="chevron"/></button><h2>{editing === 'complete' ? 'Fill your profile' : editing === 'linkedin' ? 'Update Linkedin URL' : referenceSections.find(([id]) => id === editing)?.[1]}</h2>{editing !== 'complete' ? <button className="profile-header-update" disabled={busy} form="profile-section-editor-form" type="submit">{busy ? 'UPDATING…' : 'UPDATE'}</button> : null}</header>{editing === 'complete' ? <ProfilePage completionFlow editor initialSection="personal" onBusy={setBusy} onSaved={(saved, prefs) => { onSaved(saved, prefs); setEditing(null); }}/> : <ReferenceProfileEditor section={editing} settings={settings} onBusy={setBusy} onSaved={saved => { onSaved(saved, preferences); setEditing(null); }} onRefresh={refreshLinkedIn} refreshing={refreshing}/>} {feedback ? <p className="rp-refresh-feedback" role="status">{feedback}</p> : null}</dialog> : null}
   </div>;
 }

@@ -297,6 +297,7 @@ subsystems:
       - Settings omit legacy profile/extension cards and support links; Coming soon has a pale yellow box, and billing responses do not expose provider configuration.
       - No restoring admin routes/pages (retired).
       - The Profile page has no profile preview or print action.
+      - The December profile reference uses five sections and an 808px edit drawer; section-only saves preserve explicit clears and unrelated profile facts. Structured address and edited records feed the extension package; LinkedIn refresh uses the existing extension sync.
       - Opening a posting retains the jobs feed and uses its embedded company profile without fetching employer jobs.
       - Authenticated landing opens Jobs; account setup stays compact beside desktop jobs and expands without navigating away.
       - Compact LinkedIn and Apply tool rows remain visible with verified connection checkmarks; saved filters share their rail, and profile completion uses one modal with focused steps, individual skill tags, canonical CV fields, draft retention, and existing save APIs.

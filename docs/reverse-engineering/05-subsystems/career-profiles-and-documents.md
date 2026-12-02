@@ -2,6 +2,20 @@
 
 # Career profiles, CV and documents (WS-4, secondary)
 
+## Explicit profile forms and extension projection (2026-12-02)
+
+`backend/profiles/profile_reference.py` preserves structured contact/address fields
+and whitelists self-declared employment answers during settings normalization.
+Countries and per-country authorizations, race, orientation and pronouns round-trip
+without CV inference. Partial section saves and explicit clears remain supported.
+`assisted_apply_packages._profile_package_sections` now projects the saved address
+and edited education/work records into the extension's existing intents; clearing
+skills does not restore an older extracted CV's skills. Existing extension review,
+legal/demographic permission and never-submit boundaries remain unchanged.
+
+See [profile reference report](../../reports/profile-reference-2026-12-02.md) and
+`tests/test_profile_reference_contract.py` for readback and package coverage.
+
 ## CV preparation workspace (2026-12-02)
 
 The focused follow-up adds the pre-application journey described in

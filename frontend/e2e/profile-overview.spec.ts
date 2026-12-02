@@ -1,102 +1,129 @@
 import { expect, test } from 'playwright/test';
-test('profile overview edits in a drawer and fills in a popup', async ({ page }, info) => {
-  let settings = { account: {}, profile: { name: 'Alex Morgan', email: 'alex@example.com', role_title: 'Product Designer', location: 'Berlin', competencies: ['Research', 'Design'], education: [{ institution: 'Example University', degree_title: 'BSc', period: '2018-2022' }], recent_experience: [{ company: 'Example Studio', title: 'Designer', start_date: '2022-01', description: 'Designed useful products.', bullets: ['Built a useful product', 'Led research'] }] } };
-  const preferences = { target_roles: ['Designer'], preferred_locations: ['Berlin'] };
-  await page.route('**/v1/**', route => {
-    const path = new URL(route.request().url()).pathname;
-    if (path.endsWith('/settings')) { if (route.request().method() === 'PUT') settings = { ...settings, ...route.request().postDataJSON() }; return route.fulfill({ json: settings }); }
-    if (path.endsWith('/personalized-jobs/preferences')) return route.fulfill({ json: { preferences } });
-    return route.fulfill({ json: {} });
-  });
-  await page.goto('/jobs');
-  await page.getByRole('link', { name: 'View and edit full profile' }).click();
-  await expect(page.getByRole('heading', { name: 'Alex Morgan' })).toBeVisible();
-  await page.screenshot({ path: info.outputPath('overview.png'), fullPage: true });
-  await page.getByRole('button', { name: 'Edit personal details' }).click();
-  const drawer = page.getByRole('dialog', { name: 'Edit profile section' });
-  await drawer.getByLabel('Role title', { exact: true }).fill('Senior Product Designer');
-  await page.screenshot({ path: info.outputPath('editor.png') });
-  await drawer.getByRole('button', { name: 'Update', exact: true }).click();
-  await expect(drawer).toHaveCount(0);
-  await expect(page.getByText('Senior Product Designer', { exact: true })).toBeVisible();
-  await expect(page.getByText('Make your next move.')).toHaveCount(0);
-  await expect(page.getByText('Your profile is private and secure.')).toHaveCount(0);
-  await expect(page.getByRole('complementary', { name: 'Profile actions' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Edit skills', exact: true }).click();
-  const skills = page.getByRole('dialog', { name: 'Edit profile section' });
-  await skills.getByLabel('Skills', { exact: true }).fill('Power BI');
-  await skills.getByLabel('Skills', { exact: true }).press('Enter');
-  await skills.getByRole('button', { name: 'Remove Research', exact: true }).click();
-  await skills.getByRole('button', { name: 'Update', exact: true }).click();
-  await expect(page.getByText('Power BI', { exact: true })).toBeVisible();
-  expect(settings.profile.competencies).toEqual(['Design', 'Power BI']);
-  await page.getByRole('button', { name: 'Edit education', exact: true }).click();
-  const education = page.getByRole('dialog', { name: 'Edit profile section' });
-  await expect(education.getByLabel('Degree', { exact: true })).toHaveValue('BSc');
-  await education.getByLabel('Start date', { exact: true }).fill('2018-09');
-  await education.getByLabel('End date', { exact: true }).fill('2022-06');
-  await education.getByRole('button', { name: 'Update', exact: true }).click();
-  expect(settings.profile.education[0].start_date).toBe('2018-09');
-  await page.getByRole('button', { name: 'Edit work experience', exact: true }).click();
-  const experience = page.getByRole('dialog', { name: 'Edit profile section' });
-  await expect(experience.getByLabel('Bullet point 1', { exact: true })).toHaveValue('Built a useful product');
-  await experience.getByLabel('Bullet point 1', { exact: true }).fill('Designed a successful product');
-  await experience.getByRole('button', { name: 'Update', exact: true }).click();
-  expect(settings.profile.recent_experience[0].bullets[0]).toBe('Designed a successful product');
-  await page.getByRole('button', { name: 'Fill profile', exact: false }).click();
-  await expect(page.getByRole('dialog', { name: 'Fill profile' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.reload();
-  await expect(page.getByText('Senior Product Designer', { exact: true })).toBeVisible();
-});
 
-test('existing ready CV fills absent profile details and cleared skills stay cleared', async ({ page }) => {
-  let settings = { profile: {}, profile_edited_fields: [], candidate_assets: [{ asset_kind: 'workspace_cv', display_name: 'existing-resume.pdf', metadata: { status: 'ready', parsed_profile: { name: 'CV Name', education: [{ institution: 'CV University', degree_title: 'MBA', period: '2020–2022' }], recent_experience: [{ title: 'Manager', company: 'CV Company', period: '2022–2025', bullets: ['Led a team'] }], competencies: ['SQL'] } } }] };
+const profile = () => ({ name: 'Alex Lee Morgan', first_name: 'Alex', middle_name: 'Lee', last_name: 'Morgan', email: 'alex@example.com', phone: '1512345678', phone_country_code: '+49', phone_type: 'Mobile', location: 'Example Street 1, Munich, Germany', address_line: 'Example Street 1', country: 'Germany', state: 'Bavaria', city: 'Munich', county: '', postal_code: '80331', linkedin_url: 'https://www.linkedin.com/in/alex-morgan', competencies: ['Research', 'Design', 'SQL'], education: [{ institution: 'Example University', degree_title: 'M.Sc.', field: 'Design', start_date: '2020-09', end_date: '2022-06', gpa: '3.8' }, { institution: 'Second University', degree_title: 'B.Sc.', field: 'Computing', start_date: '2016-09', end_date: '2020-06' }], recent_experience: [{ company: 'Example Studio', title: 'Designer', job_type: 'Full-time', start_date: '2022-07', end_date: '', current: true, description: 'Designed useful products.', bullets: ['Built a useful product', 'Led research'] }], application_details: { work_countries: ['United States'], work_authorizations: { 'United States': { citizen: 'No', authorized: 'Yes', requires_sponsorship: 'No', basis: 'Work visa' } }, disability: 'Decline to state', veteran: 'No', gender: 'Decline to state', lgbtq: 'Decline to state', race: 'Decline to state', hispanic_latino: 'Decline to state', sexual_orientation: ['Decline to state'], pronouns: 'They/Them' } });
+async function setup(page, options = {}) {
+  let settings = { account: { email: 'alex@example.com' }, profile: profile(), profile_edited_fields: [], ...options };
+  const writes = [];
+  let fail = false;
   await page.route('**/v1/**', route => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith('/settings')) {
-      if (route.request().method() === 'PUT') { const body = route.request().postDataJSON(); settings = { ...settings, profile: body.profile, profile_edited_fields: body.profile_edited_fields }; }
+      if (route.request().method() === 'PUT') {
+        const body = route.request().postDataJSON(); writes.push(body);
+        if (fail) { fail = false; return route.fulfill({ status: 503, json: { error: 'Unable to save. Please try again.' } }); }
+        settings = { ...settings, profile: { ...settings.profile, ...body.profile }, profile_edited_fields: [...new Set([...settings.profile_edited_fields, ...body.profile_edited_fields])] };
+      }
       return route.fulfill({ json: settings });
     }
-    if (path.endsWith('/personalized-jobs/preferences')) return route.fulfill({ json: { preferences: {} } });
+    if (path.endsWith('/personalized-jobs/preferences')) return route.fulfill({ json: { preferences: { target_roles: ['Designer'] } } });
     return route.fulfill({ json: {} });
   });
-  await page.goto('/profile');
-  await expect(page.getByRole('heading', { name: 'CV Name' })).toBeVisible();
-  await expect(page.getByText('MBA', { exact: true })).toBeVisible();
-  await expect(page.getByText('Led a team', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Edit skills', exact: true }).click();
-  await page.getByRole('button', { name: 'Remove SQL', exact: true }).click();
-  await page.getByRole('button', { name: 'Update', exact: true }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.reload();
-  await expect(page.getByText('SQL', { exact: true })).toHaveCount(0);
-  await expect(page.getByText('MBA', { exact: true })).toBeVisible();
-});
+  await page.goto('/profile'); await expect(page.getByRole('heading', { name: settings.profile.name || 'Your name', exact: true })).toBeVisible();
+  return { read: () => settings, writes, failNext: () => { fail = true; } };
+}
+const drawer = page => page.getByRole('dialog', { name: 'Edit profile section' });
+async function select(page, label, value) { const field = drawer(page).getByRole('combobox', { name: label, exact: true }); await field.click(); await drawer(page).getByRole('option', { name: value, exact: true }).click(); }
+async function save(page) { await drawer(page).getByRole('button', { name: 'UPDATE', exact: true }).click(); await expect(drawer(page)).toHaveCount(0); }
 
-test('upload processing fills editable resume facts before saving', async ({ page }) => {
-  let settings = { profile: {}, account: {} };
-  await page.route('**/v1/**', route => {
-    const path = new URL(route.request().url()).pathname;
-    if (path.endsWith('/settings')) {
-      if (route.request().method() === 'PUT') settings = { ...settings, profile: route.request().postDataJSON().profile };
-      return route.fulfill({ json: settings });
-    }
-    if (path.endsWith('/documents/upload')) return route.fulfill({ json: { status_url: '/v1/cv-upload/test-upload', status: 'queued' } });
-    if (path.endsWith('/cv-upload/test-upload')) return route.fulfill({ json: { status: 'ready', parsed: { name: 'Resume Name', competencies: ['SQL'], education: [{ institution: 'Resume University', degree_title: 'MSc' }], recent_experience: [{ title: 'Analyst', company: 'Resume Company', bullets: ['Analyzed outcomes'] }] } } });
-    if (path.endsWith('/personalized-jobs/preferences')) return route.fulfill({ json: { preferences: {} } });
-    return route.fulfill({ json: {} });
-  });
-  await page.goto('/profile');
+test('five sections, reference layout, personal edits, cancel, LinkedIn and resume actions', async ({ page }, info) => {
+  const state = await setup(page);
+  await expect(page.getByRole('navigation', { name: 'Profile overview sections' }).getByRole('link')).toHaveCount(5);
+  await expect(page.getByText('Your profile data is kept private and secure.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Manage My Resume', exact: true })).toHaveAttribute('href', '/documents');
+  await expect(page.getByRole('link', { name: 'Install Extension', exact: true })).toHaveAttribute('href', /chromewebstore/);
+  await page.screenshot({ path: info.outputPath('profile-overview.png'), fullPage: true });
   await page.getByRole('button', { name: 'Edit personal details', exact: true }).click();
-  await page.getByLabel('Upload resume', { exact: true }).setInputFiles({ name: 'resume.txt', mimeType: 'text/plain', buffer: Buffer.from('Resume facts') });
-  await expect(page.getByLabel('Display name', { exact: true })).toHaveValue('Resume Name');
-  await page.getByLabel('Display name', { exact: true }).fill('Reviewed Resume Name');
-  await page.getByRole('button', { name: 'Update', exact: true }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Reviewed Resume Name' })).toBeVisible();
-  await expect(page.getByText('MSc', { exact: true })).toBeVisible();
-  await expect(page.getByText('Analyzed outcomes', { exact: true })).toBeVisible();
+  const box = await drawer(page).boundingBox();
+  expect(box?.width).toBe(Math.min(808, page.viewportSize().width));
+  await expect(drawer(page).getByLabel('First Name', { exact: true })).toHaveValue('Alex');
+  await drawer(page).getByLabel('First Name', { exact: true }).fill('Taylor');
+  await drawer(page).getByLabel('Middle Name', { exact: true }).fill('');
+  await drawer(page).getByLabel('County', { exact: true }).fill('Munich');
+  await drawer(page).getByLabel('GitHub URL', { exact: true }).fill('https://github.com/taylor');
+  await page.screenshot({ path: info.outputPath('profile-personal.png') }); await save(page);
+  expect(state.read().profile.name).toBe('Taylor Morgan'); expect(state.read().profile.middle_name).toBe('');
+  expect(state.writes[0].profile.competencies).toBeUndefined();
+  await page.reload(); await expect(page.getByRole('heading', { name: 'Taylor Morgan' })).toBeVisible();
+  const opener = page.getByRole('button', { name: 'Edit personal details', exact: true }); await opener.click();
+  await drawer(page).getByLabel('First Name', { exact: true }).fill('Unsaved'); await page.keyboard.press('Escape'); await expect(opener).toBeFocused();
+  expect(state.read().profile.first_name).toBe('Taylor');
+  await page.getByRole('button', { name: 'Update Linkedin URL', exact: true }).click();
+  await drawer(page).getByLabel('LinkedIn URL', { exact: true }).fill('https://www.linkedin.com/in/taylor-morgan'); await save(page);
+  expect(state.writes.at(-1).profile).toEqual({ linkedin_url: 'https://www.linkedin.com/in/taylor-morgan' });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('education and experience reorder, dates, current flags, bullets and removal persist', async ({ page }, info) => {
+  const state = await setup(page); await page.getByRole('button', { name: 'Edit education', exact: true }).click();
+  await drawer(page).getByRole('button', { name: 'Reorder Education 2', exact: true }).focus(); await page.keyboard.press('ArrowUp');
+  await expect(drawer(page).getByLabel('School Name', { exact: true }).first()).toHaveValue('Second University');
+  await drawer(page).getByLabel('Start Date', { exact: true }).first().fill('2015-09'); await page.keyboard.press('Escape');
+  await drawer(page).getByLabel('I currently study here', { exact: true }).first().check();
+  await page.screenshot({ path: info.outputPath('profile-education.png') }); await save(page);
+  expect(state.read().profile.education[0].institution).toBe('Second University'); expect(state.read().profile.education[0].end_date).toBe('');
+  await page.getByRole('button', { name: 'Edit work experience', exact: true }).click();
+  await drawer(page).getByLabel('Work experience 1 bullet point 1', { exact: true }).fill('Designed a successful product');
+  await drawer(page).getByRole('button', { name: 'Remove work experience 1 bullet point 2', exact: true }).click();
+  await drawer(page).getByRole('button', { name: '＋ Bullet points', exact: true }).click();
+  await drawer(page).getByLabel('Work experience 1 bullet point 2', { exact: true }).fill('Validated design decisions');
+  await page.screenshot({ path: info.outputPath('profile-experience.png') }); await save(page);
+  expect(state.read().profile.recent_experience[0].bullets).toEqual(['Designed a successful product', 'Validated design decisions']);
+  await page.getByRole('button', { name: 'Edit education', exact: true }).click(); await drawer(page).getByRole('button', { name: 'Remove education 2', exact: true }).click(); await save(page);
+  expect(state.read().profile.education).toHaveLength(1);
+  await page.reload(); await expect(page.getByText('Validated design decisions', { exact: true })).toBeVisible();
+});
+
+test('skill clear stays clear, failed save keeps draft, and retry saves once', async ({ page }, info) => {
+  const state = await setup(page); await page.getByRole('button', { name: 'Edit skills', exact: true }).click();
+  for (const skill of ['Research', 'Design', 'SQL']) await drawer(page).getByRole('button', { name: `Remove ${skill}`, exact: true }).click();
+  await save(page); await page.reload(); await expect(page.getByText('SQL', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Edit skills', exact: true }).click();
+  await drawer(page).getByRole('combobox', { name: 'Skills', exact: true }).fill('GenAI (OpenAI, Hugging Face)'); await drawer(page).getByRole('combobox', { name: 'Skills', exact: true }).press('Enter');
+  await page.screenshot({ path: info.outputPath('profile-skills.png') }); state.failNext();
+  await drawer(page).getByRole('button', { name: 'UPDATE', exact: true }).click(); await expect(drawer(page).getByRole('alert')).toBeVisible();
+  await expect(drawer(page).getByRole('button', { name: 'Remove GenAI (OpenAI, Hugging Face)', exact: true })).toBeVisible(); await save(page);
+  expect(state.read().profile.competencies).toEqual(['GenAI (OpenAI, Hugging Face)']);
+});
+
+test('employment country-specific answers and multi-selection survive reload', async ({ page }, info) => {
+  const state = await setup(page); await page.getByRole('button', { name: 'Edit equal employment', exact: true }).click();
+  await drawer(page).getByRole('button', { name: 'Canada', exact: true }).click();
+  const canada = drawer(page).getByRole('region', { name: 'Canada work authorization' });
+  await canada.getByRole('radio', { name: 'Yes', exact: true }).check();
+  await select(page, 'What is your gender?', 'Non-Binary'); await select(page, 'What Are Your Pronouns?', 'They/Them');
+  await select(page, 'How would you describe your sexual orientation? (mark all that apply)', 'Queer'); await page.keyboard.press('Escape');
+  await page.screenshot({ path: info.outputPath('profile-employment.png') }); await save(page);
+  expect(state.read().profile.application_details.work_countries).toEqual(['United States', 'Canada']);
+  expect(state.read().profile.application_details.work_authorizations.Canada.citizen).toBe('Yes');
+  expect(state.read().profile.application_details.sexual_orientation).toContain('Queer');
+  await page.reload(); await expect(page.getByText('Non-Binary', { exact: true })).toBeVisible();
+});
+
+test('month picker validates reversed dates and keyboard selection closes only the picker', async ({ page }) => {
+  await setup(page); await page.getByRole('button', { name: 'Edit education', exact: true }).click();
+  await drawer(page).getByLabel('Start Date', { exact: true }).first().fill('2025-01'); await page.keyboard.press('Escape');
+  await drawer(page).getByRole('button', { name: 'UPDATE', exact: true }).click(); await expect(drawer(page).getByRole('alert')).toHaveText('End date must be after the start date.');
+  await drawer(page).getByLabel('Start Date', { exact: true }).first().fill('2020-09'); await page.keyboard.press('Escape'); await save(page);
+});
+
+test('adding records accepts custom school and company values and preserves existing records', async ({ page }) => {
+  const state = await setup(page); await page.getByRole('button', { name: 'Edit education', exact: true }).click();
+  await drawer(page).getByRole('button', { name: '＋ Add Education', exact: true }).click();
+  await drawer(page).getByLabel('School Name', { exact: true }).last().fill('New University');
+  await drawer(page).getByLabel('Major', { exact: true }).last().fill('Business');
+  await drawer(page).getByLabel('Degree Type', { exact: true }).last().fill('MBA'); await page.keyboard.press('Enter');
+  await save(page); expect(state.read().profile.education).toHaveLength(3); expect(state.read().profile.education[2].institution).toBe('New University');
+  await page.getByRole('button', { name: 'Edit work experience', exact: true }).click(); await drawer(page).getByRole('button', { name: '＋ Add Work Experience', exact: true }).click();
+  await drawer(page).getByLabel('Job Title', { exact: true }).last().fill('Lead Designer');
+  await drawer(page).getByLabel('Company', { exact: true }).last().fill('New Company');
+  await drawer(page).getByLabel('Job Type', { exact: true }).last().click(); await drawer(page).getByRole('option', { name: 'Part-time', exact: true }).click();
+  await save(page); expect(state.read().profile.recent_experience).toHaveLength(2); expect(state.read().profile.recent_experience[1].company).toBe('New Company');
+});
+
+test('section anchors and extension-required refresh give a real outcome', async ({ page }) => {
+  await setup(page); const navigation = page.getByRole('navigation', { name: 'Profile overview sections' });
+  await navigation.getByRole('link', { name: 'Skills', exact: true }).click();
+  await expect(page).toHaveURL(/#skills$/); await expect(navigation.getByRole('link', { name: 'Skills', exact: true })).toHaveAttribute('aria-current', 'location');
+  await page.getByRole('complementary', { name: 'Profile actions' }).getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('Install the Runr browser extension');
 });

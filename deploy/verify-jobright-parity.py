@@ -30,6 +30,20 @@ def main():
             try:
                 with urlopen(req, timeout=90) as response: return response.status, json.load(response)
             except HTTPError as error: return error.code, json.load(error)
+        profile = {'name': 'Profile Smoke User', 'first_name': 'Profile', 'middle_name': 'Smoke', 'last_name': 'User',
+                   'phone_type': 'Mobile', 'phone_country_code': '+49', 'address_line': 'Test Street 1',
+                   'country': 'Germany', 'state': 'Bavaria', 'city': 'Munich', 'county': '', 'postal_code': '80331',
+                   'competencies': ['SQL', 'GenAI (OpenAI, Hugging Face)'],
+                   'application_details': {'work_countries': ['Canada'], 'work_authorizations': {'Canada': {'citizen': 'Yes', 'authorized': 'Yes', 'requires_sponsorship': 'No', 'basis': 'Citizen'}}, 'pronouns': 'They/Them', 'sexual_orientation': ['Decline to state']}}
+        status, saved = request('PUT', '/settings', {'profile': profile, 'profile_edited_fields': list(profile)})
+        assert status == 200 and saved['profile']['first_name'] == 'Profile', ('profile-save', status)
+        status, saved = request('GET', '/settings')
+        assert status == 200 and all(saved['profile'][key] == value for key, value in profile.items()), ('profile-readback', status)
+        status, _ = request('PUT', '/settings', {'profile': {'middle_name': '', 'competencies': []}, 'profile_edited_fields': ['middle_name', 'competencies']})
+        status, saved = request('GET', '/settings')
+        assert status == 200 and saved['profile']['middle_name'] == '' and saved['profile']['competencies'] == [], ('profile-clears', status)
+        assert saved['profile']['application_details'] == profile['application_details']
+        results['profile_reference_save_readback_clears'] = 'passed'
         for path, key in (('/job-alerts','preferences'),('/job-collections/saved','jobs'),('/resume-preference','asset_id')):
             status, data = request('GET', path)
             assert status == 200 and key in data, (path,status)

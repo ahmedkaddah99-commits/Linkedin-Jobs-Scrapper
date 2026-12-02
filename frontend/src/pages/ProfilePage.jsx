@@ -4,6 +4,7 @@ import ProfileOverview from "../components/profile/ProfileOverview";
 import ProfileEditor from "../components/profile/ProfileEditor";
 import { profileWithResumeDefaults } from "../lib/profileEditor";
 import "../components/profile/profile.css";
+import "../components/profile/profileReference.css";
 
 export default function ProfilePage({ completionFlow = false, editor = false, initialSection = "personal", onSaved, onBusy } = {}) {
   const { request } = useSession();

@@ -284,12 +284,12 @@ def _profile_package_sections(
         raw_values = value if isinstance(value, (list, tuple, set)) else [value]
         return [str(item).strip() for item in raw_values if str(item or "").strip()]
 
-    skills_values = string_values(profile.get("competencies") or profile.get("skills") or parsed_profile.get("competencies") or [])
+    skills_values = string_values(profile["competencies"] if "competencies" in profile else profile.get("skills") or parsed_profile.get("competencies") or [])
     language_values = string_values(profile.get("languages") or parsed_profile.get("languages") or [])
     skills_text = ", ".join(str(item).strip() for item in skills_values if str(item).strip())
     languages_text = ", ".join(str(item).strip() for item in language_values if str(item).strip())
     raw_education = [
-        dict(item) for item in parsed_profile.get("education") or []
+        dict(item) for item in (profile.get("education") if "education" in profile else parsed_profile.get("education")) or []
         if isinstance(item, Mapping)
     ]
     primary_education = raw_education[0] if raw_education else {}
@@ -301,10 +301,15 @@ def _profile_package_sections(
         for item in career_metadata.get("work_experiences") or []
         if isinstance(item, Mapping) and str(item.get("status") or "active") == "active"
     ]
+    if "recent_experience" in profile:
+        raw_experiences = [
+            {**item, "employer": item.get("company") or "", "job_title": item.get("title") or item.get("role") or ""}
+            for item in profile.get("recent_experience") or [] if isinstance(item, Mapping)
+        ]
     current_experience = next(
         (
             item for item in raw_experiences
-            if str(item.get("end_date") or "").strip().casefold() in {"", "current", "present", "now"}
+            if bool(item.get("current")) or ("current" not in item and str(item.get("end_date") or "").strip().casefold() in {"", "current", "present", "now"})
         ),
         None,
     )
@@ -318,11 +323,17 @@ def _profile_package_sections(
         ("candidate.email", "Email", email, "standard"),
         ("candidate.phone", "Phone", phone, "personal"),
         ("candidate.location", "Current location", location, "standard"),
+        ("candidate.country", "Country", str(profile.get("country") or ""), "standard"),
+        ("candidate.state", "State or province", str(profile.get("state") or ""), "standard"),
+        ("candidate.city", "City", str(profile.get("city") or ""), "standard"),
+        ("candidate.address", "Address", str(profile.get("address_line") or ""), "personal"),
+        ("candidate.postal_code", "Postal code", str(profile.get("postal_code") or ""), "personal"),
         ("candidate.current_company", "Current company", current_company, "standard"),
         ("candidate.current_title", "Current title", current_title, "standard"),
         ("candidate.linkedin_url", "LinkedIn URL", linkedin_url, "standard"),
         ("candidate.github_url", "GitHub URL", github_url, "standard"),
         ("candidate.website", "Website", website, "standard"),
+        ("candidate.portfolio_url", "Portfolio URL", website, "standard"),
         ("candidate.professional_summary", "Professional summary", summary, "standard"),
         ("candidate.skills", "Skills", skills_text, "standard"),
         ("candidate.languages", "Languages", languages_text, "standard"),
@@ -356,6 +367,7 @@ def _profile_package_sections(
         "provenance": provenance,
     }
     experiences: list[dict[str, Any]] = []
+    experience_provenance = "user_profile" if "recent_experience" in profile else provenance
     for item in raw_experiences:
         experience_id = str(item.get("experience_id") or "").strip()
         description = str(item.get("description") or "").strip()
@@ -367,14 +379,17 @@ def _profile_package_sections(
                     "text": description,
                     "approved_text": description,
                     "source_experience_id": experience_id,
-                    "provenance_id": f"{provenance}:{experience_id}" if experience_id else provenance,
+                    "provenance_id": f"{experience_provenance}:{experience_id}" if experience_id else experience_provenance,
                     "approved": True,
                 }
             )
+        for index, text in enumerate(item.get("bullets") or []):
+            if isinstance(text, str) and text.strip():
+                bullets.append({"bullet_id": f"{experience_id}:bullet:{index}" if experience_id else "", "text": text, "approved_text": text, "source_experience_id": experience_id, "provenance_id": experience_provenance, "approved": True})
         period = " - ".join(
             part for part in (
                 str(item.get("start_date") or "").strip(),
-                str(item.get("end_date") or "Present").strip(),
+                str(item.get("end_date") or ("Present" if item.get("current") or "current" not in item else "")).strip(),
             ) if part
         )
         experiences.append(
@@ -385,7 +400,7 @@ def _profile_package_sections(
                 "period": period,
                 "location": str(item.get("location") or "").strip(),
                 "bullets": bullets,
-                "generation_provenance": {"source": "career_memory", "profile_id": str(getattr(career_profile, "profile_id", ""))},
+                "generation_provenance": {"source": "user_profile" if "recent_experience" in profile else "career_memory", "profile_id": "" if "recent_experience" in profile else str(getattr(career_profile, "profile_id", ""))},
                 "provenance_confidence": "full" if experience_id else "reduced",
             }
         )
@@ -393,8 +408,8 @@ def _profile_package_sections(
         {
             "institution": str(item.get("institution") or "").strip(),
             "degree": str(item.get("degree") or item.get("degree_title") or "").strip(),
-            "period": str(item.get("period") or "").strip(),
-            "provenance": provenance,
+            "period": " - ".join(str(part).strip() for part in (item.get("start_date"), "Present" if item.get("current") else item.get("end_date")) if part) or str(item.get("period") or "").strip(),
+            "provenance": "user_profile" if "education" in profile else provenance,
             "confirmed": True,
         }
         for item in raw_education
