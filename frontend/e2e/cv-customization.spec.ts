@@ -207,6 +207,41 @@ test('section and line editor synchronizes selection, undo, reorder, heading nam
   await expect(paper.getByRole('button',{name:'Edit experience 1 bullet 1',exact:true}).locator('strong')).toHaveText('Created SQL reporting for the operations team.');
 });
 
+test('native section dragging carries the whole card and drops through nested fields',async({page})=>{
+  test.skip(test.info().project.name.startsWith('mobile'),'Desktop native mouse drag; mobile ordering is covered by the line editor journey.');
+  await fixtures(page);await page.goto('/jobs/cv-job?prepare=1');
+  const drawer=page.getByRole('dialog',{name:'Generate Your Custom Resume'});
+  await drawer.getByRole('button',{name:'Improve My Resume for This Job'}).click();
+  await drawer.getByRole('button',{name:'Generate My New Resume'}).click();
+  await drawer.getByRole('button',{name:'Editor',exact:true}).click();
+  const editor=drawer.locator('.cv-card-editor');
+  await editor.getByRole('button',{name:'Expand Professional experience',exact:true}).click();
+  await editor.getByRole('button',{name:'Expand experience 1',exact:true}).click();
+  await page.evaluate(()=>{
+    const original=DataTransfer.prototype.setDragImage;
+    (window as any).__dragImages=[];
+    DataTransfer.prototype.setDragImage=function(element,x,y){
+      const box=element.getBoundingClientRect();
+      (window as any).__dragImages.push({tag:element.tagName,section:element.getAttribute('data-editor-section'),width:box.width,height:box.height,text:element.textContent});
+      return original.call(this,element,x,y);
+    };
+  });
+  await editor.getByRole('button',{name:'Reorder Professional summary section',exact:true}).dragTo(editor.getByRole('textbox',{name:'Professional experience 1 Organization',exact:true}));
+  await expect(editor.locator('[data-editor-section]').first()).toHaveAttribute('data-editor-section','experience');
+  await expect(drawer.locator('.cv-preview-section').first().getByRole('button',{name:'Professional experience',exact:true})).toBeVisible();
+  const images=await page.evaluate(()=>(window as any).__dragImages);
+  expect(images[0].tag).toBe('SECTION');expect(images[0].section).toBe('summary');
+  expect(images[0].width).toBeGreaterThan(300);expect(images[0].height).toBeGreaterThan(50);
+  expect(images[0].text).toContain('SQL analyst supporting strategy and transformation.');
+  await expect(editor.locator('[data-drag-source],[data-drop-side]')).toHaveCount(0);
+  const date=editor.getByRole('textbox',{name:'Professional experience 1 start date',exact:true});
+  const originalDate=await date.inputValue();
+  await editor.getByRole('button',{name:'Reorder experience 1 bullet 1',exact:true}).dragTo(date);
+  await expect(date).toHaveValue(originalDate);
+  await expect(editor.locator('[data-drag-source],[data-drop-side]')).toHaveCount(0);
+  await shot(page,'whole-section-drag');
+});
+
 test('uploaded resume continues through extraction review into the same selected job',async({page})=>{
   await fixtures(page);let uploaded=false;
   await page.route('**/v1/documents?*',route=>route.fulfill({json:{documents:uploaded?[{asset_id:'mine',asset_kind:'workspace_cv',filename:'Uploaded CV.docx'}]:[]}}));

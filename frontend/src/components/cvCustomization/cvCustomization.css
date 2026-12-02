@@ -29,3 +29,6 @@
 
 /* Icon geometry is independent of text baselines and inherited button padding. */
 .cv-icon{display:block;flex:none;pointer-events:none}.cv-close,.cv-back,.cv-help>button,.cv-status{display:inline-grid;place-items:center;padding:0;line-height:1}.cv-close,.cv-back{box-sizing:border-box}.cv-status>.cv-icon{width:20px;height:20px}.cv-help>button>.cv-icon{width:12px;height:12px}
+
+/* Drag the complete card; incompatible nested targets bubble to their section. */
+.cv-card-editor [data-drag-source="true"]{opacity:.45}.cv-card-editor [data-drop-side="before"]{box-shadow:0 -3px 0 #00dba0}.cv-card-editor [data-drop-side="after"]{box-shadow:0 3px 0 #00dba0}.cv-card-editor .cv-grip[draggable="true"]{cursor:grab}.cv-card-editor .cv-grip[draggable="true"]:active{cursor:grabbing}

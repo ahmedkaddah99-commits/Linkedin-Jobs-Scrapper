@@ -19,7 +19,7 @@ function EntryDates({period,onChange,onSelect,anchor,label}) {
   return <div className="cv-editor-dates"><input aria-label={`${label} start date`} placeholder="Start Date" value={start} onFocus={()=>onSelect?.(anchor)} onChange={e=>set(e.target.value,end)}/><span aria-hidden="true">↔</span><input aria-label={`${label} end date`} placeholder="End Date" value={end} onFocus={()=>onSelect?.(anchor)} onChange={e=>set(start,e.target.value)}/></div>;
 }
 export default function CvSideEditor({cv,onChange,selection,onSelect,baseResumeUrl}) {
-  const [open,setOpen]=useState({summary:true}),[entries,setEntries]=useState({}),[renaming,setRenaming]=useState(''),[adding,setAdding]=useState(false),[pending,setPending]=useState(null),[dragging,setDragging]=useState(null),[orderMenu,setOrderMenu]=useState('');
+  const [open,setOpen]=useState({summary:true}),[entries,setEntries]=useState({}),[renaming,setRenaming]=useState(''),[adding,setAdding]=useState(false),[pending,setPending]=useState(null),[dragging,setDragging]=useState(null),[dropTarget,setDropTarget]=useState(null),[orderMenu,setOrderMenu]=useState('');
   const title=key=>cv.section_titles?.[key] || SECTION_LABELS[key];
   const replace=(key,value,anchor)=>onChange({...cv,[key]:value},{group:anchor});
   const updateEntry=(key,i,patch,anchor)=>replace(key,cv[key].map((e,n)=>n===i?{...e,...patch}:e),anchor);
@@ -37,12 +37,24 @@ export default function CvSideEditor({cv,onChange,selection,onSelect,baseResumeU
     else updateEntry(from.section,from.entry,{bullets:move(cv[from.section][from.entry].bullets,from.index,to.index)});
     onSelect?.(from.section==='order'?cv.order[from.index]:from.entry==null?`${from.section}.${to.index}`:`${from.section}.${from.entry}.bullets.${to.index}`);
     setDragging(null);
+    setDropTarget(null);
+  }
+  function startDrag(e,meta,id){
+    e.stopPropagation();setDragging(meta);setOrderMenu('');
+    e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('application/x-runr-cv-item',id);
+    const selector=meta.section==='order'?'[data-editor-section]':meta.entry!=null || ['skills','languages'].includes(meta.section)?'.cv-editor-line':'.cv-editor-entry';
+    const card=e.currentTarget.closest(selector);
+    if(card){const box=card.getBoundingClientRect();e.dataTransfer.setDragImage(card,e.clientX-box.left,e.clientY-box.top);}
   }
   function handle(meta,label,total){
     const id=`${meta.section}-${meta.entry ?? ''}-${meta.index}`;
-    return <span className="cv-order-control"><button type="button" className="cv-editor-icon cv-grip" aria-label={`Reorder ${label}`} draggable onDragStart={e=>{setDragging(meta);e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',id);}} onClick={()=>setOrderMenu(orderMenu===id?'':id)} onKeyDown={e=>{if(e.altKey && ['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();reorder(meta,{...meta,index:Math.max(0,Math.min(total-1,meta.index+(e.key==='ArrowUp'?-1:1)))});}}}><EditorIcon name="order"/></button>{orderMenu===id && <span className="cv-order-menu"><button type="button" disabled={!meta.index} onClick={()=>{reorder(meta,{...meta,index:meta.index-1});setOrderMenu('');}}>Move up</button><button type="button" disabled={meta.index===total-1} onClick={()=>{reorder(meta,{...meta,index:meta.index+1});setOrderMenu('');}}>Move down</button></span>}</span>;
+    return <span className="cv-order-control"><button type="button" className="cv-editor-icon cv-grip" aria-label={`Reorder ${label}`} draggable onDragStart={e=>startDrag(e,meta,id)} onDragEnd={()=>{setDragging(null);setDropTarget(null);}} onClick={()=>setOrderMenu(orderMenu===id?'':id)} onKeyDown={e=>{if(e.altKey && ['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();reorder(meta,{...meta,index:Math.max(0,Math.min(total-1,meta.index+(e.key==='ArrowUp'?-1:1)))});}}}><EditorIcon name="order"/></button>{orderMenu===id && <span className="cv-order-menu"><button type="button" disabled={!meta.index} onClick={()=>{reorder(meta,{...meta,index:meta.index-1});setOrderMenu('');}}>Move up</button><button type="button" disabled={meta.index===total-1} onClick={()=>{reorder(meta,{...meta,index:meta.index+1});setOrderMenu('');}}>Move down</button></span>}</span>;
   }
-  const drop=meta=>({onDragOver:e=>{if(dragging?.section===meta.section && dragging?.entry===meta.entry)e.preventDefault();},onDrop:e=>{e.preventDefault();e.stopPropagation();reorder(dragging,meta);}});
+  const sameList=meta=>dragging?.section===meta.section && dragging?.entry===meta.entry;
+  const sameItem=(a,b)=>a && b && a.section===b.section && a.entry===b.entry && a.index===b.index;
+  const drop=meta=>({'data-drag-source':sameItem(dragging,meta)?'true':undefined,'data-drop-side':sameItem(dropTarget,meta)&&!sameItem(dragging,meta)?dragging.index<meta.index?'after':'before':undefined,
+    onDragOver:e=>{if(!sameList(meta))return;e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';setDropTarget(current=>sameItem(current,meta)?current:meta);},
+    onDrop:e=>{if(!sameList(meta))return;e.preventDefault();e.stopPropagation();reorder(dragging,meta);}});
   const input=(anchor,value,label,_update,multiline=false)=><EditorText key={anchor} anchor={anchor} value={value || ''} ranges={boldRanges(cv,anchor,value || '')} label={label} onChange={(v,ranges)=>onChange(setCvField(cv,anchor,v,ranges),{group:anchor})} multiline={multiline} onSelect={onSelect}/>;
   function entryFields(key,i,entry){
     const control=(name,label)=>input(`${key}.${i}.${name}`,entry[name],`${title(key)} ${i+1} ${label}`);

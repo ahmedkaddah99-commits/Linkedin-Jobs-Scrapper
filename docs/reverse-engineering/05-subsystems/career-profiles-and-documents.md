@@ -378,3 +378,17 @@ saved or overwritten by these probes. Provider errors now log safe model,
 exception-type and HTTP-status metadata without CV text or credentials.
 Validation: 66 backend tests, 208 frontend tests, ESLint/Vite and ten desktop/mobile
 browser journeys, including icon centering and failed-edit retry preservation.
+
+## Native section drag preview correction (2026-12-02)
+
+The dotted handle starts reordering but is no longer the native drag image.
+`setDragImage` receives the complete section, entry or bullet row, with the pointer
+offset preserved. Source dimming and insertion markers identify the active move;
+drag end clears both. Incompatible nested drop targets bubble to their matching
+parent section instead of swallowing the drop. A private drag MIME type prevents
+an internal reorder ID being inserted into a date or other text field.
+
+A desktop browser test performs actual mouse drags, records the element passed
+to the native drag-image API, asserts full card dimensions/content, verifies the
+resulting section order and document preview, and checks an incompatible field
+drop leaves its value unchanged. Mobile ordering retains the existing controls.
