@@ -253,7 +253,11 @@ def normalize_filters(payload: Mapping[str, Any] | None) -> dict[str, Any]:
         key = _canonical_filter_key(str(raw_key))
         if raw_value in (None, "", [], {}):
             continue
-        if key in {"search_text", "role", "category", "location", "work_arrangement", "employment_type", "experience_level", "language", "work_authorization", "sponsorship", "company", "industry", "company_size", "company_stage", "funding_stage", "hidden_companies", "education", "preferred_major", "security_clearance", "lifting_requirement", "excluded_title", "excluded_industry", "skills_include", "skills_exclude", "role_type", "country"}:
+        if key == 'availability':
+            values=_unique_strings(raw_value)
+            if any(v not in ('active','deleted','unverified') for v in values):raise ValueError('Invalid availability filter')
+            normalized[key]=values
+        elif key in {"search_text", "role", "category", "location", "work_arrangement", "employment_type", "experience_level", "language", "work_authorization", "sponsorship", "company", "industry", "company_size", "company_stage", "funding_stage", "hidden_companies", "education", "preferred_major", "security_clearance", "lifting_requirement", "excluded_title", "excluded_industry", "skills_include", "skills_exclude", "role_type", "country"}:
             normalized[key] = _unique_strings(raw_value)
         elif key in {"salary_min", "salary_max", "funding_min", "funding_max", "founded_year_min", "founded_year_max", "funding_year_min", "funding_year_max", "posted_within_days", "required_experience_min", "required_experience_max"}:
             try:
@@ -403,6 +407,21 @@ def _payload_for_row(row: Mapping[str, Any]) -> dict[str, Any]:
             payload["experience_years_min"] = intelligence["required_experience_years"]
     if intelligence.get("roles"):
         payload["roles"] = intelligence["roles"]
+    from backend.application.job_metadata_rules import seniority,student_type,role_classification
+    ruled=bool(intelligence.get('metadata_rules_version'))
+    from backend.acquisition.employer_focus import is_focus
+    level_years=intelligence.get('required_experience_years') if ruled else payload.get('experience_years_min')
+    level_values=intelligence.get('experience_level') if ruled else payload.get('experience_level')
+    payload['experience_level']=seniority(row.get('title') or payload.get('title'),level_years,level_values)
+    payload['experience_years_verified']=(intelligence.get('experience_review') or {}).get('state')=='completed' or (ruled and is_focus(payload))
+    if payload['experience_years_verified']:payload['experience_years_min']=intelligence.get('required_experience_years')
+    payload['employment_type']=student_type(row.get('title') or payload.get('title')) or payload.get('employment_type')
+    if ruled and intelligence.get('employment_type') in ('working_student','internship','apprenticeship'):
+        payload['employment_type']=intelligence['employment_type']
+    if intelligence.get('language_requirements'):
+        payload['language_requirements']=intelligence['language_requirements']
+        payload['languages']=[r['language'] for r in intelligence['language_requirements'] if r.get('requiredness')!='not_required']
+    payload['job_classification']=role_classification(payload.get('roles'))
     return payload
 
 
@@ -616,8 +635,12 @@ def _job_projection(
         "employment_type": _text(employment) or None,
         "experience_level": experience_levels[-1] if experience_levels else None,
         "experience_levels": experience_levels,
+        "availability": _parse_json(row.get('availability_json')) or {'state':'unverified'},
+        "language_requirements": payload.get('language_requirements') or [],
         "required_experience_years": payload.get("experience_years_min"),
+        "experience_years_verified": payload.get('experience_years_verified',False),
         "job_functions": payload.get("roles") or [],
+        "job_classification": payload.get('job_classification') or {},
         "category": _text(category) or None,
         "description": _text(row.get("description") or payload.get("description")) or None,
         "salary": salary,
@@ -702,8 +725,12 @@ def _job_card_projection(
         "employment_type": _text(employment) or None,
         "experience_level": experience_levels[-1] if experience_levels else None,
         "experience_levels": experience_levels,
+        "availability": _parse_json(row.get('availability_json')) or {'state':'unverified'},
+        "language_requirements": payload.get('language_requirements') or [],
         "required_experience_years": payload.get("experience_years_min"),
+        "experience_years_verified": payload.get('experience_years_verified',False),
         "job_functions": payload.get("roles") or [],
+        "job_classification": payload.get('job_classification') or {},
         "category": _text(category) or None,
         "languages": languages,
         "posted_at": posted_at,
@@ -1015,7 +1042,7 @@ class PersonalizedJobsService:
         shared = (shared_entries.get(version_id) if shared_entries is not None else
                   self.store.get_description_intelligence(version_id)) if self.store is not None else None
         if (shared is not None and _text(shared.get("content_hash")) == _text(row.get("content_hash"))
-                and _text(shared.get("prompt_version")) in {"runr_description_v1", "runr_description_nemo_v2", "runr_description_nemo_v3"}):
+                and _text(shared.get("prompt_version")) in {"runr_description_v1", "runr_description_nemo_v2", "runr_description_nemo_v3", "runr_description_nemo_v4"}):
             return _public_clean({**shared, "state": "available", "original_posting": original})
         if cached is not None and _text(cached.get("state")) == "available":
             result = dict(cached.get("payload") or {})

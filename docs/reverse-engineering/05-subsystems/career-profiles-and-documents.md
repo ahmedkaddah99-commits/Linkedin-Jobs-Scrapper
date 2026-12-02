@@ -288,3 +288,11 @@ Validation: Python 3.12.7; focused backend and browser journey suites; desktop
 `../runr-jobright-capability-mapping-2026-12-01/preapply-reconstruction-2026-12-02/`
 outside the source repository. Functional parity does not establish access to
 Jobright's private implementation or scoring internals.
+
+Deployment preparation found a live-only, 31-line catalog metadata correction in
+`personalized_jobs_service.py` (availability, verified experience, classification
+and nemo_v4 acceptance). It was inspected and carried forward intact before the
+Sprint wording replacement. The packager accepts only the captured normalized
+SHA256 `5646dab6003ea7da07d5bcfc8bb784836e6c90b2d47c00a302e9dea81e52ea08`
+for that single path on the exact cc92863f0dd2 baseline. All other drift checks
+and the installer's live-file precondition hashes remain enforced.
