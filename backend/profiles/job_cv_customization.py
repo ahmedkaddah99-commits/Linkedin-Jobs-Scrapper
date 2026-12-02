@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 import json
+import logging
 import os
 import re
 
@@ -32,6 +33,9 @@ def ask_json(task: str, data: dict) -> dict:
             raise ValueError("Expected object")
         return result
     except (requests.RequestException, ValueError, KeyError, IndexError) as exc:
+        logging.getLogger(__name__).warning('cv_provider_failure model=%s error_type=%s status=%s',
+            os.getenv('DEEPSEEK_CV_CUSTOMIZATION_MODEL', 'deepseek-v4-pro'), type(exc).__name__,
+            getattr(getattr(exc, 'response', None), 'status_code', None))
         raise GenerationUnavailable("We couldn't complete your CV request. Your original CV is safe. Please retry.") from exc
 
 
@@ -45,7 +49,7 @@ def normalize_cv(raw: dict) -> dict:
                  "company": text(v.get("company") or v.get("institution") or v.get("school")),
                  "period": text(v.get("period") or v.get("dates")),
                  **{k: text(v[k])[:2000] for k in ("location", "url", "summary") if text(v.get(k))},
-                 "bullets": labels(v.get("bullets") or v.get("details") or [])} for v in values or []]
+                 "bullets": [s for s in labels(v.get("bullets") or v.get("details") or []) if s]} for v in values or []]
     result = {k: text(raw.get(k)) for k in ("name", "email", "phone", "location", "linkedin_url", "website", "github_url", "summary")}
     result.update(headline=text(raw.get("headline") or raw.get("role_title")),
                   experience=entries(raw.get("experience") or raw.get("recent_experience")),
@@ -153,9 +157,22 @@ def generate(cv: dict, job: dict, requirements: dict, options: dict) -> tuple[di
             if not label.strip() or len(label) > 100 or len(supported) >= 80:
                 raise ValueError("Invalid custom keyword.")
             supported.append({"label": label.strip(), "evidence": "User explicitly supplied this skill; do not invent an employment example."})
-    result = ask_json("""Tailor a CV to this job, using only source CV facts and confirmed keyword evidence. Actively rewrite each requested section for the supplied target role; do not echo the source unchanged. Remove framing aimed at unrelated previous target jobs (such as aerospace startups) and express the actual underlying work for this role, without claiming new specialist experience. Rephrase and prioritize; never invent achievements, figures, employers, dates, qualifications, seniority or experience. Preserve all original factual meaning. Write concise, direct CV language: remove filler, inflated adjectives, generic transferable-skill explanations, and appended claims about relevance to the target job. Keep each revised bullet no longer than its source unless the user specifically asks for more detail. Do not invent metrics. Follow the user edit request within these factual and section limits. Only enhance requested sections. Use selected supported keywords naturally; don't imply other missing skills. Quick scope edits only the first two experience entries. Return JSON {summary:string, skills:[string], experience:[{index:number,bullets:[string]}], projects:[{index:number,bullets:[string]}]}. Include requested sections only, and include every requested experience/project entry with its zero-based numeric index, including unchanged entries. Experience/projects index identifies original entry; preserve number and order of bullets, and keep all dates, titles and employers out of the response. Do not add career aspirations as existing experience. No markdown.""",
-        {"source_cv": cv, "job": job_text(job), "requirements": requirements,
-         "sections": sections, "scope": options.get("scope", "quick"), "selected_supported_keywords": supported, "user_edit_request": instruction})
+    schema = {key: ('string' if key == 'summary' else ['string'] if key == 'skills' else [{'index':'original zero-based integer','bullets':['string']}]) for key in sections}
+    identity = cv.get('headline', '').strip()
+    def rewrite_summary():
+        limit = max(12, min(55, int(len(cv['summary'].split()) * .65))) if 'shorten' in instruction.lower() else 55
+        return ask_json(f'Rewrite this CV summary for the target role in at most {limit} words. Remove filler and repetition. Keep only facts supported by the original summary. Start with candidate_identity exactly when supplied; never relabel the candidate as the target job title. Follow the edit request. Return JSON with only a summary string.',
+            {'summary':cv['summary'], 'candidate_identity':identity, 'target_role':job.get('title',''), 'edit_request':instruction})
+    if sections == ['summary']:
+        result = rewrite_summary()
+    else:
+        result = ask_json("""Rewrite the requested CV sections for the target job. Return JSON matching response_schema, with only requested keys.
+    Use the candidate's actual experience to bring relevant work forward. Write a new, concise, role-focused summary (up to 55 words). Rewrite experience/project bullets to emphasize relevant actions and outcomes. Remove filler, repetition, and appended explanations such as 'demonstrating skills relevant to this role'. You may omit irrelevant wording; keep factual claims accurate. Never invent skills, specialist experience, achievements, numbers, employers, titles, dates or qualifications. Use confirmed keywords naturally only where supported.
+    Follow user_edit_request first, within these factual limits. For a shortening request, return fewer words. Each revised bullet must be no longer than its source, with at most 42 words. Preserve entry indices and bullet counts. Return every requested entry; quick scope includes only the first two experience entries. If a bullet needs no change, retain it. No markdown.""",
+            {"source_cv": cv, "job": job_text(job), "requirements": requirements,
+             "sections": sections, "response_schema": schema, "candidate_identity":identity, "scope": options.get("scope", "quick"), "selected_supported_keywords": supported, "user_edit_request": instruction})
+        if 'summary' in sections and (result.get('summary') == cv['summary'] or identity and isinstance(result.get('summary'), str) and not result['summary'].casefold().startswith(identity.casefold())):
+            result['summary'] = rewrite_summary().get('summary')
     draft = deepcopy(cv)
     allowed_numbers = set(re.findall(r"\d+(?:[.,]\d+)?", json.dumps(cv) + json.dumps(supported)))
     def checked(value, max_length=4000):
@@ -166,6 +183,8 @@ def generate(cv: dict, job: dict, requirements: dict, options: dict) -> tuple[di
         return value.strip()
     if "summary" in sections:
         draft["summary"] = checked(result.get("summary"))
+        if identity and not draft['summary'].casefold().startswith(identity.casefold()):
+            raise GenerationUnavailable("The summary changed your professional identity and was not applied. Please retry.")
     if "skills" in sections:
         # Only factual source skills and explicitly selected supported additions are allowed.
         allowed_skills = list(dict.fromkeys(cv["skills"] + [v["label"] for v in supported]))
@@ -175,12 +194,23 @@ def generate(cv: dict, job: dict, requirements: dict, options: dict) -> tuple[di
             draft["skills"] = [s for s in allowed_skills if s.casefold() in requested_skills]
     for section in ("experience", "projects"):
         if section not in sections: continue
+        if not cv[section]: continue
+        if not isinstance(result.get(section), list):
+            raise GenerationUnavailable(f"The AI omitted the requested {section} edits. Please retry.")
+        expected = set(range(min(2, len(cv[section])) if section == "experience" and options.get("scope") != "full" else len(cv[section])))
         seen = set()
         for item in result.get(section, []):
             index = item.get("index") if isinstance(item, dict) else None
             if not isinstance(index, int) or index < 0 or index >= len(cv[section]) or index in seen: continue
             if section == "experience" and options.get("scope") != "full" and index >= 2: continue
             bullets = item.get("bullets")
+            original_bullets = cv[section][index]["bullets"]
+            # Imported CVs sometimes store a project link as a bullet. Keep that
+            # source link in place when the model returns only the prose bullets.
+            is_link = lambda text: isinstance(text, str) and bool(re.fullmatch(r"https?://\S+", text.strip()))
+            if isinstance(bullets, list) and len(bullets) == sum(not is_link(b) for b in original_bullets) and not any(is_link(b) for b in bullets):
+                prose = iter(bullets)
+                bullets = [b if is_link(b) else next(prose) for b in original_bullets]
             if not isinstance(bullets, list) or len(bullets) != len(cv[section][index]["bullets"]):
                 raise GenerationUnavailable("The draft changed the source structure and was not applied. Please retry.")
             draft[section][index]["bullets"] = [checked(b, 1800) for b in bullets]
@@ -188,7 +218,10 @@ def generate(cv: dict, job: dict, requirements: dict, options: dict) -> tuple[di
                 if len(revised.split()) > max(24, min(len(original.split()), 42)):
                     raise GenerationUnavailable("The revision was too wordy. Please retry for a shorter version.")
             seen.add(index)
+        if seen != expected:
+            raise GenerationUnavailable(f"The AI omitted some requested {section} entries. Please retry.")
     changes = [{"section": s, "before": cv[s], "after": draft[s]} for s in sections if cv[s] != draft[s]]
-    if not changes:
+    requested_text = any(s == 'summary' or s in {'experience', 'projects'} and any(e['bullets'] for e in cv[s]) for s in sections)
+    if not changes or requested_text and not any(c['section'] != 'skills' for c in changes):
         raise GenerationUnavailable("No improvements were returned. Try a different section or retry.")
     return draft, changes

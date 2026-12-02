@@ -1,9 +1,10 @@
 ﻿import { useId, useState } from 'react';
 import { cvText, termsIn } from '../../lib/cvCustomization.js';
+import CvIcon from './CvIcon.jsx';
 
 export function Help({ label, children }) {
   const [open, setOpen] = useState(false), id = useId();
-  return <span className="cv-help"><button type="button" aria-label={`${label} help`} aria-expanded={open} aria-describedby={open ? id : undefined} onClick={() => setOpen(!open)} onBlur={() => setOpen(false)}>?</button>{open && <span id={id} role="tooltip">{children}</span>}</span>;
+  return <span className="cv-help"><button type="button" aria-label={`${label} help`} aria-expanded={open} aria-describedby={open ? id : undefined} onClick={() => setOpen(!open)} onBlur={() => setOpen(false)}><CvIcon name="help" size={12}/></button>{open && <span id={id} role="tooltip">{children}</span>}</span>;
 }
 export function Score({ assessment }) {
   const id = useId().replaceAll(':', '');
@@ -11,7 +12,7 @@ export function Score({ assessment }) {
   return <div className="cv-match-gauge" aria-label={`CV alignment ${score == null ? 'not assessed' : score.toFixed(1)} out of 10`}><svg viewBox="0 0 220 124" aria-hidden="true"><defs><linearGradient id={id}><stop stopColor="#ff414e"/><stop offset=".3" stopColor="#ffae32"/><stop offset=".5" stopColor="#f3e253"/><stop offset=".7" stopColor="#6bd0df"/><stop offset="1" stopColor="#00d69b"/></linearGradient></defs><path d="M 12 112 A 98 98 0 0 1 208 112" fill="none" stroke={`url(#${id})`} strokeWidth="16" strokeLinecap="round"/><circle cx={110 + 98 * Math.cos(angle)} cy={112 - 98 * Math.sin(angle)} r="10" fill="white" stroke="#151515" strokeWidth="3"/></svg><strong>{score == null ? '—' : score.toFixed(1)}</strong><small>{score == null ? 'Not assessed' : score >= 8 ? 'Excellent' : score >= 6 ? 'Good' : 'Poor'} <Help label="CV alignment">Comparison of your CV with this job’s requirements.</Help></small></div>;
 }
 export default function CvAssessment({ cv, job, assessment, selector, resumeLabel }) {
-  const status = d => <span aria-label={d.status} className={`cv-status cv-status--${d.status}`}>{d.status === 'matched' ? '✓' : d.status === 'partial' ? '!' : d.status === 'unknown' ? '–' : '×'}</span>;
+  const status = d => <span aria-label={d.status} className={`cv-status cv-status--${d.status}`}><CvIcon name={d.status === 'matched' ? 'check' : d.status === 'partial' ? 'warning' : d.status === 'unknown' ? 'minus' : 'close'}/></span>;
   return <section className="cv-assessment"><header><h3>{assessment.score == null ? 'Compare Your Resume With This Job' : `Your Resume is a ${assessment.score >= 8 ? 'Strong' : assessment.score >= 6 ? 'Good' : 'Low'} Match for This Job`}</h3><Score assessment={assessment}/></header>
     <div className="cv-comparison-head"><span>Overview</span><div><span className="cv-company-icon">{(job.company || 'J').slice(0, 1)}</span><div><small>{job.company}</small><strong>{job.title || 'Selected job'}</strong></div></div><div><span className="material-symbols-outlined">description</span><div><small>Your resume</small><strong>{resumeLabel || cv.name || 'Your resume'}</strong></div>{selector}</div></div>
     {assessment.dimensions.map(d => <div className={`cv-comparison-row cv-row-${d.key}`} key={d.key}><div className="cv-dimension"><span>{{title:'Job Title',years:'Years of Experience',industry:'Industry Experience',keywords:'ATS Job Keywords',summary:'Summary'}[d.key]}{d.key === 'keywords' ? ` (${assessment.keywords.matched.length}/${job.keywords.length})` : ''} <Help label={d.title}>{d.explanation}</Help></span>{status(d)}</div>

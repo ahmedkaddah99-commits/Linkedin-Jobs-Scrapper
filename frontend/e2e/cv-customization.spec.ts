@@ -40,6 +40,12 @@ test('reference tailoring journey: compact selection, rewrite, edit, export and 
   await expect(drawer.getByText('Try working sample')).toHaveCount(0);
   await expect(drawer.getByText('CV quality & fixes')).toHaveCount(0);
   await expect(drawer.locator('.cv-source-bar,.cv-version-bar')).toHaveCount(0);
+  for(const control of await drawer.locator('.cv-close,.cv-status,.cv-help>button').all()) {
+    const box=await control.boundingBox(),icon=await control.locator('svg').boundingBox();
+    expect(box).toBeTruthy();expect(icon).toBeTruthy();
+    expect(Math.abs(box!.x+box!.width/2-icon!.x-icon!.width/2)).toBeLessThan(0.6);
+    expect(Math.abs(box!.y+box!.height/2-icon!.y-icon!.height/2)).toBeLessThan(0.6);
+  }
   if(test.info().project.name.startsWith('desktop')) {
     const bounds = await drawer.boundingBox();
     expect(bounds?.width).toBe(1206);
@@ -66,6 +72,7 @@ test('reference tailoring journey: compact selection, rewrite, edit, export and 
   await drawer.getByRole('button',{name:'Shorten my summary to remove filler words ↑'}).click();
   await expect(drawer.getByText('Your resume has been updated.')).toBeVisible();
   expect(state.generated.at(-1).options.instruction).toContain('Shorten my summary');
+  expect(state.generated.at(-1).options.sections).toEqual(['summary']);
   await drawer.getByRole('button',{name:'Editor',exact:true}).click();
   await drawer.locator('.cv-side-editor').getByRole('textbox',{name:'Professional summary',exact:true}).fill('Edited summary for this role.');
   await drawer.getByRole('switch').check();
@@ -89,6 +96,26 @@ test('reference tailoring journey: compact selection, rewrite, edit, export and 
   await drawer.getByRole('switch').check();
   await expect(drawer.getByRole('textbox',{name:'Full name',exact:true})).toHaveText('Edited Candidate');
   await shot(page,'restored');
+});
+
+test('failed AI edit preserves the draft and retries the same scoped instruction',async({page})=>{
+  const state=await fixtures(page);await page.goto('/jobs/cv-job?prepare=1');
+  const drawer=page.getByRole('dialog',{name:'Generate Your Custom Resume'});
+  await drawer.getByRole('button',{name:'Improve My Resume for This Job'}).click();
+  await drawer.getByRole('button',{name:'Generate My New Resume'}).click();
+  await expect(drawer.getByRole('button',{name:'AI Rewrite',exact:true})).toBeVisible();
+  let failed=false;
+  await page.route('**/v1/cv-customization/generate',async route=>{
+    if(!failed){failed=true;return route.fulfill({status:503,json:{error:{message:'Please retry this edit.'}}});}
+    return route.fallback();
+  });
+  await drawer.getByRole('button',{name:'Shorten my summary to remove filler words ↑'}).click();
+  await expect(drawer.getByRole('alert')).toContainText('Please retry');
+  await expect(drawer.getByRole('button',{name:'Edit Professional summary',exact:true})).toHaveText('SQL analyst supporting strategy and transformation.');
+  await drawer.getByRole('button',{name:'Retry',exact:true}).click();
+  await expect(drawer.getByText('Your resume has been updated.')).toBeVisible();
+  expect(state.generated.at(-1).options.sections).toEqual(['summary']);
+  expect(state.generated.at(-1).options.instruction).toBe('Shorten my summary to remove filler words');
 });
 
 test('resume editor: section FIX drawer, proposed revision, submit, undo and save',async({page})=>{

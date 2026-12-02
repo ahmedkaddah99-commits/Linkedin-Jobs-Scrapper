@@ -140,3 +140,43 @@ def test_wordy_generated_bullet_is_rejected():
     with patch.object(service, 'ask_json', return_value=answer):
         with pytest.raises(service.GenerationUnavailable, match='too wordy'):
             service.generate(CV, JOB, REQUIREMENTS, {'sections':['experience']})
+
+
+def test_empty_editor_bullet_does_not_break_generation():
+    cv = service.normalize_cv({**deepcopy(CV), 'experience':[{
+        **CV['experience'][0], 'bullets':['Built reports using SQL', '  ']}]})
+    assert cv['experience'][0]['bullets'] == ['Built reports using SQL']
+    with patch.object(service, 'ask_json', return_value={'experience':[{'index':0,'bullets':['Delivered SQL reports for planning']}]}):
+        draft, _ = service.generate(cv, JOB, REQUIREMENTS, {'sections':['experience']})
+    assert len(draft['experience'][0]['bullets']) == 1
+
+
+def test_imported_project_link_is_preserved_when_model_returns_only_prose():
+    cv = {**deepcopy(CV), 'projects':[{'title':'Reporting', 'company':'', 'period':'2024',
+        'bullets':['Built SQL reporting', 'https://example.com/report', 'Created operational dashboards']}]}
+    with patch.object(service, 'ask_json', return_value={'projects':[{'index':0,'bullets':['Delivered SQL reports','Built dashboards for operations']}]}):
+        draft, _ = service.generate(cv, JOB, REQUIREMENTS, {'sections':['projects']})
+    assert draft['projects'][0]['bullets'] == ['Delivered SQL reports','https://example.com/report','Built dashboards for operations']
+
+
+def test_target_title_cannot_replace_the_candidates_professional_identity():
+    cv = {**deepcopy(CV), 'headline':'Business Analyst'}
+    with patch.object(service, 'ask_json', return_value={'summary':'Product Manager delivering reporting insights.'}):
+        with pytest.raises(service.GenerationUnavailable, match='professional identity'):
+            service.generate(cv, JOB, REQUIREMENTS, {'sections':['summary']})
+    with patch.object(service, 'ask_json', side_effect=[{'summary':'Product Manager delivering reporting insights.','skills':['SQL']},
+            {'summary':'Business Analyst delivering SQL reporting insights.'}]):
+        draft, _ = service.generate(cv, JOB, REQUIREMENTS, {'sections':['summary','skills']})
+    assert draft['summary'].startswith('Business Analyst')
+
+
+def test_incomplete_or_skills_only_output_cannot_pass_as_full_tailoring():
+    cv = {**deepcopy(CV), 'experience':[deepcopy(CV['experience'][0]) for _ in range(2)]}
+    answers = [
+        {'summary':CV['summary'], 'skills':['SQL'], 'experience':[]},
+        {'summary':CV['summary'], 'skills':['SQL'], 'experience':[{'index':0,'bullets':['Delivered SQL reports']}]},
+        {'summary':CV['summary'], 'skills':['SQL'], 'experience':[{'index':i,'bullets':e['bullets']} for i,e in enumerate(cv['experience'])]},
+    ]
+    for answer in answers:
+        with patch.object(service, 'ask_json', return_value=answer), pytest.raises(service.GenerationUnavailable):
+            service.generate(cv, JOB, REQUIREMENTS, {'sections':['summary','skills','experience'], 'scope':'full', 'keywords':['Data analysis']})

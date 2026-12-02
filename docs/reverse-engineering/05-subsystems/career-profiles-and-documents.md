@@ -350,3 +350,31 @@ Reference screenshots, local journey screenshots and logs are retained outside
 the repository in `../runr-jobright-capability-mapping-2026-12-01/editor-reconstruction-2026-12-02/`.
 Voice, fit-to-one-page, true page/zoom navigation and rich typed auxiliary sections
 remain separate gaps; this is not a claim of complete Jobright parity.
+
+## Generation and icon corrections (2026-12-02)
+
+Comparison status, help, close and back controls use centered SVG geometry rather
+than font glyph baselines. Browser assertions measure SVG/control centers on
+desktop and mobile.
+
+Production reproduction found HTTP 200 generation responses alongside rejected
+AI edits. Blank editor bullets failed wording validation; a model-omitted project
+URL bullet failed strict structure checks. Normalization now removes empty prose
+placeholders, and a missing URL-only bullet is restored verbatim at its source
+position when all prose bullets are present. Missing actual prose/entries still
+fails validation. Skills-only changes cannot count as successful prose tailoring.
+
+The summary shortcut now requests only summary editing, with a focused prompt;
+skills and experience shortcuts likewise retain their scope. Generation retry
+reuses the failed instruction/scope instead of reloading the asset. A provider
+probe using production configuration confirmed DeepSeek `deepseek-v4-pro`
+responds; no OpenRouter integration or credits are involved in this flow.
+An earlier full probe changed 33 to 26 words but relabeled the candidate with the
+target role. The final implementation preserves the supplied professional
+identity, requesting a focused correction if needed. The final full probe changed
+the summary from 33 to 34 words and five experience bullets; a separate summary
+edit changed 33 to 27 words. Source assets were not
+saved or overwritten by these probes. Provider errors now log safe model,
+exception-type and HTTP-status metadata without CV text or credentials.
+Validation: 66 backend tests, 208 frontend tests, ESLint/Vite and ten desktop/mobile
+browser journeys, including icon centering and failed-edit retry preservation.
