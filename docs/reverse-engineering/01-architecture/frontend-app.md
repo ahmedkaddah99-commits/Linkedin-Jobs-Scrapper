@@ -898,6 +898,25 @@ now shared frontend/API dependencies; deployment ownership is WS-7.
 See [the focused implementation report](../../reports/cv-preparation-2026-12-02.md)
 for validation and limitations. No application is submitted by this flow.
 
+## Jobs saved searches and setup rail (2026-12-02)
+
+The Jobs rail presents single-line named searches with an active marker and an
+edit pencil. Add/edit opens the shared criteria drawer; cancellation preserves
+the feed, confirmation updates the existing named search, and deletion lives in
+the editor. Country selection and saved-search restoration preserve multiple
+countries. The top toolbar uses compact labels/counts; availability remains in
+All Filters. The feed panel and filter area no longer have enclosing borders.
+
+Account setup has three collapsed actions: resume editing (the account's primary
+asset or Documents), extension installation/connection, and LinkedIn network
+sync. Completion derives from account resume preference, the extension bridge,
+and persisted sync status. Explore also exposes the collapsed LinkedIn URL/sync
+panel. It saves only the LinkedIn URL and uses the existing extension import,
+with explicit errors and the existing daily refresh limit. The Connections menu
+entry is removed; `/refer` and `/referrals` redirect to `/explore#linkedin`.
+Company-matched contacts remain in the job detail response and JobConnections.
+See [the focused report](../../reports/jobs-sidebar-reference-2026-12-02.md).
+
 ## Profile section navigation correction (2026-12-02)
 
 Profile section links prevent the browser's immediate fragment jump and animate

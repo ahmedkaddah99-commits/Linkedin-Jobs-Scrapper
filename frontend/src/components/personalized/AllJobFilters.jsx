@@ -48,9 +48,9 @@ export function TagField({ label, name, filters, set, suggestions = [], request 
   }} placeholder={`Select ${label.toLowerCase()}`} value={input} /><button disabled={strict && !options.length} onClick={accept} type="button">Add</button></div>{expanded && strict ? <div className="runr-filter-suggestions" id={id} role="listbox" aria-label={`${label} suggestions`}>{options.map((item, index) => <button aria-selected={index === active} id={`${id}-${index}`} role="option" key={item} onMouseEnter={() => setActive(index)} onClick={() => add(item)} type="button">{item}</button>)}{!options.length ? <span>No matching options</span> : null}</div> : null}</div>;
 }
 
-export default function AllJobFilters({ filters, initialSection = SECTIONS[0], initialSave = false, request, onApply, onClose }) {
+export default function AllJobFilters({ filters, initialSection = SECTIONS[0], initialSave = false, initialName = '', onDelete, request, onApply, onClose }) {
   const [save, setSave] = useState(initialSave);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initialName);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const confirm = async () => { if (save && !name.trim()) { setError("Enter a filter name."); return; } setBusy(true); try { const ok = await onApply(draft, save ? name.trim() : ""); if (ok === false) setError("Unable to save. Try again."); } finally { setBusy(false); } };
@@ -86,7 +86,7 @@ export default function AllJobFilters({ filters, initialSection = SECTIONS[0], i
     {error ? <p role="alert">{error}</p> : null}
     {tags.length ? <div className="runr-filter-summary">{tags.map(({key, value: item, label}) => <button key={`${key}-${item}`} onClick={() => removeTag(key, item)} type="button">{label} ×</button>)}</div> : null}
     <div className="runr-filter-layout"><nav aria-label="Filter sections">{SECTIONS.map((name, index) => <button className={section === name ? "is-active" : ""} key={name} onClick={() => { setSection(name); document.getElementById(`runr-filter-${SECTIONS.indexOf(name)}`)?.scrollIntoView({ block: "start", behavior: "smooth" }); }} type="button">{name}<small>{SECTION_HINTS[index]}</small></button>)}<p className="runr-filter-help">Applying for specific companies? Use Company Insights to choose employers and exclude staffing agencies.</p></nav><div className="runr-filter-content" onScroll={(event) => { const nodes = [...event.currentTarget.querySelectorAll("section[id]")]; const visible = nodes.filter((node) => node.getBoundingClientRect().top < 300).at(-1); if (visible) setSection(visible.dataset.name); }}>
-      <section data-name={SECTIONS[0]} id="runr-filter-0"><h3>Basic Job Criteria</h3><FunctionField filters={draft} set={set} />
+      <section data-name={SECTIONS[0]} id="runr-filter-0"><h3>Basic Job Criteria</h3><label className="runr-filter-card">Availability<select aria-label="Job availability" value={draft.availability || ""} onChange={event => set("availability", event.target.value)}><option value="">All jobs</option><option value="active">Available</option><option value="deleted">Deleted at source</option><option value="unverified">Unverified</option></select></label><FunctionField filters={draft} set={set} />
       <TagField filters={draft} label="Excluded title" name="excludedTitle" set={set} /><MultiChoice filters={draft} label="Job Type" name="employmentType" options={CHOICES.employmentType} set={set} /><MultiChoice filters={draft} label="Work Model" name="workArrangement" options={CHOICES.workArrangement} set={set} />
       <LocationField filters={draft} set={set} />
       <MultiChoice filters={draft} label="Experience Level" name="experienceLevel" options={CHOICES.experienceLevel} set={set} /><RangeField filters={draft} set={set} /><div className="runr-filter-card"><strong>Date Posted<button className="runr-filter-clear" onClick={() => set("datePosted", "all")} type="button">Clear all</button></strong><div className="runr-filter-options">{[["all", "Any time"], ...CHOICES.datePosted].map(([value, label]) => <label key={value}><input checked={draft.datePosted === value} onChange={() => set("datePosted", value)} type="radio" />{label}</label>)}</div></div></section>
@@ -95,7 +95,7 @@ export default function AllJobFilters({ filters, initialSection = SECTIONS[0], i
       <section data-name={SECTIONS[3]} id="runr-filter-3"><h3>Company Insights</h3><TagField filters={draft} label="Company" name="company" set={set} request={request} /><MultiChoice filters={draft} label="Company Stage" name="companyStage" options={CHOICES.companyStage} set={set} /><div className="runr-filter-card"><strong>Job Source</strong><label className="runr-filter-check"><input checked={Boolean(draft.excludeStaffingAgency)} onChange={(event) => set("excludeStaffingAgency", event.target.checked)} type="checkbox" />Exclude Staffing Agency</label></div><TagField filters={draft} label="Exclude company" name="hiddenCompanies" set={set} request={request} /></section>
     </div></div>
     {invalid ? <p role="alert">Minimum years must not exceed maximum years.</p> : null}
-    <footer><button onClick={() => setDraft({ ...INITIAL_PERSONALIZED_JOB_FILTERS })} type="button">Clear all filters</button><button className="jobs-primary-button runr-filter-confirm" disabled={invalid || busy} onClick={confirm} type="button">Show results</button></footer>
+    <footer><button onClick={() => setDraft({ ...INITIAL_PERSONALIZED_JOB_FILTERS })} type="button">Clear all filters</button>{onDelete ? <button className="runr-filter-delete" disabled={busy} onClick={async () => { setBusy(true); try { if (await onDelete() !== false) onClose(); else setError('Unable to delete. Try again.'); } finally { setBusy(false); } }} type="button">Delete saved filter</button> : null}<button className="jobs-primary-button runr-filter-confirm" disabled={invalid || busy} onClick={confirm} type="button">Show results</button></footer>
   </aside></div>;
 }
 
@@ -104,11 +104,11 @@ export function LocationField({ filters, set }) {
   useEffect(() => {
     let active = true;
     setCities([]);
-    const code = COUNTRIES[filters.country] || filters.country;
-    if (code) loadCityOptions(code).then((options) => { if (active) setCities(options); }).catch(() => { if (active) setCities([]); });
+    const codes = asList(filters.country).map(country => COUNTRIES[country] || country);
+    if (codes.length) Promise.all(codes.map(code => loadCityOptions(code))).then(options => { if (active) setCities([...new Set(options.flat())]); }).catch(() => { if (active) setCities([]); });
     return () => { active = false; };
   }, [filters.country]);
-  return <div className="runr-filter-card"><strong>Location<button className="runr-filter-clear" onClick={() => { set("country", ""); set("location", []); }} type="button">Clear all</button></strong><label>Country<select aria-label="Country" onChange={(event) => { set("country", event.target.value); set("location", []); }} value={filters.country || ""}><option value="">Any country</option>{Object.keys(COUNTRIES).sort().map((country) => <option key={country} value={country}>{country}</option>)}</select></label><TagField filters={filters} label="Cities or areas" name="location" set={set} suggestions={cities} /></div>;
+  return <div className="runr-filter-card"><strong>Location<button className="runr-filter-clear" onClick={() => { set("country", []); set("location", []); }} type="button">Clear all</button></strong><TagField filters={filters} label="Country" name="country" set={set} suggestions={Object.keys(COUNTRIES).sort()} /><TagField filters={filters} label="Cities or areas" name="location" set={set} suggestions={cities} /></div>;
 }
 
 export function Toggle({ label, checked, onChange }) {

@@ -44,6 +44,35 @@ def main():
         assert status == 200 and saved['profile']['middle_name'] == '' and saved['profile']['competencies'] == [], ('profile-clears', status)
         assert saved['profile']['application_details'] == profile['application_details']
         results['profile_reference_save_readback_clears'] = 'passed'
+        # Exercise named-filter persistence with multiple roles and countries.
+        criteria = {'role': ['Product Manager', 'Business Analyst'], 'country': ['Germany', 'United States'], 'work_arrangement': ['remote', 'hybrid']}
+        status, named = request('POST', '/personalized-jobs/filter-sets', {'name': 'Temporary sidebar probe', 'filters': criteria})
+        assert status in (200, 201) and named['filters']['country'] == criteria['country'], ('named-filter-create', status)
+        filter_id = named['filter_set_id']
+        status, active = request('POST', '/personalized-jobs/filter-sets/' + filter_id + '/activate', {})
+        assert status == 200 and active['filters']['role'] == criteria['role'], ('named-filter-activate', status)
+        status, updated = request('POST', '/personalized-jobs/filter-sets', {'filter_set_id': filter_id, 'name': 'Updated sidebar probe', 'filters': {**criteria, 'country': ['Canada', 'Germany']}})
+        assert status in (200, 201) and updated['filter_set_id'] == filter_id and updated['filters']['country'] == ['Canada', 'Germany'], ('named-filter-edit', status)
+        status, _ = request('DELETE', '/personalized-jobs/filter-sets/' + filter_id)
+        assert status in (200, 204), ('named-filter-delete', status)
+        results['sidebar_named_filter_lifecycle'] = 'passed'
+        # Import a synthetic network only into the disposable account, then
+        # verify the web status and matching job response through HTTP.
+        import csv
+        import io
+        probe_job_id = 'canonical_job_8216ec3b85834660a259a07484a5d79d'
+        probe_job = app.get_personalized_job_detail(user_id, probe_job_id)
+        assert probe_job and probe_job.get('company'), 'sidebar-probe-job'
+        csv_buffer = io.StringIO()
+        writer = csv.writer(csv_buffer)
+        writer.writerow(['First Name', 'Last Name', 'URL', 'Email Address', 'Company', 'Position', 'Connected On'])
+        writer.writerow(['Release', 'Connection', 'https://www.linkedin.com/in/runr-release-probe', '', probe_job['company'], 'Analyst', '01 Jan 2024'])
+        app.sync_linkedin_connections(user_id=user_id, csv_text=csv_buffer.getvalue())
+        status, network = request('GET', '/referrals/import/status')
+        assert status == 200 and network['last_sync_at'] and network['connection_count'] == 1, ('linkedin-status-readback', status)
+        status, job_network = request('GET', '/personalized-jobs/' + probe_job_id)
+        assert status == 200 and any(person['name'] == 'Release Connection' for person in job_network['network_connections']), ('job-network-readback', status)
+        results['sidebar_linkedin_status_and_job_connections'] = 'passed'
         for path, key in (('/job-alerts','preferences'),('/job-collections/saved','jobs'),('/resume-preference','asset_id')):
             status, data = request('GET', path)
             assert status == 200 and key in data, (path,status)

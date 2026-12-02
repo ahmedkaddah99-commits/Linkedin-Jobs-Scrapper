@@ -320,10 +320,11 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [saveFilterOnOpen, setSaveFilterOnOpen] = useState(false);
+  const [editingFilterSet, setEditingFilterSet] = useState(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filterSection, setFilterSection] = useState("Basic Job Criteria");
   const [savedFilterSets, setSavedFilterSets] = useState([]);
-  const [showFilterSets, setShowFilterSets] = useState(!isMobile);
+  const [showFilterSets, setShowFilterSets] = useState(true);
   const [activeFilterSetId, setActiveFilterSetId] = useState("");
   const [filterSetsBusy, setFilterSetsBusy] = useState(false);
   const [filterSetsError, setFilterSetsError] = useState("");
@@ -707,8 +708,10 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
       await request(`/personalized-jobs/filter-sets/${encodeURIComponent(filterSetId)}`, { method: "DELETE" });
       setSavedFilterSets((current) => current.filter((item) => item.filter_set_id !== filterSetId));
       if (activeFilterSetId === filterSetId) setActiveFilterSetId("");
+      return true;
     } catch (error) {
       setFilterSetsError(error?.message || "Unable to delete this filter.");
+      return false;
     } finally {
       setFilterSetsBusy(false);
     }
@@ -788,17 +791,16 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
     </div>
   </> : <div className="jobs-empty jobs-empty--detail"><Icon>work_off</Icon><strong>{detailError || (routeJobId ? "Loading job details" : "Select a job")}</strong><span>{detailError ? "Return to the job list and try again." : routeJobId ? "Runr is loading this job." : "Choose a role from the shortlist to see details."}</span></div>;
 
-  return <div className={external ? "jobs-experience jobs-experience--external" : "jobs-experience"}>
+  return <div className={external ? "jobs-experience jobs-experience--external" : `jobs-experience ${!routeJobId ? "jobs-experience--recommendations" : ""}`}>
     {external ? <><section className="jobs-search-heading"><div><h1>External jobs</h1><p>Add a job posting link to view and prepare it with Runr.</p></div><Link className="jobs-text-link" to="/jobs">Recommended jobs</Link></section>{!routeJobId ? <ExternalJobImport connected={isConnected} request={request} onImported={job => { setFeedAttempt(value => value + 1); selectJob(toPersonalizedJobView(job)); }} /> : null}</> : <>
     <section className="jobs-search-bar" aria-label="Job search filters">
     <div className="jobs-search-bar__filters">
       <QuickJobFilter filters={filters} icon="location_on" label="Location" name="location" onApply={(next) => { filtersTouchedRef.current = true; setFilters(next); }} />
       <QuickJobFilter filters={filters} icon="badge" label="Job Function" name="role" onApply={(next) => { filtersTouchedRef.current = true; setFilters(next); }} />
-      {[["employmentType", "Job Type", "work_outline"], ["experienceLevel", "Experience Level", "stairs"], ["workArrangement", "Work Model", "home_work"], ["datePosted", "Date Posted", "schedule"], ["industry", "Industry", "apartment"], ["requiredExperience", "Years of Experience", "timeline"]].map(([name, label, icon]) => <QuickJobFilter filters={filters} icon={icon} key={name} label={label} name={name} onApply={(next) => { filtersTouchedRef.current = true; setFilters(next); }} />)}
+      {[["experienceLevel", "Experience Level", "stairs"], ["employmentType", "Job Type", "work_outline"], ["workArrangement", "Work Model", "home_work"], ["datePosted", "Date Posted", "schedule"], ["industry", "Industry", "apartment"], ["requiredExperience", "Years of Experience", "timeline"]].map(([name, label, icon]) => <QuickJobFilter filters={filters} icon={icon} key={name} label={label} name={name} onApply={(next) => { filtersTouchedRef.current = true; setFilters(next); }} />)}
     </div><div className="jobs-search-bar__actions">
-      <label className={["jobs-filter-pill", filters.availability ? "is-active" : ""].join(" ")}><Icon>fact_check</Icon><span>Availability</span><select aria-label="Job availability" value={filters.availability || ""} onChange={(event) => { filtersTouchedRef.current = true; setFilters((current) => ({ ...current, availability: event.target.value })); }}><option value="">All jobs</option><option value="active">Available</option><option value="deleted">Deleted at source</option><option value="unverified">Unverified</option></select></label>
       <button aria-pressed={Boolean(filters.employerSiteOnly)} className={["jobs-filter-pill", filters.employerSiteOnly ? "is-active" : ""].join(" ")} title="Only jobs sourced directly from employer career websites and hiring platforms" onClick={() => { filtersTouchedRef.current = true; setFilters((current) => ({ ...current, employerSiteOnly: !current.employerSiteOnly })); }} type="button"><Icon>travel_explore</Icon><span>Hidden Jobs</span></button>
-      <button className={["jobs-filter-pill", activeFilterCount ? "is-active" : ""].join(" ")} onClick={() => { setFilterSection("Basic Job Criteria"); setFiltersOpen(true); }} type="button"><Icon>tune</Icon><span>All Filters{activeFilterCount ? ` (${activeFilterCount})` : ""}</span><Icon className="jobs-filter-pill__chevron">expand_more</Icon></button>
+      <button className={["jobs-filter-pill", activeFilterCount ? "is-active" : ""].join(" ")} onClick={() => { setFilterSection("Basic Job Criteria"); setFiltersOpen(true); }} type="button"><Icon>tune</Icon><span>All Filters</span><Icon className="jobs-filter-pill__chevron">expand_more</Icon></button>
       <button aria-expanded={showFilterSets} aria-label="Saved filters" className="jobs-search-link" onClick={() => setShowFilterSets((value) => !value)} type="button"><Icon>bookmark</Icon>Saved filters</button>
       {activeFilterCount ? <button className="jobs-search-link jobs-search-link--muted" onClick={clearFilters} type="button">Clear all filters</button> : null}
     <CompanySearch connected={isConnected} onClear={() => {
@@ -819,10 +821,7 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
     {feedback ? <div className="jobs-feedback" role="status"><Icon>check_circle</Icon>{feedback}<button aria-label="Dismiss" onClick={() => setFeedback("")} type="button"><Icon>close</Icon></button></div> : null}
     <div className={`jobs-content-layout ${routeJobId ? "jobs-content-layout--detail" : ""}`}>
     {!routeJobId && !external ? <AccountSetupPanel>
-      {!external && !routeJobId && showFilterSets ? <SavedFiltersPanel onAdd={() => { setSaveFilterOnOpen(true); setFilterSection("Basic Job Criteria"); setFiltersOpen(true); }} activeId={activeFilterSetId} busy={filterSetsBusy || !filtersReady} error={filterSetsError} items={savedFilterSets} modified={Boolean(activeFilterSetId && JSON.stringify(toPersonalizedJobsFilterPayload(filters)) !== JSON.stringify(toPersonalizedJobsFilterPayload(filtersFromSavedSearch(savedFilterSets.find((item) => item.filter_set_id === activeFilterSetId)))))} onActivate={activateFilterSet} onDelete={deleteFilterSet} onEdit={(item) => {
-        filtersTouchedRef.current = true;
-        setFilters(filtersFromSavedSearch(item));
-      }} onSave={saveSearch} /> : null}
+      {!external && !routeJobId && showFilterSets ? <SavedFiltersPanel onAdd={() => { setEditingFilterSet(null); setSaveFilterOnOpen(true); setFilterSection("Basic Job Criteria"); setFiltersOpen(true); }} activeId={activeFilterSetId} busy={filterSetsBusy || !filtersReady} error={filterSetsError} items={savedFilterSets} modified={Boolean(activeFilterSetId && JSON.stringify(toPersonalizedJobsFilterPayload(filters)) !== JSON.stringify(toPersonalizedJobsFilterPayload(filtersFromSavedSearch(savedFilterSets.find((item) => item.filter_set_id === activeFilterSetId)))))} onActivate={activateFilterSet} onEdit={item => { setEditingFilterSet(item); setSaveFilterOnOpen(true); setFilterSection("Basic Job Criteria"); setFiltersOpen(true); }} /> : null}
     </AccountSetupPanel> : null}
     {routeJobId && selectedJob ? <CvTools onCustomize={() => setCvOpen(true)} onAnalyze={openImproveResume} onLetter={() => {setPreparationTask("letter"); setPreparing(true);}} /> : null}
     <div className={["jobs-workspace", routeJobId ? "jobs-workspace--detail-only" : "jobs-workspace--cards-only", showMobileList ? "jobs-workspace--mobile-list" : "", isMobile && routeJobId ? "jobs-workspace--mobile-detail" : ""].join(" ")}>
@@ -831,7 +830,7 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
 
     </div>
     </div>
-    {filtersOpen ? <AllJobFilters request={request} filters={filters} initialSection={filterSection} initialSave={saveFilterOnOpen} onApply={async (next, name) => { if (name && !await saveSearch(name, undefined, next)) return false; filtersTouchedRef.current = true; setFilters(next); setFiltersOpen(false); setSaveFilterOnOpen(false); return true; }} onClose={() => { setFiltersOpen(false); setSaveFilterOnOpen(false); }} /> : null}
+    {filtersOpen ? <AllJobFilters request={request} filters={editingFilterSet ? filtersFromSavedSearch(editingFilterSet) : filters} initialName={editingFilterSet?.name || ''} onDelete={editingFilterSet ? () => deleteFilterSet(editingFilterSet.filter_set_id) : undefined} initialSection={filterSection} initialSave={saveFilterOnOpen} onApply={async (next, name) => { if (name && !await saveSearch(name, editingFilterSet?.filter_set_id, next)) return false; filtersTouchedRef.current = true; setFilters(next); setFiltersOpen(false); setSaveFilterOnOpen(false); setEditingFilterSet(null); return true; }} onClose={() => { setFiltersOpen(false); setSaveFilterOnOpen(false); setEditingFilterSet(null); }} /> : null}
     {reportOpen ? <ReportDialog onClose={() => setReportOpen(false)} onSubmit={reportJob} /> : null}
   </div>;
 }

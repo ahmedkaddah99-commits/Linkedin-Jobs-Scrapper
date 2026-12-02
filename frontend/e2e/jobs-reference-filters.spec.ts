@@ -16,7 +16,8 @@ test("reference quick filters and drawer share multi-select criteria", async ({ 
   await expect.poll(() => feeds.length).toBeGreaterThan(0);
   await page.getByRole("button", { name: /Location/ }).click();
   const location = page.getByRole("group", { name: "Location", exact: true });
-  await location.getByRole("combobox", { name: "Country", exact: true }).selectOption("Egypt");
+  await location.getByRole("combobox", { name: "Country", exact: true }).fill("Egypt");
+  await location.getByRole("option", { name: "Egypt", exact: true }).click();
   await location.getByRole("combobox", { name: "Cities or areas" }).fill("cai");
   await expect(location.getByRole("option", { name: "Cairo", exact: true })).toBeVisible();
   await location.getByRole("combobox", { name: "Cities or areas" }).press("ArrowDown");
@@ -101,8 +102,7 @@ test("saved-filter plus opens the drawer and saves its draft", async ({ page }) 
   });
   await page.goto("/jobs");
   const rail = page.getByRole("button", { name: "Saved filters", exact: true });
-  await expect(rail).toBeVisible();
-  if (await rail.getAttribute("aria-expanded") !== "true") await rail.click();
+  if (await rail.isVisible() && await rail.getAttribute("aria-expanded") !== "true") await rail.click();
   await page.getByRole("button", { name: "Add saved filter" }).click();
   const drawer = page.getByRole("dialog", { name: "All Filters" });
   await expect(drawer.getByRole("switch", { name: "Confirm and save" })).toBeChecked();

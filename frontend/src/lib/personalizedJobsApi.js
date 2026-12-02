@@ -512,7 +512,7 @@ export function filtersFromSavedSearch(payload = {}) {
     securityClearance: firstValue(saved.security_clearance),
     liftingRequirement: firstValue(saved.lifting_requirement || saved.physical_requirement),
     datePosted: ({ 1: "24h", 3: "3d", 7: "7d", 30: "30d" })[saved.posted_within_days] || "all",
-    role: saved.role || [], excludedTitle: saved.excluded_title || [], country: firstValue(saved.country),
+    role: saved.role || [], excludedTitle: saved.excluded_title || [], country: saved.country || "",
     excludedIndustry: saved.excluded_industry || [], skillsInclude: saved.skills_include || [], skillsExclude: saved.skills_exclude || [],
     roleType: firstValue(saved.role_type), requiredExperienceMin: firstValue(saved.required_experience_min), requiredExperienceMax: firstValue(saved.required_experience_max),
     h1bSponsorship: Boolean(saved.h1b_sponsorship), excludeSecurityClearance: Boolean(saved.exclude_security_clearance),

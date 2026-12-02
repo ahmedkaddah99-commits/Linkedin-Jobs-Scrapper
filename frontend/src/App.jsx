@@ -29,7 +29,7 @@ const CareerAssetsPage = lazy(() => import("./pages/ArtifactsPage"));
 const JobDescriptionPage = lazy(() => import("./pages/JobDescriptionPage"));
 const JobWorkspacePage = lazy(() => import("./pages/JobWorkspacePage"));
 const PricingPage = lazy(() => import("./pages/PricingPage"));
-const ReferralsPage = lazy(() => import("./pages/ReferralsPage"));
+
 const LinkedInConnectionsGuidePage = lazy(() => import("./pages/LinkedInConnectionsGuidePage"));
 const RunDetailPage = lazy(() => import("./pages/RunDetailPage"));
 const RunsPage = lazy(() => import("./pages/RunsPage"));
@@ -257,9 +257,9 @@ function AuthenticatedApp() {
               <Route path="/documents/ai-canvas-guide" element={<Navigate replace to="/career-evidence" />} />
               <Route path="/cv-studio" element={<CvStudioPage />} />
               <Route path="/artifacts" element={<Navigate replace to="/career-assets" />} />
-              <Route path="/referrals" element={<ReferralsPage />} />
+              <Route path="/referrals" element={<Navigate replace to="/explore#linkedin" />} />
               <Route path="/services" element={<Navigate replace to="/refer" />} />
-              <Route path="/refer" element={<ReferralsPage />} />
+              <Route path="/refer" element={<Navigate replace to="/explore#linkedin" />} />
               <Route path="/referrals/linkedin-csv-guide" element={<LinkedInConnectionsGuidePage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/profile" element={<ProfilePage />} />

@@ -2,7 +2,7 @@ import {NavLink, useLocation} from 'react-router-dom';
 import {UserButton} from '@clerk/react';
 import '../referenceExperience.css';
 
-const links = [['/jobs','work_outline','Jobs'],['/explore','travel_explore','Explore'],['/documents','description','Resume'],['/profile','account_circle','Profile'],['/agent','smart_toy','Agent'],['/interview','forum','Interview'],['/refer','group','Connections']];
+const links = [['/jobs','work_outline','Jobs'],['/explore','travel_explore','Explore'],['/documents','description','Resume'],['/profile','account_circle','Profile'],['/agent','smart_toy','Agent'],['/interview','forum','Interview']];
 export function ReferenceSidebar({open, onClose, plan}) {
   return <>
     {open ? <button className="reference-sidebar-backdrop" onClick={onClose} aria-label="Close navigation" type="button" /> : null}
