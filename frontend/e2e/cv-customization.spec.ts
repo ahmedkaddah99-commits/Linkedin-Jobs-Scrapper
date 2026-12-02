@@ -40,6 +40,11 @@ test('reference tailoring journey: compact selection, rewrite, edit, export and 
   await expect(drawer.getByText('Try working sample')).toHaveCount(0);
   await expect(drawer.getByText('CV quality & fixes')).toHaveCount(0);
   await expect(drawer.locator('.cv-source-bar,.cv-version-bar')).toHaveCount(0);
+  if(test.info().project.name.startsWith('desktop')) {
+    await expect(drawer.locator('.cv-drawer-header h2')).toHaveCSS('font-size','20px');
+    await expect(drawer.locator('.cv-drawer-header')).toHaveCSS('min-height','64px');
+    await expect(drawer.locator('.cv-drawer-footer')).toHaveCSS('min-height','80px');
+  }
   await shot(page,'comparison');
   await drawer.getByRole('button',{name:'Improve My Resume for This Job'}).click();
   await expect(drawer.getByRole('checkbox',{name:'Skills',exact:true})).toBeDisabled();

@@ -863,3 +863,14 @@ now shared frontend/API dependencies; deployment ownership is WS-7.
 
 See [the focused implementation report](../../reports/cv-preparation-2026-12-02.md)
 for validation and limitations. No application is submitted by this flow.
+
+## Desktop scale correction (2026-12-02)
+
+Removed all three `min-width:1800px` enlargement blocks from the shared CV
+stylesheet. These incorrectly increased headers, controls and body text merely
+because a desktop viewport was wide. The same desktop CSS sizes now apply on
+1280px and 2544px viewports; drawer widths remain responsive and the mobile
+breakpoint remains intact. Browser journey assertions verify the 2544px header
+uses 20px text, 64px minimum height and an 80px footer rather than the previous
+38px/128px/160px enlargement. REA comparisons must use identical capture
+settings and report CSS viewport separately from physical screenshot resolution.
