@@ -35,3 +35,21 @@ extension boundary; they do not prove the installed extension's live scraping.
 The release smoke separately verifies multi-country named-filter lifecycle,
 synthetic network import, authenticated status readback and job-specific contact
 projection in a disposable account. Provider calls and email sends are excluded.
+
+Final release `1773e070af8bdb8ccdb2c17c39e13b0e83a02013` is live and verified.
+Staging and production smoke pass, including named-filter create/activate/edit/
+delete, sync status readback and matching-job contact projection. Two additional
+desktop/mobile checks pass after keeping Explore's prompt steady when the panel
+expands. A small Jobs header height correction prevents sort-control clipping.
+
+Live UI verification observed 30 stored LinkedIn connections and a saved sync
+timestamp. The browser did not expose a connected Runr extension, so a fresh
+real-account network scrape was not performed. Resume preference returned no
+primary asset; its task correctly offers Documents rather than claiming done.
+One initial Clerk request reset recovered on reload; final authenticated status
+requests returned HTTP 200. The visual review made no account changes.
+
+Private paired screenshots, `review.html`, release/smoke receipts and test logs
+are in `main-pages-reconstruction-2026-12-02` beside the original capability
+mapping. `rea-evidence.json` retains 17 evidence records; final Runr screenshot:
+`ev_0698527c2b61f37a460f00fb3f64a0332fb6008f35f93d4aeea3201195297277`.
