@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import ProfilePage from '../../pages/ProfilePage';
 import { employmentRows, referenceEducationRecord, referenceSections, sectionAnchor } from '../../lib/profileReference';
 import { list } from '../../lib/profileEditor';
@@ -16,10 +16,15 @@ export default function ProfileOverview({ settings, preferences, onSaved }) {
   const dialog = useRef(null), opener = useRef(null);
   const profile = settings?.profile || {};
   const { hash } = useLocation();
+  const navigate = useNavigate();
+  function scrollToSection(key) {
+    setActiveSection(key);
+    document.getElementById(sectionAnchor(key))?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  }
   useEffect(() => {
     const raw = hash.slice(1).replace(/^profile-/, ''), key = referenceSections.find(([id]) => id === raw || sectionAnchor(id) === raw)?.[0];
     if (!key) return;
-    const frame = requestAnimationFrame(() => { setActiveSection(key); document.getElementById(sectionAnchor(key))?.scrollIntoView({ block: 'start' }); });
+    const frame = requestAnimationFrame(() => scrollToSection(key));
     return () => cancelAnimationFrame(frame);
   }, [hash]);
   useEffect(() => {
@@ -44,7 +49,7 @@ export default function ProfileOverview({ settings, preferences, onSaved }) {
     <div className="runr-profile-layout"><div className="runr-profile-main">
       <div className="rp-privacy"><Icon name="secure"/><span>Your profile data is kept private and secure.</span><button aria-label="Profile privacy information" type="button" title="Only you can manage your profile. Runr uses your saved details for job matching and application preparation.">?</button></div>
       <main className="rp-profile-card">
-        <nav aria-label="Profile overview sections">{referenceSections.map(([id, label]) => <a aria-current={activeSection === id ? 'location' : undefined} className={activeSection === id ? 'is-active' : ''} onClick={() => setActiveSection(id)} href={`#${sectionAnchor(id)}`} key={id}>{label}</a>)}</nav>
+        <nav aria-label="Profile overview sections">{referenceSections.map(([id, label]) => <a aria-current={activeSection === id ? 'location' : undefined} className={activeSection === id ? 'is-active' : ''} onClick={event => { if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); const nextHash = `#${sectionAnchor(id)}`; if (hash === nextHash) scrollToSection(id); else navigate({ hash: nextHash }); }} href={`#${sectionAnchor(id)}`} key={id}>{label}</a>)}</nav>
         <div className="rp-profile-sections">
           <section id="personal" className="runr-profile-identity"><div className="runr-profile-section-title"><h2>{profile.name || settings.account?.display_name || 'Your name'}</h2>{editButton('personal', 'personal details')}</div><div className="runr-profile-contact">{contacts.map(([icon, value], i) => <span key={i} title={value}><Icon name={icon}/>{['linkedin', 'link'].includes(icon) && /^https?:\/\//.test(value) ? <a href={value} rel="noreferrer" target="_blank">{value}</a> : <span>{value}</span>}</span>)}</div>{!contacts.length ? <button className="runr-profile-add" type="button" onClick={e => edit('personal', e)}>＋ Add personal information</button> : null}</section>
           <section id="education"><div className="runr-profile-section-title"><h2>Education</h2>{editButton('education', 'education')}</div><div className="runr-profile-timeline">{list(profile.education).map((entry, i) => <article key={i}>{entry.start_date || entry.end_date || entry.current || entry.period ? <div className="rp-timeline-dates">{[entry.start_date, entry.current ? 'Present' : entry.end_date].filter(Boolean).join(' ↔ ') || entry.period}</div> : null}<h3>{entry.institution || entry.school || 'Your institution'}</h3><p>{[referenceEducationRecord(entry).degree_type, referenceEducationRecord(entry).field].filter(Boolean).join(' in ')}</p>{entry.gpa ? <p>GPA: {entry.gpa}</p> : null}</article>)}</div>{!list(profile.education).length ? <button className="runr-profile-add" onClick={e => edit('education', e)} type="button">＋ Add Education</button> : null}</section>

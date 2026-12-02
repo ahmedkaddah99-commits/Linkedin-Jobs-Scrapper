@@ -898,6 +898,16 @@ now shared frontend/API dependencies; deployment ownership is WS-7.
 See [the focused implementation report](../../reports/cv-preparation-2026-12-02.md)
 for validation and limitations. No application is submitted by this flow.
 
+## Profile section navigation correction (2026-12-02)
+
+Profile section links prevent the browser's immediate fragment jump and animate
+the existing page to its section beneath the sticky tabs. Hash deep links and
+browser history remain supported; reduced-motion preferences use an immediate
+scroll. Selecting the current hash scrolls back to that section again. The edit
+pencil path now fits its 24-unit SVG canvas, including its stroke. Desktop/mobile
+regression checks measure intermediate scroll positions in both directions and
+the pencil bounds.
+
 ## Desktop scale correction (2026-12-02)
 
 Removed all three `min-width:1800px` enlargement blocks from the shared CV

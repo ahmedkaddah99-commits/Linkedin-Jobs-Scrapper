@@ -127,3 +127,32 @@ test('section anchors and extension-required refresh give a real outcome', async
   await page.getByRole('complementary', { name: 'Profile actions' }).getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('Install the Runr browser extension');
 });
+
+test('section navigation visibly scrolls in both directions and pencil strokes fit the canvas', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const data = profile();
+  data.recent_experience[0].bullets = Array.from({ length: 24 }, (_, i) => `Project ${i + 1}: delivered research and design outcomes.`);
+  await setup(page, { profile: data });
+  const navigation = page.getByRole('navigation', { name: 'Profile overview sections' });
+  await page.evaluate(() => {
+    window.__profileScrollSamples = [];
+    window.addEventListener('scroll', () => window.__profileScrollSamples.push(window.scrollY));
+  });
+  for (const [label, target, direction] of [['Skills', 'skills', 1], ['Work Experience', 'work-experience', -1], ['Personal', 'personal', -1]]) {
+    const before = await page.evaluate(() => { window.__profileScrollSamples = []; return scrollY; });
+    await navigation.getByRole('link', { name: label, exact: true }).click();
+    await expect.poll(() => page.locator(`#${target}`).evaluate(e => Math.round(e.getBoundingClientRect().top))).toBeLessThanOrEqual(121);
+    await page.waitForTimeout(900);
+    const samples = await page.evaluate(() => window.__profileScrollSamples);
+    expect(samples.length).toBeGreaterThan(3);
+    expect((samples.at(-1) - before) * direction).toBeGreaterThan(10);
+    expect(new Set(samples.map(Math.round)).size).toBeGreaterThan(3);
+    await expect(navigation.getByRole('link', { name: label, exact: true })).toHaveAttribute('aria-current', 'location');
+  }
+  const bounds = await page.getByRole('button', { name: 'Edit personal details', exact: true }).locator('svg').evaluate(svg => {
+    const box = svg.getBBox(), inset = parseFloat(getComputedStyle(svg).strokeWidth) / 2;
+    return { left: box.x - inset, top: box.y - inset, right: box.x + box.width + inset, bottom: box.y + box.height + inset };
+  });
+  expect(bounds.left).toBeGreaterThanOrEqual(0); expect(bounds.top).toBeGreaterThanOrEqual(0);
+  expect(bounds.right).toBeLessThanOrEqual(24); expect(bounds.bottom).toBeLessThanOrEqual(24);
+});
