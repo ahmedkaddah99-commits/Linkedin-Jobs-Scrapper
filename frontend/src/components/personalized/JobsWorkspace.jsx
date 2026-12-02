@@ -155,7 +155,7 @@ function CompetitionPanel({ job }) {
     ? `${Number(change.delta) >= 0 ? "+" : ""}${change.delta} applicants since first observation`
     : "Trend unknown until two exact observations are available.";
   return <section className="jobs-section jobs-competition-panel">
-    <div className="jobs-section__heading"><div><h3>Applicant competition</h3><p>Only explicitly reported applicant counts are shown.</p></div><span className="jobs-data-badge">{pro ? "Pro" : "Verified"}</span></div>
+    <div className="jobs-section__heading"><div><h3>Applicant competition</h3><p>Only explicitly reported applicant counts are shown.</p></div><span className="jobs-data-badge">{pro ? "Sprint" : "Verified"}</span></div>
     <div className="jobs-summary-grid">
       <div><strong>Latest applicants</strong><span>{job.applicantLabel}</span></div>
       <div><strong>Freshness</strong><span>{job.applicantFreshness === "unknown" ? "Unknown" : job.applicantFreshness}</span></div>

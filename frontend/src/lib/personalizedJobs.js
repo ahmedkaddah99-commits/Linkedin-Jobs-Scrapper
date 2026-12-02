@@ -537,14 +537,14 @@ export function getHiddenReasonGroups(jobs = PREVIEW_JOBS) {
 }
 
 export const PREVIEW_ENTITLEMENTS = Object.freeze({
-  ai_eligibility_filter: { featureKey: "ai_eligibility_filter", available: false, requiredPlan: "Pro", explanation: "Runr checks language, authorization, location, and experience before a job reaches your recommended feed." },
-  full_match_explanation: { featureKey: "full_match_explanation", available: false, requiredPlan: "Pro", explanation: "See the evidence behind every match, including which parts of your CV map to the employer's description." },
-  semantic_matching: { featureKey: "semantic_matching", available: false, requiredPlan: "Pro", explanation: "Compare the meaning of your experience with the whole job description, even when titles differ." },
-  tailored_cv: { featureKey: "tailored_cv", available: false, requiredPlan: "Pro", explanation: "Start with a CV shaped around this job's priorities instead of editing from scratch." },
-  tailored_motivation_letter: { featureKey: "tailored_motivation_letter", available: false, requiredPlan: "Pro", explanation: "Create a focused motivation letter using the role's language and your strongest evidence." },
-  scheduled_job_searches: { featureKey: "scheduled_job_searches", available: false, requiredPlan: "Pro", explanation: "Let Runr refresh your personalized search on a schedule and surface new matches for you." },
-  assisted_apply: { featureKey: "assisted_apply", available: false, requiredPlan: "Pro", explanation: "Prepare an application package and get help with repetitive application fields." },
-  multiple_active_searches: { featureKey: "multiple_active_searches", available: false, requiredPlan: "Pro", explanation: "Keep separate personalized searches active for different role families or locations." },
+  ai_eligibility_filter: { featureKey: "ai_eligibility_filter", available: false, requiredPlan: "Runr Sprint", explanation: "Runr checks language, authorization, location, and experience before a job reaches your recommended feed." },
+  full_match_explanation: { featureKey: "full_match_explanation", available: false, requiredPlan: "Runr Sprint", explanation: "See the evidence behind every match, including which parts of your CV map to the employer's description." },
+  semantic_matching: { featureKey: "semantic_matching", available: false, requiredPlan: "Runr Sprint", explanation: "Compare the meaning of your experience with the whole job description, even when titles differ." },
+  tailored_cv: { featureKey: "tailored_cv", available: false, requiredPlan: "Runr Sprint", explanation: "Start with a CV shaped around this job's priorities instead of editing from scratch." },
+  tailored_motivation_letter: { featureKey: "tailored_motivation_letter", available: false, requiredPlan: "Runr Sprint", explanation: "Create a focused motivation letter using the role's language and your strongest evidence." },
+  scheduled_job_searches: { featureKey: "scheduled_job_searches", available: false, requiredPlan: "Runr Sprint", explanation: "Let Runr refresh your personalized search on a schedule and surface new matches for you." },
+  assisted_apply: { featureKey: "assisted_apply", available: false, requiredPlan: "Runr Sprint", explanation: "Prepare an application package and get help with repetitive application fields." },
+  multiple_active_searches: { featureKey: "multiple_active_searches", available: false, requiredPlan: "Runr Sprint", explanation: "Keep separate personalized searches active for different role families or locations." },
 });
 
 export const PREVIEW_UPGRADE_COPY = Object.freeze({
@@ -602,7 +602,7 @@ export function getPreviewEntitlement(featureKey, planId = "free") {
   const entitlement = PREVIEW_ENTITLEMENTS[featureKey] || {
     featureKey,
     available: false,
-    requiredPlan: "Pro",
+    requiredPlan: "Runr Sprint",
     explanation: "This preview feature is available on Runr Sprint.",
   };
   const normalizedPlanId = String(planId || "").trim().toLowerCase();

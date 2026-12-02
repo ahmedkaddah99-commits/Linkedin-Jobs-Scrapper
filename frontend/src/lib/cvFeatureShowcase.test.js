@@ -57,7 +57,7 @@ test("entitlement labels are sourced from the existing configuration", () => {
   const free = getCvShowcaseEntitlements("none");
   const pro = getCvShowcaseEntitlements("pro");
   assert.equal(free.relevant_jobs.available, false);
-  assert.equal(free.relevant_jobs.requiredPlan, "Pro");
+  assert.equal(free.relevant_jobs.requiredPlan, "Runr Sprint");
   assert.equal(pro.relevant_jobs.available, true);
 });
 
