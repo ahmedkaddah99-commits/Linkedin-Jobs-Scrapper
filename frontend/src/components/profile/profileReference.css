@@ -6,6 +6,7 @@
 
 .runr-profile-overview{padding:0;margin:0;color:#000;font:400 14px/1.5 Inter,Arial,sans-serif;background:#f5f6f7;min-height:calc(100dvh - 64px)}
 .app-shell__main:has(.runr-profile-overview)>.reference-top-header{padding-left:16px;position:sticky;top:0;z-index:10}
+.app-shell__main:has(.runr-profile-overview)>.reference-top-header h1{font-family:Inter,Arial,sans-serif}
 .runr-profile-layout{display:grid;grid-template-columns:minmax(0,1fr) 348px;gap:16px;align-items:start}
 .runr-profile-main{min-width:0;padding:16px 0 120px 16px}
 .rp-privacy{height:44px;display:flex;align-items:flex-start;gap:4px;padding-bottom:16px;font-weight:500;line-height:28px}
