@@ -250,6 +250,15 @@ class LocalObjectStorageTests(unittest.TestCase):
 
 
 class S3ObjectStorageTests(unittest.TestCase):
+    def test_metadata_uses_proxy_portable_names_before_signing(self):
+        client = _FakeS3Client()
+        storage = self._storage(client)
+        storage.put("private/health/probe.txt", b"probe", metadata={"user_id": "owner", "asset_id": "cv", "source": "cv_editor"})
+        self.assertEqual(client.calls[0][1]["Metadata"], {"user-id": "owner", "asset-id": "cv", "source": "cv_editor"})
+        self.assertEqual(storage.get("private/health/probe.txt"), b"probe")
+        with self.assertRaisesRegex(ValueError, "collide"):
+            storage.put("private/health/probe.txt", b"probe", metadata={"user_id": "a", "user-id": "b"})
+
     def _storage(self, client):
         return S3ObjectStorage(
             bucket="runr-test",

@@ -50,6 +50,12 @@ the VPS overlay does not change the live schema or acquisition workers.
 
 ## Verification
 
+The first staging attempt stopped before activation when the storage endpoint
+rejected signed metadata headers containing underscores. A second bounded provider
+probe passed using hyphenated headers. The shared S3 adapter now normalizes names
+before signing, covering CV uploads and editor saves, with collision regression
+coverage. The active runtime remained unchanged during this diagnosis.
+
 Validation receipts and screenshot journeys are retained in the adjacent mapping
 directory under `preapply-implementation-2026-12-02`. They distinguish mocked UI
 generation from real document rendering and production smoke checks.

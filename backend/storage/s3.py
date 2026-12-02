@@ -116,7 +116,15 @@ class S3ObjectStorage:
         if content_type:
             request["ContentType"] = content_type
         if metadata:
-            request["Metadata"] = {str(name): str(value) for name, value in metadata.items()}
+            # Proxy frontends may drop underscore headers before signature
+            # verification. Normalize names before the SDK signs the request.
+            portable_metadata = {}
+            for name, value in metadata.items():
+                portable_name = str(name).replace("_", "-").lower()
+                if portable_name in portable_metadata:
+                    raise ValueError("Object metadata names collide after header normalization.")
+                portable_metadata[portable_name] = str(value)
+            request["Metadata"] = portable_metadata
 
         try:
             response = self.client.put_object(**request)

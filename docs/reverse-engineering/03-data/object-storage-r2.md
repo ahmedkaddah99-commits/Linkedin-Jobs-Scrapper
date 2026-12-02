@@ -167,3 +167,16 @@ Current bucket state is UNKNOWN.
 3. Trace the company-logo storage target (WS5-O3; WS-3).
 4. Add a sweeper or TTL for orphaned `private/health/` probe objects (WS5-O4).
 5. T08 local-data vault (owner; existing ticket).
+# Portable metadata headers (2026-12-02)
+
+CV preparation staging reproduced `InvalidRequest` on object writes: the current
+storage transport did not retain signed `x-amz-meta-asset_id` headers. A bounded
+write/read/delete probe succeeded with hyphenated names. `S3ObjectStorage.put` now
+converts metadata-name underscores to hyphens and lowercases them before SDK
+signing, rejecting collisions rather than silently dropping metadata. Object keys,
+bodies and descriptor ownership are unchanged. Metadata consumers in this repository
+do not depend on the older transport-header spelling.
+
+Regression coverage: `tests/test_object_storage.py` tests upload/editor metadata
+normalization and collisions. The staged production probe exercises a real saved
+CV and version readback before release activation.
