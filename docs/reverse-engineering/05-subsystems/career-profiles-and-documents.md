@@ -296,3 +296,27 @@ Sprint wording replacement. The packager accepts only the captured normalized
 SHA256 `5646dab6003ea7da07d5bcfc8bb784836e6c90b2d47c00a302e9dea81e52ea08`
 for that single path on the exact cc92863f0dd2 baseline. All other drift checks
 and the installer's live-file precondition hashes remain enforced.
+
+## Reconstruction release verification (2026-12-02)
+
+Deployed `f32155b650e1289fdf65262415a4ab5a65051eec` to the active VPS
+release `jobright-parity-f32155b650e1`. Staging and production checks passed
+owned CV quality, PDF/DOCX export, account version readback, revision conflicts,
+and free-account paid boundaries. Live REA inspection confirmed the owner CV
+comparison and Runr Sprint active in Settings, with no Upgrade Now prompt.
+Source is synchronized on `feature/cv-preparation-20261202`.
+
+Local validation: 145 backend tests plus 8 subtests; 206 frontend tests,
+ESLint/Vite, production-build guard, six desktop/mobile browser journeys.
+Two broader phase E tests fail on both this revision and prior e3aac0557 because
+user-a is not seeded. Desktop/mobile journey screenshots and fresh Jobright
+reference captures are linked in the external reconstruction review. Standalone
+production screenshot requests timed out at 60/90 seconds; live accessibility
+and scenario captures are retained in the 41-record REA bundle.
+
+The observed review includes auxiliary voice dictation, fit-to-one-page,
+feedback and Apply Now controls not implemented in this correction. This release
+reconstructs comparison, alignment, review/edit/style, and section FIX flows;
+it does not claim pixel-identical or private-implementation parity. SMTP and
+coaching remain deferred. Both browser tabs were restored to their original
+Applied/Tracker URLs after verification.
