@@ -114,7 +114,31 @@ def _merge_profile_sources(*sources: Mapping[str, Any] | None) -> dict[str, Any]
         for key, value in source.items():
             if value not in (None, "", [], {}) and merged.get(str(key)) in (None, "", [], {}):
                 merged[str(key)] = deepcopy(value)
-    return normalize_profile_payload(merged)
+    return _normalize_editor_profile(merged)
+
+
+def _normalize_editor_profile(raw: Mapping[str, Any]) -> dict[str, Any]:
+    normalized = normalize_profile_payload(raw)
+    titles = raw.get("section_titles")
+    if isinstance(titles, Mapping):
+        normalized["section_titles"] = {key: value.strip()[:80] for key, value in titles.items()
+            if key in {"summary", "experience", "projects", "skills", "education", "languages", "custom"}
+            and isinstance(value, str) and value.strip()}
+    for key in ("recent_experience", "projects", "education"):
+        values = raw.get(key) or []
+        if not isinstance(values, list):
+            continue
+        for index, entry in enumerate(normalized[key]):
+            source = values[index] if index < len(values) and isinstance(values[index], Mapping) else {}
+            for field in ("location", "url", "summary"):
+                if isinstance(source.get(field), str) and source[field].strip():
+                    entry[field] = source[field].strip()[:2000]
+    if isinstance(raw.get("text_formats"), Mapping):
+        from backend.profiles.job_cv_customization import normalize_cv
+        formats = normalize_cv({**normalized, "text_formats": raw["text_formats"]}).get("text_formats")
+        if formats:
+            normalized["text_formats"] = formats
+    return normalized
 
 
 def _editor_profile_from_asset(
@@ -126,7 +150,7 @@ def _editor_profile_from_asset(
     metadata = dict(asset.get("metadata") or {})
     persisted_editor = metadata.get("cv_editor")
     if isinstance(persisted_editor, Mapping) and isinstance(persisted_editor.get("profile"), Mapping):
-        return normalize_profile_payload(persisted_editor["profile"])
+        return _normalize_editor_profile(persisted_editor["profile"])
 
     parsed_profile = metadata.get("parsed_profile")
     fallback_profile = extract_cv_profile_fallback(source_text) if source_text.strip() else {}
@@ -227,7 +251,8 @@ def profile_to_cv_text(profile: Mapping[str, Any]) -> str:
     return "\n".join(lines).strip() + "\n"
 
 
-def create_cv_docx_bytes(profile: Mapping[str, Any], *, title: str = "", section_order: list[str] | None = None) -> bytes:
+def create_cv_docx_bytes(profile: Mapping[str, Any], *, title: str = "", section_order: list[str] | None = None, section_titles: dict[str, str] | None = None) -> bytes:
+    section_titles = section_titles or profile.get("section_titles") or {}
     if section_order is not None and (not isinstance(section_order, list) or not section_order
             or any(not isinstance(key, str) or key not in {"summary", "experience", "projects", "skills", "education", "languages", "custom"} for key in section_order)
             or len(set(section_order)) != len(section_order)):
@@ -312,21 +337,57 @@ def create_cv_docx_bytes(profile: Mapping[str, Any], *, title: str = "", section
         heading_nodes[paragraph._p] = key or {"Summary": "summary", "Experience": "experience", "Education": "education", "Projects": "projects", "Skills": "skills", "Languages": "languages"}.get(text, "custom")
         paragraph.paragraph_format.space_before = Pt(8)
         paragraph.paragraph_format.space_after = Pt(2)
-        run = paragraph.add_run(text.upper())
+        heading_key = heading_nodes[paragraph._p]
+        heading = (section_titles or {}).get(heading_key) if heading_key != "custom" else None
+        run = paragraph.add_run((heading if isinstance(heading, str) and heading.strip() else text).upper())
         run.bold = True
         run.font.size = Pt(9)
         run.font.color.rgb = RGBColor(13, 148, 136)
 
-    def add_body(text: str) -> None:
-        paragraph = document.add_paragraph(text)
+    def add_formatted(paragraph, text: str, anchor: str) -> None:
+        record = (profile.get("text_formats") or {}).get(anchor) or {}
+        ranges = record.get("bold", []) if record.get("text") == text else []
+        # Browser selections use UTF-16 offsets; convert only complete character boundaries.
+        boundaries, units = {0:0}, 0
+        for index, character in enumerate(text):
+            units += len(character.encode("utf-16-le", errors="surrogatepass")) // 2
+            boundaries[units] = index + 1
+        spans = [(boundaries[r[0]], boundaries[r[1]]) for r in ranges if isinstance(r, list) and len(r) == 2
+                 and all(type(v) is int for v in r) and r[0] in boundaries and r[1] in boundaries and r[0] < r[1]]
+        points = sorted({0, len(text), *(v for pair in spans for v in pair)})
+        for start, end in zip(points, points[1:]):
+            run = paragraph.add_run(text[start:end])
+            run.bold = any(a <= start < b for a,b in spans)
+
+    def add_body(text: str, anchor: str = "") -> None:
+        paragraph = document.add_paragraph()
+        add_formatted(paragraph, text, anchor)
         paragraph.paragraph_format.space_after = Pt(3)
+
+    def add_entry_details(key: str, index: int) -> None:
+        # Editor-only fields must survive normalization into the exported document.
+        values = profile.get(key) or []
+        raw = values[index] if index < len(values) and isinstance(values[index], Mapping) else {}
+        location, url = _text(raw.get("location")), _text(raw.get("url"), limit=2000)
+        if _text(raw.get("summary"), limit=2000):
+            add_body(_text(raw["summary"], limit=2000))
+        if location:
+            add_body(location)
+        if url:
+            from urllib.parse import urlsplit
+            normalized_url = _normalize_profile_link(url)
+            if urlsplit(normalized_url).scheme.lower() in {"http", "https"}:
+                paragraph = document.add_paragraph()
+                add_hyperlink(paragraph, url, normalized_url, "website")
+            else:
+                add_body(url)
 
     if normalized["summary"]:
         add_heading("Summary")
-        add_body(normalized["summary"])
+        add_body(normalized["summary"], "summary")
     if normalized["recent_experience"]:
         add_heading("Experience")
-        for entry in normalized["recent_experience"]:
+        for index, entry in enumerate(normalized["recent_experience"]):
             paragraph = document.add_paragraph()
             paragraph.paragraph_format.space_before = Pt(3)
             run = paragraph.add_run(_text(entry.get("title")) or "Role")
@@ -335,42 +396,45 @@ def create_cv_docx_bytes(profile: Mapping[str, Any], *, title: str = "", section
             meta = " · ".join(value for value in (_text(entry.get("company")), _text(entry.get("period"))) if value)
             if meta:
                 paragraph.add_run(f"  {meta}").italic = True
-            for bullet in entry.get("bullets") or []:
-                document.add_paragraph(bullet, style="List Bullet")
+            add_entry_details("recent_experience", index)
+            for bi, bullet in enumerate(entry.get("bullets") or []):
+                add_formatted(document.add_paragraph(style="List Bullet"), bullet, f"experience.{index}.bullets.{bi}")
     if normalized["education"]:
         add_heading("Education")
-        for entry in normalized["education"]:
+        for index, entry in enumerate(normalized["education"]):
             paragraph = document.add_paragraph()
             run = paragraph.add_run(_text(entry.get("degree_title")) or "Education")
             run.bold = True
             meta = " · ".join(value for value in (_text(entry.get("institution")), _text(entry.get("period"))) if value)
             if meta:
                 paragraph.add_run(f"  {meta}").italic = True
-            for detail in entry.get("details") or []:
-                document.add_paragraph(detail, style="List Bullet")
+            add_entry_details("education", index)
+            for bi, detail in enumerate(entry.get("details") or []):
+                add_formatted(document.add_paragraph(style="List Bullet"), detail, f"education.{index}.bullets.{bi}")
     if normalized["projects"]:
         add_heading("Projects")
-        for entry in normalized["projects"]:
+        for index, entry in enumerate(normalized["projects"]):
             paragraph = document.add_paragraph()
             run = paragraph.add_run(_text(entry.get("title")) or "Project")
             run.bold = True
             if _text(entry.get("period")):
                 paragraph.add_run(f"  {_text(entry.get('period'))}").italic = True
-            for bullet in entry.get("bullets") or []:
-                document.add_paragraph(bullet, style="List Bullet")
+            add_entry_details("projects", index)
+            for bi, bullet in enumerate(entry.get("bullets") or []):
+                add_formatted(document.add_paragraph(style="List Bullet"), bullet, f"projects.{index}.bullets.{bi}")
     if normalized["competencies"]:
         add_heading("Skills")
         add_body(" · ".join(normalized["competencies"]))
     if normalized["languages"]:
         add_heading("Languages")
         add_body(" · ".join(normalized["languages"]))
-    for custom_section in normalized["custom_sections"]:
+    for ci, custom_section in enumerate(normalized["custom_sections"]):
         section_heading = _text(custom_section.get("heading"), limit=120)
         section_lines = _multiline(custom_section.get("lines"), limit=24)
         if section_heading and section_lines:
             add_heading(section_heading, "custom")
-            for line in section_lines:
-                document.add_paragraph(line, style="List Bullet")
+            for bi, line in enumerate(section_lines):
+                add_formatted(document.add_paragraph(style="List Bullet"), line, f"custom.{ci}.bullets.{bi}")
 
     if section_order is not None:
         # Preserve identity/contact first; move complete section blocks together.
@@ -417,7 +481,7 @@ def save_cv_editor_asset(
     raw_profile = payload.get("profile")
     if not isinstance(raw_profile, Mapping):
         raise ValueError("profile is required.")
-    profile = normalize_profile_payload(raw_profile)
+    profile = _normalize_editor_profile(raw_profile)
     if not profile["name"]:
         raise ValueError("A CV name is required.")
     revision = current_revision + 1

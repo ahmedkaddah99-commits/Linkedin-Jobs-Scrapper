@@ -44,16 +44,45 @@ def normalize_cv(raw: dict) -> dict:
         return [{"title": text(v.get("title") or v.get("role") or v.get("degree_title") or v.get("degree")),
                  "company": text(v.get("company") or v.get("institution") or v.get("school")),
                  "period": text(v.get("period") or v.get("dates")),
+                 **{k: text(v[k])[:2000] for k in ("location", "url", "summary") if text(v.get(k))},
                  "bullets": labels(v.get("bullets") or v.get("details") or [])} for v in values or []]
     result = {k: text(raw.get(k)) for k in ("name", "email", "phone", "location", "linkedin_url", "website", "github_url", "summary")}
     result.update(headline=text(raw.get("headline") or raw.get("role_title")),
                   experience=entries(raw.get("experience") or raw.get("recent_experience")),
                   projects=entries(raw.get("projects")), education=entries(raw.get("education")),
                   skills=labels(raw.get("skills") or raw.get("competencies")), languages=labels(raw.get("languages")),
-                  custom=[{"title": text(v.get("title") or v.get("heading")), "company": "", "period": "",
+                  custom=[{"title": text(v.get("title") or v.get("heading")), "company": text(v.get("company")), "period": text(v.get("period")),
+                           **{k: text(v[k])[:2000] for k in ("location", "url", "summary") if text(v.get(k))},
                            "bullets": labels(v.get("bullets") or v.get("lines") or v.get("items") or v.get("details") or text(v.get("content")).splitlines())}
                           for v in raw.get("custom") or raw.get("custom_sections") or []],
                   order=["summary", "experience", "projects", "skills", "education", "languages", "custom"])
+    if isinstance(raw.get("section_titles"), dict):
+        result["section_titles"] = {key: value.strip()[:80] for key, value in raw["section_titles"].items()
+                                    if key in result["order"] and isinstance(value, str) and value.strip()}
+    formats = raw.get("text_formats")
+    if isinstance(formats, dict):
+        retained = {}
+        for anchor, record in list(formats.items())[:1000]:
+            if not isinstance(anchor, str) or not isinstance(record, dict) or not re.fullmatch(r"summary|(?:experience|projects|education|custom)\.\d+\.bullets\.\d+", anchor):
+                continue
+            value = result
+            try:
+                for key in anchor.split("."):
+                    value = value[int(key)] if isinstance(value, list) else value[key]
+            except (KeyError, IndexError, ValueError, TypeError):
+                continue
+            if not isinstance(value, str) or record.get("text") != value:
+                continue
+            ranges = record.get("bold")
+            if not isinstance(ranges, list):
+                continue
+            units = len(value.encode("utf-16-le", errors="surrogatepass")) // 2
+            valid = [r for r in ranges[:100] if isinstance(r, list) and len(r) == 2
+                     and all(type(n) is int for n in r) and 0 <= r[0] < r[1] <= units]
+            if valid:
+                retained[anchor] = {"text": value, "bold": valid}
+        if retained:
+            result["text_formats"] = retained
     return result
 
 

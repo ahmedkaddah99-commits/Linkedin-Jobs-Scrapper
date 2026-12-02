@@ -320,3 +320,33 @@ reconstructs comparison, alignment, review/edit/style, and section FIX flows;
 it does not claim pixel-identical or private-implementation parity. SMTP and
 coaching remain deferred. Both browser tabs were restored to their original
 Applied/Tracker URLs after verification.
+
+## Section and line editor reconstruction (2026-12-02)
+
+Fresh REA evidence from the owner's Edge CDP endpoint `127.0.0.1:9333`
+establishes section accordions, nested entries, individual bullet fields, a
+heading-only pencil, native blue text selection and a floating Bold control.
+Direct paper editing uses grey line focus/delete controls and briefly outlines
+the corresponding sidebar entry in mint. Both reference and desktop verification
+use a 1912 by 956 viewport; the drawer remains 1206 pixels wide.
+
+`CvSideEditor`, `CvPreview` and `CvTextField` now share canonical field anchors.
+Selecting a preview line opens its sidebar section/entry. Fields, dates,
+locations, project links, section names and bullets support editing, undo,
+addition, removal and ordering. The preview has compact read mode and roomier
+direct-edit mode. New drafts use black headings; saved style preferences remain.
+
+Bold is stored as validated UTF-16 ranges tied to exact text, never arbitrary
+HTML. Formatting follows unambiguous bullet moves and clears on stale text.
+Account saves/readback and PDF/DOCX export retain headings, entry metadata and
+supported bold ranges. Deployment includes the shared formatting module required
+by the server-side PDF renderer.
+
+Validation: 62 focused backend tests, 208 frontend tests, ESLint/Vite and eight
+desktop/mobile browser journeys. Browser provider responses are deterministic
+fixtures; separate backend checks exercise real PDF/DOCX rendering. This editor
+change does not reverify a paid AI generation or alter the scoring formula.
+Reference screenshots, local journey screenshots and logs are retained outside
+the repository in `../runr-jobright-capability-mapping-2026-12-01/editor-reconstruction-2026-12-02/`.
+Voice, fit-to-one-page, true page/zoom navigation and rich typed auxiliary sections
+remain separate gaps; this is not a claim of complete Jobright parity.

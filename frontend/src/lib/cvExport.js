@@ -1,3 +1,4 @@
+import { boldRanges, formattedText } from './cvTextFormatting.js';
 export const SECTION_LABELS = { summary: 'Professional summary', experience: 'Professional experience', projects: 'Projects', skills: 'Skills', education: 'Education', languages: 'Languages', custom: 'Additional information' };
 const clean = value => String(value ?? "").trim();
 const list = value => Array.isArray(value) ? value : [];
@@ -7,10 +8,14 @@ export function buildCvExport(cv, { font = 'serif', accent = '#164e63' } = {}) {
     const value = cv[key];
     if (!value || Array.isArray(value) && !value.length) return '';
     let content = '';
-    if (key === 'summary') content = `<p>${escape(value)}</p>`;
+    if (key === 'summary') content = `<p>${formattedText(value,boldRanges(cv,'summary',value))}</p>`;
     else if (key === 'skills' || key === 'languages') content = `<p>${value.map(escape).join(' · ')}</p>`;
-    else content = value.map(e => `<section class="entry"><header><strong>${escape(e.company || e.title)}</strong><span>${escape(e.period)}</span></header>${e.company ? `<p class="role">${escape(e.title)}</p>` : ''}<ul>${list(e.bullets).map(b => `<li>${escape(b)}</li>`).join('')}</ul></section>`).join('');
-    return `<section><h2>${escape(SECTION_LABELS[key])}</h2>${content}</section>`;
+    else content = value.map((e,ei) => {
+      let link='';
+      if(e.url){try{const url=new URL(/^[a-z][a-z0-9+.-]*:/i.test(e.url)?e.url:'https://'+e.url);link=['http:','https:'].includes(url.protocol)?`<a href="${escape(url.href)}">${escape(e.url)}</a>`:escape(e.url);}catch{link=escape(e.url);}}
+      return `<section class="entry"><header><strong>${escape(e.company || e.title)}</strong><span>${escape(e.period)}</span></header>${e.company ? `<p class="role">${escape(e.title)}</p>` : ''}${e.location?`<p>${escape(e.location)}</p>`:''}${link?`<p>${link}</p>`:''}${e.summary?`<p>${escape(e.summary)}</p>`:''}<ul>${list(e.bullets).map((b,bi) => `<li>${formattedText(b,boldRanges(cv,`${key}.${ei}.bullets.${bi}`,b))}</li>`).join('')}</ul></section>`;
+    }).join('');
+    return `<section><h2>${escape(cv.section_titles?.[key] || SECTION_LABELS[key])}</h2>${content}</section>`;
   }).join('');
   const color = /^#[0-9a-f]{6}$/i.test(accent) ? accent : '#164e63';
   const contacts = [escape(cv.location), cv.email ? '<a href="mailto:' + escape(cv.email) + '">' + escape(cv.email) + '</a>' : '', escape(cv.phone), ...[cv.linkedin_url, cv.website, cv.github_url].filter(Boolean).map(value => {

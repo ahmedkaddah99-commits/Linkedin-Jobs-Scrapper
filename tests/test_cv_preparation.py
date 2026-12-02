@@ -185,3 +185,48 @@ def test_bullet_without_metrics_is_not_automatically_an_issue():
     cv['experience'][0]['bullets'] = ['Designed an automated reporting tool for operations.']
     report = service.quality_report(cv)
     assert not any(i['anchor']['section']=='experience' for i in report['issues'])
+
+
+def test_editor_heading_and_entry_fields_survive_account_reload_and_both_exports():
+    from backend.profiles.cv_editor import build_cv_editor_payload
+    cv = deepcopy(CV)
+    cv['section_titles'] = {'summary': 'Professional Profile', 'experience': 'Selected Experience'}
+    cv['experience'][0].update(location='Munich', url='https://example.com/selected-work', summary='Selected reporting projects.')
+    cv['text_formats'] = {'summary': {'text':cv['summary'], 'bold':[[0,7]]}}
+    cv = service.checked_cv(cv)
+    source = {'asset_id':'baseline', 'asset_kind':'workspace_cv', 'metadata':{}}
+    user = SimpleNamespace(user_id='owner', metadata={})
+    objects, assets = {}, [source]
+    app = SimpleNamespace(object_storage=SimpleNamespace(put=lambda key, content, **kw:objects.update({key:content}), delete=lambda key:None))
+    with patch('backend.api.server._load_candidate_assets', side_effect=lambda u:assets), patch('backend.api.server._persist_candidate_assets', side_effect=lambda a,u,updated:assets.extend(updated[1:])):
+        saved = service.save_version(app,user,source,cv,{'id':'job','title':'Analyst'},0,{})
+    reloaded = build_cv_editor_payload(saved)['profile']
+    assert reloaded['section_titles'] == cv['section_titles']
+    assert reloaded['text_formats'] == cv['text_formats']
+    assert reloaded['recent_experience'][0]['location'] == 'Munich'
+    assert reloaded['recent_experience'][0]['summary'] == 'Selected reporting projects.'
+    assert reloaded['recent_experience'][0]['url'] == cv['experience'][0]['url']
+    for data in (objects[saved['file']['object_key']], base64.b64decode(service.export_document(cv,{},'docx')['data_base64'])):
+        doc = Document(io.BytesIO(data))
+        text = '\n'.join(p.text for p in doc.paragraphs)
+        assert 'PROFESSIONAL PROFILE' in text and 'SELECTED EXPERIENCE' in text and 'Munich' in text
+        assert 'Selected reporting projects.' in text
+        summary = next(p for p in doc.paragraphs if p.text == cv['summary'])
+        assert summary.runs[0].text == 'Analyst' and summary.runs[0].bold
+        assert any('example.com/selected-work' in rel.target_ref for rel in doc.part.rels.values())
+    data = base64.b64decode(service.export_document(cv,{},'pdf')['data_base64'])
+    with fitz.open(stream=data,filetype='pdf') as pdf:
+        text = '\n'.join(page.get_text() for page in pdf)
+        assert 'PROFESSIONAL PROFILE' in text and 'SELECTED EXPERIENCE' in text and 'Munich' in text
+        assert 'Selected reporting projects.' in text
+        assert any('example.com/selected-work' in link.get('uri','') for page in pdf for link in page.get_links())
+        spans = [span for page in pdf for block in page.get_text('dict')['blocks'] if 'lines' in block for line in block['lines'] for span in line['spans']]
+        assert any(span['text'].strip() == 'Analyst' and span['flags'] & 16 for span in spans)
+
+
+def test_stale_and_invalid_bold_offsets_cannot_format_unrelated_text():
+    cv = deepcopy(CV)
+    cv['text_formats'] = {'summary': {'text':'Old text','bold':[[0,3]]},
+                          'experience.0.bullets.0': {'text':cv['experience'][0]['bullets'][0],'bold':[[True,4],[-1,3],[0,9000]]},
+                          '__class__': {'text':'bad','bold':[[0,3]]}}
+    assert 'text_formats' not in service.checked_cv(cv)

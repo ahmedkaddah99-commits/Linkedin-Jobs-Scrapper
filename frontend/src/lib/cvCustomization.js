@@ -1,4 +1,5 @@
 import { SAMPLE_ENHANCEMENTS } from '../data/cvCustomizationSample.js';
+import { reconcileTextFormats } from './cvTextFormatting.js';
 
 import { SECTION_LABELS } from './cvExport.js';
 export { SECTION_LABELS, buildCvExport } from './cvExport.js';
@@ -10,15 +11,17 @@ const norm = text => clean(text).normalize('NFKC').toLowerCase().replace(/[â€“â€
 const clone = value => JSON.parse(JSON.stringify(value));
 
 export function normalizeCv(raw = {}) {
-  const entries = values => list(values).map(v => ({ title: clean(v.title || v.role || v.degree_title || v.degree), company: clean(v.company || v.institution || v.school), period: clean(v.period || v.dates), bullets: list(v.bullets || v.details).map(label).filter(Boolean) }));
-  return {
+  const entries = values => list(values).map(v => ({ title: clean(v.title || v.role || v.degree_title || v.degree), company: clean(v.company || v.institution || v.school), period: clean(v.period || v.dates), bullets: list(v.bullets || v.details).map(label).filter(Boolean), ...Object.fromEntries(['location','url','summary'].filter(k=>clean(v[k])).map(k=>[k,clean(v[k])])) }));
+  const result = {
     ...Object.fromEntries(['name', 'email', 'phone', 'location', 'linkedin_url', 'website', 'github_url', 'summary'].map(k => [k, clean(raw[k])])),
     headline: clean(raw.headline || raw.role_title),
     experience: entries(raw.experience || raw.recent_experience), projects: entries(raw.projects), education: entries(raw.education),
     skills: unique(list(raw.skills || raw.competencies).map(label)), languages: list(raw.languages).map(label),
     custom: list(raw.custom || raw.custom_sections).map(v => ({ title: clean(v.title || v.heading), company: '', period: '', bullets: list(v.bullets || v.lines || v.items || v.details || (v.content ? v.content.split('\n') : [])).map(label) })),
     order: Array.isArray(raw.order) && raw.order.length ? [...new Set(raw.order.filter(k => Object.hasOwn(SECTION_LABELS, k)))] : [...Object.keys(SECTION_LABELS)],
+    ...(raw.section_titles && typeof raw.section_titles==='object' ? {section_titles:Object.fromEntries(Object.entries(raw.section_titles).filter(([k,v])=>Object.hasOwn(SECTION_LABELS,k) && typeof v==='string').map(([k,v])=>[k,v.trim().slice(0,80)]))} : {}),
   };
+  return reconcileTextFormats(null,{...result,...(raw.text_formats?{text_formats:raw.text_formats}:{})});
 }
 
 export function termsIn(text, terms) {

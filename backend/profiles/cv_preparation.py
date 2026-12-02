@@ -188,7 +188,8 @@ def editor_profile(cv):
     """Convert the customization schema without losing section order/visibility."""
     return {**cv, "role_title": cv["headline"], "competencies": cv["skills"],
             "recent_experience": cv["experience"],
-            "education": [{"degree_title": e["title"], "institution": e["company"], "period": e["period"], "details": e["bullets"]} for e in cv["education"]],
+            "education": [{"degree_title": e["title"], "institution": e["company"], "period": e["period"], "details": e["bullets"],
+                           **{key:e[key] for key in ("location", "url", "summary") if e.get(key)}} for e in cv["education"]],
             "custom_sections": [{"heading": e["title"], "lines": e["bullets"]} for e in cv["custom"]]}
 
 
@@ -232,7 +233,7 @@ def export_document(cv, style, format):
         for section, key in {"summary": "summary", "skills": "competencies", "experience": "recent_experience", "projects": "projects", "education": "education", "languages": "languages", "custom": "custom_sections"}.items():
             if section not in cv["order"]:
                 visible[key] = "" if section == "summary" else []
-        content = create_cv_docx_bytes(visible, section_order=cv["order"])
+        content = create_cv_docx_bytes(visible, section_order=cv["order"], section_titles=cv.get("section_titles"))
         mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     else:
         script = Path(__file__).resolve().parents[2] / "frontend" / "scripts" / "render-preparation-pdf.mjs"
