@@ -1,0 +1,63 @@
+{
+  "state": "verified",
+  "commit": "cc92863f0dd2ed7812df6aca0e5958dbcde4a30f",
+  "runtime_base": "/srv/runr/releases/jobright-parity-a6dc90439aec",
+  "runtime": "/srv/runr/releases/jobright-parity-cc92863f0dd2",
+  "frontend": "/srv/runr/releases/jobright-parity-cc92863f0dd2/frontend/dist",
+  "public": {
+    "schema_version": "runr.release.v1",
+    "service": "frontend",
+    "branch": "feature/cv-preparation-20261202",
+    "commit": "cc92863f0dd2ed7812df6aca0e5958dbcde4a30f",
+    "contract_version": "runr-contract-v1",
+    "generated_at": "2026-12-02T08:27:01.778Z"
+  },
+  "smtp_configured": false,
+  "staging_smoke": {
+    "state": "passed",
+    "checks": {
+      "/job-alerts": "passed",
+      "/job-collections/saved": "passed",
+      "/resume-preference": "passed",
+      "ownership": "passed",
+      "paid_boundary": "passed",
+      "alert_backup_readback": "passed",
+      "providers_called": false,
+      "emails_sent": false,
+      "cv_quality": "passed",
+      "cv_export_docx": "passed",
+      "cv_export_pdf": "passed",
+      "cv_saved_version_readback": "passed",
+      "cv_stale_revision": "passed"
+    }
+  },
+  "production_smoke": {
+    "state": "passed",
+    "checks": {
+      "/job-alerts": "passed",
+      "/job-collections/saved": "passed",
+      "/resume-preference": "passed",
+      "ownership": "passed",
+      "paid_boundary": "passed",
+      "alert_backup_readback": "passed",
+      "providers_called": false,
+      "emails_sent": false,
+      "cv_quality": "passed",
+      "cv_export_docx": "passed",
+      "cv_export_pdf": "passed",
+      "cv_saved_version_readback": "passed",
+      "cv_stale_revision": "passed"
+    }
+  },
+  "runtime_hashes_verified": true,
+  "active_runtime_matches": true,
+  "schema": "runr.cv-preparation.release.v1",
+  "verified_at": "2026-12-02T08:29:41.894Z",
+  "tests": {
+    "backend": 133,
+    "frontend": 206,
+    "focused_browser": 10,
+    "production_build": 1,
+    "legacy_browser_failures": 6
+  }
+}

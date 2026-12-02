@@ -66,3 +66,18 @@ retired status copy. The affected page/fixture logic predates this release; the
 focused CV/upload journeys pass on desktop and mobile. These tests were not weakened.
 Docker Desktop is unavailable locally, so an image build was not run; the staged
 VPS smoke exercises the actual Node/Chromium runtime before activation.
+
+## Verified release
+
+Live code: `cc92863f0dd2ed7812df6aca0e5958dbcde4a30f` on `feature/cv-preparation-20261202`.
+Staging and public authenticated probes passed for quality diagnosis, actual
+PDF/DOCX bytes, saved-version persistence/readback, ownership and stale revisions.
+Temporary accounts and documents were removed. Runtime file hashes and the active
+service directory match the release manifest. No paid AI inference was invoked.
+
+Validation: 133 backend checks, 206 frontend unit tests, 10 focused desktop/mobile
+browser checks and the production-build assertion. Six older browser fixture
+failures and the unavailable local Docker image build remain documented above.
+The local screenshot report retains 16 journey captures.
+
+Receipt: [cv-preparation-2026-12-02-release.json](cv-preparation-2026-12-02-release.json).
