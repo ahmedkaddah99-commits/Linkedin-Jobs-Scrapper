@@ -167,6 +167,7 @@ subsystems:
     verification_commands:
       - .venv\Scripts\python.exe -m pytest -q tests/test_backend_application.py tests/test_career_profile_evidence.py tests/test_master_cv.py
       - .venv\Scripts\python.exe -m pytest -q tests/test_job_alerts.py tests/test_job_discovery.py tests/test_job_preparation.py tests/test_resume_preference.py tests/test_job_collections.py tests/test_job_cv_customization.py
+      - .venv\Scripts\python.exe -m pytest -q tests/test_cv_preparation.py tests/test_job_cv_customization.py tests/test_document_text.py
       - .venv\Scripts\python.exe -m pytest -q tests/test_jobs_company_search_and_saved_filters.py
       - .venv\Scripts\python.exe -m pytest -q tests/test_external_jobs.py
       - .venv\Scripts\python.exe -m pytest -q tests/test_job_filter_reference_contract.py tests/test_job_filter_source_cache.py tests/test_jobs_feed_performance.py

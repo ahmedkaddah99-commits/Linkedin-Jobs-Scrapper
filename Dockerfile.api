@@ -54,6 +54,8 @@ RUN npm --prefix frontend ci \
 
 COPY backend ./backend
 COPY frontend/scripts/render-cv-pdf.mjs ./frontend/scripts/render-cv-pdf.mjs
+COPY frontend/scripts/render-preparation-pdf.mjs ./frontend/scripts/render-preparation-pdf.mjs
+COPY frontend/src/lib/cvExport.js ./frontend/src/lib/cvExport.js
 COPY frontend/src/lib/cvStudio.js ./frontend/src/lib/cvStudio.js
 COPY frontend/src/lib/cvSocialLinks.js ./frontend/src/lib/cvSocialLinks.js
 COPY workspace_runner.py ./workspace_runner.py

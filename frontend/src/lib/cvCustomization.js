@@ -1,6 +1,7 @@
 import { SAMPLE_ENHANCEMENTS } from '../data/cvCustomizationSample.js';
 
-export const SECTION_LABELS = { summary: 'Professional summary', experience: 'Professional experience', projects: 'Projects', skills: 'Skills', education: 'Education', languages: 'Languages', custom: 'Additional information' };
+import { SECTION_LABELS } from './cvExport.js';
+export { SECTION_LABELS, buildCvExport } from './cvExport.js';
 const clean = value => String(value ?? '').trim();
 const list = value => Array.isArray(value) ? value : [];
 const label = value => typeof value === 'string' ? value : clean(value?.name || value?.label || value?.text || value?.title);
@@ -16,7 +17,7 @@ export function normalizeCv(raw = {}) {
     experience: entries(raw.experience || raw.recent_experience), projects: entries(raw.projects), education: entries(raw.education),
     skills: unique(list(raw.skills || raw.competencies).map(label)), languages: list(raw.languages).map(label),
     custom: list(raw.custom || raw.custom_sections).map(v => ({ title: clean(v.title || v.heading), company: '', period: '', bullets: list(v.bullets || v.lines || v.items || v.details || (v.content ? v.content.split('\n') : [])).map(label) })),
-    order: [...Object.keys(SECTION_LABELS)],
+    order: Array.isArray(raw.order) && raw.order.length ? [...new Set(raw.order.filter(k => Object.hasOwn(SECTION_LABELS, k)))] : [...Object.keys(SECTION_LABELS)],
   };
 }
 
@@ -140,18 +141,4 @@ export function readDraft(key, storage) {
 }
 export function saveDraft(key, value, storage) {
   try { (storage || globalThis.localStorage).setItem(key, JSON.stringify(value)); return true; } catch { return false; }
-}
-const escape = value => clean(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-export function buildCvExport(cv, { font = 'serif', accent = '#164e63' } = {}) {
-  const body = (cv.order || Object.keys(SECTION_LABELS)).map(key => {
-    const value = cv[key];
-    if (!value || Array.isArray(value) && !value.length) return '';
-    let content = '';
-    if (key === 'summary') content = `<p>${escape(value)}</p>`;
-    else if (key === 'skills' || key === 'languages') content = `<p>${value.map(escape).join(' · ')}</p>`;
-    else content = value.map(e => `<section class="entry"><header><strong>${escape(e.company || e.title)}</strong><span>${escape(e.period)}</span></header>${e.company ? `<p class="role">${escape(e.title)}</p>` : ''}<ul>${list(e.bullets).map(b => `<li>${escape(b)}</li>`).join('')}</ul></section>`).join('');
-    return `<section><h2>${escape(SECTION_LABELS[key])}</h2>${content}</section>`;
-  }).join('');
-  const color = /^#[0-9a-f]{6}$/i.test(accent) ? accent : '#164e63';
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escape(cv.name)} — CV</title><style>@page{size:A4;margin:14mm}*{box-sizing:border-box}body{font-family:${font === 'sans' ? 'Arial,sans-serif' : 'Georgia,serif'};font-size:10pt;line-height:1.3;color:#17212b;max-width:180mm;margin:24px auto;padding:0 10px}h1{text-align:center;font-size:25pt;margin:0 0 4px}h2{color:${color};font-size:11pt;text-transform:uppercase;border-bottom:1px solid ${color};margin:14px 0 6px;break-after:avoid}p{margin:4px 0;orphans:3;widows:3}.contact,.headline{text-align:center}.entry{margin:9px 0}header{display:flex;justify-content:space-between;gap:12px;break-after:avoid}.role{font-style:italic;break-after:avoid}ul{padding-left:18px;margin:5px 0}li{margin:2px 0;break-inside:avoid}h1,h2{break-inside:avoid}@media print{body{padding:0;margin:0;max-width:none}}</style></head><body><h1>${escape(cv.name)}</h1><p class="headline">${escape(cv.headline)}</p><p class="contact">${[cv.location, cv.email, cv.phone, cv.linkedin_url, cv.website, cv.github_url].filter(Boolean).map(escape).join(' | ')}</p>${body}</body></html>`;
 }

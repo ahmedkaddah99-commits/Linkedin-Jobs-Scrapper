@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useSession } from "../context/SessionContext";
 import { CvContactLinks } from "../components/CvSocialLinks";
+import CvQuality from "../components/cvCustomization/CvQuality.jsx";
+import { normalizeCv } from "../lib/cvCustomization.js";
+import "../components/cvCustomization/cvCustomization.css";
 
 const EMPTY_PROFILE = {
   name: "",
   role_title: "",
   industry: "",
   email: "",
+  phone: "",
   location: "",
   website: "",
   linkedin_url: "",
@@ -56,9 +60,10 @@ function normalizeProfile(raw = {}) {
   return {
     ...EMPTY_PROFILE,
     ...Object.fromEntries(
-      ["name", "role_title", "industry", "email", "location", "website", "linkedin_url", "github_url", "summary"]
+      ["name", "role_title", "industry", "email", "phone", "location", "website", "linkedin_url", "github_url", "summary"]
         .map((key) => [key, text(source[key])]),
     ),
+    order: source.order,
     competencies: Array.isArray(source.competencies) ? source.competencies.map(text).filter(Boolean) : [],
     languages: Array.isArray(source.languages) ? source.languages.map(text).filter(Boolean) : [],
     recent_experience: Array.isArray(source.recent_experience)
@@ -210,7 +215,7 @@ function PreviewBullet({ children, highlighted = false, id, onEdit, target }) {
 }
 
 function CvPreview({ highlightedTarget, onEdit, profile }) {
-  const contacts = [profile.email, profile.location, profile.website, profile.linkedin_url, profile.github_url].filter(Boolean);
+  const contacts = [profile.email, profile.phone, profile.location, profile.website, profile.linkedin_url, profile.github_url].filter(Boolean);
   const isHighlighted = (target) => highlightedTarget === target;
 
   function activateItem(event, target) {
@@ -294,6 +299,9 @@ export default function CvEditorPage() {
   const { request } = useSession();
   const navigate = useNavigate();
   const { assetId } = useParams();
+  const [searchParams] = useSearchParams();
+  const [showQuality, setShowQuality] = useState(searchParams.get('review') === '1');
+  const [qualityHistory, setQualityHistory] = useState([]);
   const [document, setDocument] = useState(null);
   const [profile, setProfile] = useState(EMPTY_PROFILE);
   const [revision, setRevision] = useState(0);
@@ -311,7 +319,7 @@ export default function CvEditorPage() {
       .then((payload) => {
         if (cancelled) return;
         setDocument(payload.document || null);
-        setProfile(normalizeProfile(payload.editor?.profile));
+        setProfile(normalizeProfile({ ...payload.editor?.profile, order: payload.editor?.section_order }));
         setRevision(Number(payload.editor?.revision || 0));
         setDirty(false);
       })
@@ -464,7 +472,7 @@ export default function CvEditorPage() {
         body: { base_revision: revision, profile },
       });
       setDocument(payload.document || document);
-      setProfile(normalizeProfile(payload.editor?.profile || profile));
+      setProfile(normalizeProfile({ ...(payload.editor?.profile || profile), order: payload.editor?.section_order || profile.order }));
       setRevision(Number(payload.editor?.revision || revision + 1));
       setDirty(false);
       setSaveState({ saving: false, message: "Saved to your Documents library.", error: "" });
@@ -520,6 +528,9 @@ export default function CvEditorPage() {
         </div>
       </header>
 
+      <div className="cv-workspace-tabs"><button type="button" aria-pressed={showQuality} onClick={() => setShowQuality(v => !v)}>CV quality & fixes</button>{showQuality ? <button type="button" disabled={!qualityHistory.length} onClick={() => { setProfile(qualityHistory.at(-1)); setQualityHistory(qualityHistory.slice(0, -1)); setDirty(true); }}>Undo repair</button> : null}{searchParams.get('job') ? <button type="button" disabled={dirty || saveState.saving} onClick={() => navigate(`/jobs/${encodeURIComponent(searchParams.get('job'))}?customize=1&cv=${encodeURIComponent(assetId)}`)}>Continue to job alignment</button> : <Link to="/jobs">Choose a job to tailor this CV</Link>}{dirty && searchParams.get('job') ? <small>Save your reviewed CV before continuing.</small> : null}</div>
+      {showQuality ? <CvQuality cv={normalizeCv(profile)} request={request} assetId={assetId} revision={revision} onChange={next => { setQualityHistory(h => [...h.slice(-24), profile]); setProfile(normalizeProfile({ ...profile, ...next, role_title: next.headline, competencies: next.skills, recent_experience: next.experience, education: next.education.map(e => ({ degree_title: e.title, institution: e.company, period: e.period, details: e.bullets })), custom_sections: next.custom.map(e => ({ heading: e.title, lines: e.bullets })) })); setDirty(true); }} /> : null}
+
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/15 bg-primary/5 px-4 py-3 text-sm text-on-surface-variant">
         <span><strong className="text-on-surface">Make it yours.</strong> Update the content below and watch the document preview respond instantly.</span>
         <span className="font-semibold text-primary">{completion}% complete</span>
@@ -536,6 +547,7 @@ export default function CvEditorPage() {
               <Field label="Headline" onChange={(event) => updateProfileField("role_title", event.target.value)} value={profile.role_title} />
               <Field label="Industry" onChange={(event) => updateProfileField("industry", event.target.value)} value={profile.industry} />
               <Field label="Email" onChange={(event) => updateProfileField("email", event.target.value)} type="email" value={profile.email} />
+              <Field label="Phone" onChange={(event) => updateProfileField("phone", event.target.value)} value={profile.phone} />
               <Field label="Location" onChange={(event) => updateProfileField("location", event.target.value)} value={profile.location} />
               <Field label="LinkedIn" onChange={(event) => updateProfileField("linkedin_url", event.target.value)} value={profile.linkedin_url} />
               <Field label="Website" onChange={(event) => updateProfileField("website", event.target.value)} value={profile.website} />

@@ -333,12 +333,13 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
   const [reportOpen, setReportOpen] = useState(false);
   const [improveOpen, setImproveOpen] = useState(false);
   const [cvOpen, setCvOpen] = useState(false);
+  const [cvAssetId, setCvAssetId] = useState(searchParams.get("cv") || "");
   const [cvConfirmations, setCvConfirmations] = useState({});
   const cvOwnerKey = `${user?.user_id || ""}:${routeJobId || ""}`;
   const [improveResult, setImproveResult] = useState(null);
   const [preparing, setPreparing] = useState(searchParams.get("prepare") === "1");
   const [preparationTask, setPreparationTask] = useState("resume");
-  useEffect(() => { setPreparing(searchParams.get("prepare") === "1"); setPreparationTask(searchParams.get("task") || "resume"); setCvOpen(false); }, [routeJobId, searchParams]);
+  useEffect(() => { setPreparing(searchParams.get("prepare") === "1"); setPreparationTask(searchParams.get("task") || "resume"); setCvAssetId(searchParams.get("cv") || ""); setCvOpen(searchParams.get("customize") === "1"); if (searchParams.get("customize") === "1") setPreparing(false); }, [routeJobId, searchParams]);
   const [feedback, setFeedback] = useState("");
   const [busyAction, setBusyAction] = useState("");
   const [feedAttempt, setFeedAttempt] = useState(0);
@@ -781,8 +782,8 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
       {detailJob?.external_job && detailJob.enrichment_state === "unavailable" ? <div className="jobs-feedback" role="status">Some job details could not be generated. The employer text is available.<button className="jobs-outline-button" disabled={busyAction === "enrich"} onClick={async () => { setBusyAction("enrich"); try { const result = await request("/personalized-jobs/import", { method: "POST", body: { url: detailJob.canonical_url, retry_enrichment: true }, timeoutMs: 120000 }); if (result.job) setDetailJob(result.job); } catch (error) { setFeedback(error?.message || "Unable to generate job details. Try again."); } finally { setBusyAction(""); } }} type="button">{busyAction === "enrich" ? "Loading?" : "Retry"}</button></div> : null}
       <div className="jobs-cv-layout"><div className="jobs-cv-main"><ReadableJob confirmations={cvConfirmations[cvOwnerKey] || {}} onConfirmations={value => setCvConfirmations(current => ({ ...current, [cvOwnerKey]: value }))} company={{ name: selectedJob.company, profile: selectedJob.companyProfile }} detailsLoaded={detailsLoaded} detailError={detailError} job={selectedJob} onHide={toggleHide} onImprove={openImproveResume} onPrepare={() => setPreparing(true)} onReport={() => setReportOpen(true)} />
       {detailsLoaded ? <JobConnections job={selectedJob} request={request} /> : null}</div></div>
-      {cvOpen ? <CvCustomization key={cvOwnerKey} job={selectedJob} userId={user?.user_id} request={request} initialConfirmations={cvConfirmations[cvOwnerKey] || {}} onClose={() => setCvOpen(false)} /> : null}
-      {preparing ? <ApplicationPreparation key={cvOwnerKey} job={selectedJob} userId={user?.user_id} request={request} initialTask={preparationTask} onClose={() => setPreparing(false)} onCustomize={() => {setPreparing(false); setCvOpen(true);}} /> : null}
+      {cvOpen ? <CvCustomization key={cvOwnerKey} job={selectedJob} userId={user?.user_id} request={request} initialConfirmations={cvConfirmations[cvOwnerKey] || {}} initialAssetId={cvAssetId} onClose={() => setCvOpen(false)} /> : null}
+      {preparing ? <ApplicationPreparation key={cvOwnerKey} job={selectedJob} userId={user?.user_id} request={request} initialTask={preparationTask} onClose={() => setPreparing(false)} onCustomize={id => {setCvAssetId(id || ""); setPreparing(false); setCvOpen(true);}} /> : null}
       {improveOpen ? <ImproveResumeReview job={selectedJob} onClose={() => setImproveOpen(false)} onCustomize={() => { setImproveOpen(false); setCvOpen(true); }} result={improveResult} /> : null}
     </div>
   </> : <div className="jobs-empty jobs-empty--detail"><Icon>work_off</Icon><strong>{detailError || (routeJobId ? "Loading job details" : "Select a job")}</strong><span>{detailError ? "Return to the job list and try again." : routeJobId ? "Runr is loading this job." : "Choose a role from the shortlist to see details."}</span></div>;

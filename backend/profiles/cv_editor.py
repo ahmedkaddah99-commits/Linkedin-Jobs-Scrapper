@@ -150,6 +150,7 @@ def build_cv_editor_payload(
     return {
         "schema_version": CV_EDITOR_SCHEMA_VERSION,
         "revision": revision,
+        "section_order": persisted_editor.get("section_order") if isinstance(persisted_editor, Mapping) else None,
         "profile": _editor_profile_from_asset(
             asset,
             source_text=source_text,
@@ -165,6 +166,7 @@ def profile_to_cv_text(profile: Mapping[str, Any]) -> str:
     lines.extend(item for item in identity if item)
     contacts = [
         normalized["email"],
+        normalized["phone"],
         normalized["location"],
         normalized["website"],
         normalized["linkedin_url"],
@@ -225,7 +227,11 @@ def profile_to_cv_text(profile: Mapping[str, Any]) -> str:
     return "\n".join(lines).strip() + "\n"
 
 
-def create_cv_docx_bytes(profile: Mapping[str, Any], *, title: str = "") -> bytes:
+def create_cv_docx_bytes(profile: Mapping[str, Any], *, title: str = "", section_order: list[str] | None = None) -> bytes:
+    if section_order is not None and (not isinstance(section_order, list) or not section_order
+            or any(not isinstance(key, str) or key not in {"summary", "experience", "projects", "skills", "education", "languages", "custom"} for key in section_order)
+            or len(set(section_order)) != len(section_order)):
+        raise ValueError("Invalid CV section order.")
     try:
         from docx import Document
         from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -260,7 +266,7 @@ def create_cv_docx_bytes(profile: Mapping[str, Any], *, title: str = "") -> byte
         role_run = role.add_run(normalized["role_title"])
         role_run.font.size = Pt(11)
         role_run.font.color.rgb = RGBColor(13, 148, 136)
-    contact_values = [normalized["email"], normalized["location"]]
+    contact_values = [normalized["email"], normalized["phone"], normalized["location"]]
     social_links = _profile_social_links(normalized)
 
     def add_hyperlink(paragraph, label: str, url: str, kind: str) -> None:
@@ -300,8 +306,10 @@ def create_cv_docx_bytes(profile: Mapping[str, Any], *, title: str = "") -> byte
                 separator.font.size = Pt(8.5)
             add_hyperlink(contact, link["label"], link["url"], link["kind"])
 
-    def add_heading(text: str) -> None:
+    heading_nodes = {}
+    def add_heading(text: str, key: str = "") -> None:
         paragraph = document.add_paragraph()
+        heading_nodes[paragraph._p] = key or {"Summary": "summary", "Experience": "experience", "Education": "education", "Projects": "projects", "Skills": "skills", "Languages": "languages"}.get(text, "custom")
         paragraph.paragraph_format.space_before = Pt(8)
         paragraph.paragraph_format.space_after = Pt(2)
         run = paragraph.add_run(text.upper())
@@ -360,10 +368,21 @@ def create_cv_docx_bytes(profile: Mapping[str, Any], *, title: str = "") -> byte
         section_heading = _text(custom_section.get("heading"), limit=120)
         section_lines = _multiline(custom_section.get("lines"), limit=24)
         if section_heading and section_lines:
-            add_heading(section_heading)
+            add_heading(section_heading, "custom")
             for line in section_lines:
                 document.add_paragraph(line, style="List Bullet")
 
+    if section_order is not None:
+        # Preserve identity/contact first; move complete section blocks together.
+        groups, current = {key: [] for key in section_order}, None
+        for node in list(document._element.body):
+            if node in heading_nodes:
+                current = heading_nodes[node]
+            if current is not None and node.tag != qn("w:sectPr"):
+                document._element.body.remove(node)
+                if current in groups: groups[current].append(node)
+        for key in section_order:
+            for node in groups[key]: document._element.body.insert_element_before(node, "w:sectPr")
     output = io.BytesIO()
     document.core_properties.title = title or normalized["name"] or "CV"
     document.save(output)
@@ -407,6 +426,7 @@ def save_cv_editor_asset(
     docx_bytes = create_cv_docx_bytes(
         profile,
         title=str(asset.get("display_name") or profile["name"] or "CV"),
+        section_order=payload.get("section_order", current_editor_payload.get("section_order")),
     )
     content_hash = hashlib.sha256(docx_bytes).hexdigest()
     display_name = str(asset.get("display_name") or "CV").strip() or "CV"
@@ -458,6 +478,7 @@ def save_cv_editor_asset(
                 "revision": revision,
                 "updated_at": saved_at,
                 "profile": profile,
+                "section_order": payload.get("section_order", current_editor_payload.get("section_order")),
             },
             "cv_editor_versions": history[:MAX_EDITOR_HISTORY],
         }
@@ -475,6 +496,7 @@ def save_cv_editor_asset(
         "schema_version": CV_EDITOR_SCHEMA_VERSION,
         "revision": revision,
         "profile": profile,
+        "section_order": payload.get("section_order", current_editor_payload.get("section_order")),
         "saved_at": saved_at,
         "download_filename": edited_filename,
     }

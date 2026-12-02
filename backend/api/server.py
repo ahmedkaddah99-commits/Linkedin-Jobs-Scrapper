@@ -5527,7 +5527,7 @@ def _candidate_asset_to_document_item(
         # Asset-library list cards need identity/status, not the original CV
         # text or parsed profile. Those values can be megabytes (including an
         # embedded photo) and used to be copied into every list response.
-        for heavy_key in ("source_text", "parsed_profile", "cv_section_decisions"):
+        for heavy_key in ("source_text", "parsed_profile", "cv_section_decisions", "cv_editor", "cv_preparation"):
             metadata.pop(heavy_key, None)
     preview_profile: dict[str, Any] = {}
     if asset_kind == "workspace_cv" and include_preview_profile:

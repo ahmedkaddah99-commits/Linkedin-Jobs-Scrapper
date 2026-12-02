@@ -133,6 +133,26 @@ export default function DocumentsPage() {
   const [previewDocument, setPreviewDocument] = useState(null);
   const [uploadKind, setUploadKind] = useState("workspace_cv");
   const [uploadState, setUploadState] = useState({ uploading: false, message: "", error: "" });
+  const [processingUpload, setProcessingUpload] = useState(null);
+  useEffect(() => {
+    if (!processingUpload) return;
+    let active = true, timer, attempts = 0;
+    async function poll() {
+      try {
+        const status = await request(processingUpload.status_url);
+        if (!active) return;
+        if (status.status === 'ready') {
+          setProcessingUpload(null); setUploadState({ uploading: false, message: 'Your CV is ready to review.', error: '' });
+          navigate(`/documents/assets/${encodeURIComponent(status.asset_id)}/edit?review=1${processingUpload.job ? `&job=${encodeURIComponent(processingUpload.job)}` : ''}`); return;
+        }
+        if (status.status === 'failed') throw new Error(status.error || 'CV extraction failed. Retry from Documents.');
+        if (++attempts >= 60) throw new Error('Your CV is still processing. You can reopen it from Documents when it is ready.');
+        timer = setTimeout(poll, 3000);
+      } catch (e) { if (active) { setUploadState({ uploading: false, message: '', error: e.message }); setProcessingUpload(null); } }
+    }
+    timer = setTimeout(poll, 1000);
+    return () => { active = false; clearTimeout(timer); };
+  }, [processingUpload, request, navigate]);
   const [actionState, setActionState] = useState({ message: "", error: "" });
 
   useEffect(() => {
@@ -220,8 +240,18 @@ export default function DocumentsPage() {
       });
       const formData = new FormData();
       formData.append("document_file", file);
-      await request(`/documents/upload?${params.toString()}`, { method: "POST", body: formData });
+      const uploaded = await request(`/documents/upload?${params.toString()}`, { method: "POST", body: formData });
       await refresh();
+      if (uploadKind === 'workspace_cv' && uploaded.asset?.asset_id) {
+        const job = searchParams.get('job') || '';
+        if (uploaded.status === 'ready') {
+          navigate(`/documents/assets/${encodeURIComponent(uploaded.asset.asset_id)}/edit?review=1${job ? `&job=${encodeURIComponent(job)}` : ''}`); return;
+        }
+        if (uploaded.status_url) {
+          setProcessingUpload({ status_url: uploaded.status_url, job });
+          setUploadState({ uploading: true, message: 'Reading your CV. You will continue to review the extracted sections when ready.', error: '' }); return;
+        }
+      }
       setUploadState({ uploading: false, message: `${file.name} is now in Documents.`, error: "" });
     } catch (uploadError) {
       setUploadState({ uploading: false, message: "", error: uploadError.message || "Unable to upload this document." });

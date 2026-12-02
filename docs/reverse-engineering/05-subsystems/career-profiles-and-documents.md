@@ -2,6 +2,34 @@
 
 # Career profiles, CV and documents (WS-4, secondary)
 
+## CV preparation workspace (2026-12-02)
+
+The focused follow-up adds the pre-application journey described in
+[the implementation report](../../reports/cv-preparation-2026-12-02.md). The existing
+`assessCv` scoring formula is retained. `backend/profiles/cv_preparation.py` owns
+quality checks, validated AI issue anchors, bounded repair proposals, account-saved
+versions and PDF/DOCX export. Authenticated `/cv-customization/quality`, `/quality-ai`,
+`/repair`, `/versions`, `/save` and `/export` routes enforce asset ownership and
+baseline revisions; AI actions require Pro. Saving requires artifact-write scope.
+
+Saved versions use the existing candidate-asset repository and private object
+storage, with source asset/revision, job hash, document hash, quality receipt and
+style metadata. Saving identical content is idempotent. Browser drafts remain a
+local recovery aid; only an explicit successful account save is labeled synced.
+Section visibility/order survives DOCX creation and reopening. The original source
+CV is preserved. Suggestions are never applied automatically.
+
+The structured DeepSeek adapter defaults to `deepseek-v4-pro` with thinking disabled
+and JSON output; `DEEPSEEK_CV_CUSTOMIZATION_MODEL` remains an override. The new
+`frontend/scripts/render-preparation-pdf.mjs` and `frontend/src/lib/cvExport.js` are
+API runtime dependencies, copied by `Dockerfile.api` and tracked by the API Render
+build filter. PDF preview and PDF rendering use the same escaped HTML builder.
+DOCX uses the existing Word renderer and can paginate differently.
+
+Tests: `tests/test_cv_preparation.py`, `tests/test_job_cv_customization.py` and
+`frontend/e2e/cv-customization.spec.ts`. Provider output is mocked in automated
+tests; PDF rendering and document parsing run locally with actual document bytes.
+
 This doc is a slice of [personalized-jobs-and-customer-app-services.md](personalized-jobs-and-customer-app-services.md) (the primary). The primary holds the full owned-path table, the env-key table, the Render/renderer dependency, the registry proposal and the shared gaps. The browser-extension side of Assisted Apply is WS-9: [assisted-apply.md](assisted-apply.md).
 
 All references are to `58a96674`, read statically. Nothing was run. LIVE PRODUCTION = UNKNOWN.

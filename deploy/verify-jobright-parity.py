@@ -1,5 +1,6 @@
 """Authenticated release smoke using one temporary account, no providers or emails."""
 import json
+import base64
 import os
 from pathlib import Path
 import sys
@@ -27,7 +28,7 @@ def main():
             req = Request(sys.argv[1] + path, method=method, data=payload,
                           headers={'Authorization':'Bearer ' + token, 'Content-Type':'application/json'})
             try:
-                with urlopen(req, timeout=30) as response: return response.status, json.load(response)
+                with urlopen(req, timeout=90) as response: return response.status, json.load(response)
             except HTTPError as error: return error.code, json.load(error)
         for path, key in (('/job-alerts','preferences'),('/job-collections/saved','jobs'),('/resume-preference','asset_id')):
             status, data = request('GET', path)
@@ -45,12 +46,51 @@ def main():
         status, _ = request('PUT','/job-alerts',{'instant':False,'digest':False,'instant_limit':1,'digest_frequency':'daily','filter_set_id':''})
         assert status == 200, ('alert-save-and-backup',status)
         results.update({'ownership':'passed','paid_boundary':'passed','alert_backup_readback':'passed','providers_called':False,'emails_sent':False})
+        # Isolated CV fixtures exercise the production storage and Chromium renderer.
+        # They belong only to this temporary account and are removed in finally.
+        from backend.api.server import _load_candidate_assets, _persist_candidate_assets
+        from backend.domain.phase0_contracts import normalize_candidate_asset_descriptor
+        from backend.profiles.cv_preparation import checked_cv
+        cv = checked_cv({'name':'Release Probe','email':'probe@example.invalid','summary':'Analyst delivering reporting improvements.',
+                         'experience':[{'title':'Analyst','company':'Example','period':'2020 - 2024','bullets':['Responsible for various reports']}], 'skills':['SQL']})
+        asset = normalize_candidate_asset_descriptor({'asset_id':'cv_' + user_id, 'asset_kind':'workspace_cv', 'display_name':'Release Probe.docx',
+                    'metadata':{'source_text':'Release Probe analyst', 'status':'ready', 'cv_editor':{'revision':0,'profile':cv}}})
+        _persist_candidate_assets(app, app.get_user(user_id), [asset])
+        payload = {'asset_id':asset['asset_id'],'revision':0,'cv':cv}
+        status, data = request('POST','/cv-customization/quality',payload)
+        assert status == 200 and data['quality']['counts']['urgent'] > 0, ('cv-quality',status)
+        results['cv_quality'] = 'passed'
+        for action in ('repair','quality-ai'):
+            status, _ = request('POST','/cv-customization/' + action,payload)
+            assert status == 403, (action,status)
+        for format in ('docx','pdf'):
+            status, data = request('POST','/cv-customization/export',{**payload,'format':format})
+            assert status == 200, ('cv-export-' + format,status,data.get('error'))
+            assert base64.b64decode(data['data_base64']).startswith(b'%PDF-' if format == 'pdf' else b'PK'), format
+            results['cv_export_' + format] = 'passed'
+        # Use the already observed public job; no acquisition or model call occurs.
+        job_id = 'canonical_job_8216ec3b85834660a259a07484a5d79d'
+        status, data = request('POST','/cv-customization/save',{**payload,'job_id':job_id,'style':{'font':'sans','accent':'#164e63'}})
+        assert status == 200 and data.get('asset_id') != asset['asset_id'], ('cv-save',status,data.get('error'))
+        status, versions = request('POST','/cv-customization/versions',{**payload,'job_id':job_id})
+        assert status == 200 and len(versions['versions']) == 1 and versions['versions'][0]['cv'] == cv, ('cv-version-readback',status)
+        current_assets = _load_candidate_assets(app.get_user(user_id))
+        original = next(item for item in current_assets if item['asset_id'] == asset['asset_id'])
+        assert original['metadata']['cv_editor']['revision'] == 0
+        results['cv_saved_version_readback'] = 'passed'
+        status, _ = request('POST','/cv-customization/quality',{**payload,'revision':99})
+        assert status == 409
+        results['cv_stale_revision'] = 'passed'
     finally:
         assert user_id.startswith('parity_probe_')
         with store.connection() as connection:
             for table in ('subscriptions','deliveries','attempts'):
                 connection.execute(f'DELETE FROM {table} WHERE user_id=?',(user_id,))
         if created:
+            from backend.api.server import _load_candidate_assets
+            for item in _load_candidate_assets(app.get_user(user_id)):
+                object_key = (item.get('file') or {}).get('object_key')
+                if object_key: app.object_storage.delete(object_key)
             app.repositories.auth_repository.delete_user(user_id)
         store.backup(app.object_storage)
     print(json.dumps({'state':'passed','checks':results}))

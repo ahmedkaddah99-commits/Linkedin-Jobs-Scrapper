@@ -845,3 +845,21 @@ saved-search/query round trips.
 ## Jobright reference experience (2026-12-01)
 
 The customer shell now uses ReferenceNavigation and referenceExperience.css with Jobs, Explore, Resume, Profile, Agent, Interview and Connections. Job cards normalize location/work model/pay and show explicit match coverage. Preparation keeps the selected job and owned resume revision through CV, cover-letter, question and assistant tasks. Explore interprets into editable existing filter criteria; Agent saves only after explicit review. Interview practice contains six original Runr exercises and JavaScript-only execution in an opaque sandbox iframe plus terminable worker. Coaching is excluded by owner instruction. See [implementation and release evidence](../../reports/jobright-parity-2026-12-01.md).
+# CV preparation follow-up (2026-12-02)
+
+`CvCustomization` now connects primary/explicit resume selection, parsed-CV review,
+job alignment, quality diagnosis, reviewed repairs, tailoring, account versions and
+PDF/DOCX export. The scoring formula is unchanged. `CvQuality` separates completeness
+checks from optional in-depth AI writing review; every issue links to exact source
+text. Edits invalidate the older AI report. `CvChangeReview` allows rejection of
+individual wording changes, with undo restoring the prior document.
+
+Documents uploads poll extraction before opening `CvEditorPage` for review. A
+selected job is retained through that review and continuation into tailoring.
+Account saves create separate candidate assets; local storage is labeled as local
+recovery rather than account synchronization. The export iframe uses the same
+`cvExport.js` HTML as the API PDF renderer. This module and its Node renderer are
+now shared frontend/API dependencies; deployment ownership is WS-7.
+
+See [the focused implementation report](../../reports/cv-preparation-2026-12-02.md)
+for validation and limitations. No application is submitted by this flow.
