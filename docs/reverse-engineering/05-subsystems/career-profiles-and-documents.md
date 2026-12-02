@@ -392,3 +392,29 @@ A desktop browser test performs actual mouse drags, records the element passed
 to the native drag-image API, asserts full card dimensions/content, verifies the
 resulting section order and document preview, and checks an incompatible field
 drop leaves its value unchanged. Mobile ordering retains the existing controls.
+
+## Valid unchanged generation outcomes and baseline choice (2026-12-02)
+
+The Global Strategic Product Manager reproduction used a saved `tailored_*` CV,
+revision 1, with no account primary resume selected. The newest ready document
+fallback picked this generated version before an upload. DeepSeek retained its
+already-edited prose and added the six selected keywords. The earlier guard
+misclassified a valid keywords-only result as a provider failure and returned 503.
+
+Default selection now prefers ready uploads after explicit selection and account
+primary preference. Saved versions remain selectable. A prose no-op receives one
+focused retry using only selected passages and concise role context. Both passes
+share structure, identity, numeric-claim and changed-wording length validation.
+Summary requests can draw on actual experience/project evidence instead of only
+rephrasing the existing summary.
+
+Valid final results return `updated`, `keywords_only` or `unchanged` with an honest
+notice for the latter two; they open review with editing and downloads available.
+The notice survives local draft restoration and clears after manual editing.
+Provider failures and invalid drafts still fail; no fabricated improvement or
+score increase is used to suppress an error. Existing long source bullets are not
+rejected merely for remaining unchanged.
+Validation: 70 backend tests, 208 frontend tests, ESLint/Vite and 13 desktop/mobile
+browser journeys passed (native mouse drag intentionally skipped on mobile).
+The exact previously failing owned CV/job production-provider probe completed as
+keywords-only after two validated prose responses; no source CV was overwritten.

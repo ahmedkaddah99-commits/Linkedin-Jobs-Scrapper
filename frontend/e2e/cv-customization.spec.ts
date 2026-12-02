@@ -98,6 +98,27 @@ test('reference tailoring journey: compact selection, rewrite, edit, export and 
   await shot(page,'restored');
 });
 
+test('default CV prefers an upload and valid unchanged results continue to review',async({page})=>{
+  await fixtures(page);
+  await page.route('**/v1/documents?*',route=>route.fulfill({json:{documents:[
+    {asset_id:'tailored_newest',asset_kind:'workspace_cv',display_name:'Previous tailored CV',status:'ready',is_generated:true},
+    {asset_id:'mine',asset_kind:'workspace_cv',filename:'Uploaded baseline.docx',status:'ready',is_generated:false}
+  ]}}));
+  await page.route('**/v1/resume-preference',route=>route.fulfill({json:{asset_id:''}}));
+  await page.route('**/v1/cv-customization/generate',route=>route.fulfill({json:{draft:baseline,changes:[],outcome:'unchanged',notice:'The AI returned no further changes. You can edit or download this version.',requirements}}));
+  await page.goto('/jobs/cv-job?prepare=1');
+  const drawer=page.getByRole('dialog',{name:'Generate Your Custom Resume'});
+  await expect(drawer.getByRole('combobox',{name:'Select resume'})).toHaveValue('mine');
+  await drawer.getByRole('button',{name:'Improve My Resume for This Job'}).click();
+  await drawer.getByRole('button',{name:'Generate My New Resume'}).click();
+  await expect(drawer.locator('.cv-generation-notice')).toContainText('no further changes');
+  await expect(drawer.getByRole('alert')).toHaveCount(0);
+  await expect(drawer.getByRole('button',{name:'↓ Download Resume'})).toBeEnabled();
+  await expect(drawer.getByRole('heading',{name:'See What’s Changed'})).toHaveCount(0);
+  await page.reload();
+  await expect(drawer.locator('.cv-generation-notice')).toContainText('no further changes');
+});
+
 test('failed AI edit preserves the draft and retries the same scoped instruction',async({page})=>{
   const state=await fixtures(page);await page.goto('/jobs/cv-job?prepare=1');
   const drawer=page.getByRole('dialog',{name:'Generate Your Custom Resume'});

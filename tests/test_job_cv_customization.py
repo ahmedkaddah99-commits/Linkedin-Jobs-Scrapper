@@ -170,13 +170,48 @@ def test_target_title_cannot_replace_the_candidates_professional_identity():
     assert draft['summary'].startswith('Business Analyst')
 
 
-def test_incomplete_or_skills_only_output_cannot_pass_as_full_tailoring():
+def test_incomplete_output_is_still_rejected():
     cv = {**deepcopy(CV), 'experience':[deepcopy(CV['experience'][0]) for _ in range(2)]}
     answers = [
         {'summary':CV['summary'], 'skills':['SQL'], 'experience':[]},
         {'summary':CV['summary'], 'skills':['SQL'], 'experience':[{'index':0,'bullets':['Delivered SQL reports']}]},
-        {'summary':CV['summary'], 'skills':['SQL'], 'experience':[{'index':i,'bullets':e['bullets']} for i,e in enumerate(cv['experience'])]},
     ]
     for answer in answers:
         with patch.object(service, 'ask_json', return_value=answer), pytest.raises(service.GenerationUnavailable):
             service.generate(cv, JOB, REQUIREMENTS, {'sections':['summary','skills','experience'], 'scope':'full', 'keywords':['Data analysis']})
+
+
+def test_unchanged_prose_gets_one_focused_retry_with_validated_result():
+    unchanged = {'summary':CV['summary'], 'experience':[{'index':0,'bullets':CV['experience'][0]['bullets']}]}
+    revised = {'summary':'SQL analyst delivering planning insights.', 'experience':unchanged['experience']}
+    with patch.object(service, 'ask_json', side_effect=[unchanged,revised]) as provider:
+        draft, changes = service.generate(CV, JOB, REQUIREMENTS, {'sections':['summary','experience'], 'scope':'full'})
+    assert provider.call_count == 2
+    assert draft['summary'] == revised['summary']
+    assert [c['section'] for c in changes] == ['summary']
+    assert provider.call_args.args[1]['target_role'] == JOB['title']
+    assert provider.call_args.args[1]['source_sections']['experience'][0]['index'] == 0
+    bad = {**revised, 'summary':'SQL analyst improved results by 73%'}
+    with patch.object(service, 'ask_json', side_effect=[unchanged,bad]), pytest.raises(service.GenerationUnavailable, match='unsupported figures'):
+        service.generate(CV, JOB, REQUIREMENTS, {'sections':['summary','experience'], 'scope':'full'})
+
+
+@pytest.mark.parametrize('keywords,outcome',[([], 'unchanged'), (['Data analysis'], 'keywords_only')])
+def test_valid_noop_or_keywords_only_is_not_a_provider_outage(keywords,outcome):
+    answer = {'summary':CV['summary'],'skills':CV['skills'],'experience':[{'index':0,'bullets':CV['experience'][0]['bullets']}]}
+    with patch.object(service, 'ask_json', return_value=answer) as provider:
+        draft, changes = service.generate(CV, JOB, REQUIREMENTS, {'sections':['summary','skills','experience'], 'scope':'full', 'keywords':keywords})
+    assert provider.call_count == 2
+    assert draft['summary'] == CV['summary']
+    assert all(c['section'] == 'skills' for c in changes)
+    ctx = context('generate')
+    with patch('backend.api.server._get_candidate_asset_by_id', return_value={'asset_kind':'workspace_cv'}), patch('backend.api.routes.documents._editor_source_text', return_value=''), patch.object(routes,'build_cv_editor_payload',return_value={'revision':0,'profile':CV}), patch.object(routes,'analyze',return_value=REQUIREMENTS), patch.object(routes,'generate',return_value=(draft,changes)):
+        routes._handle(ctx)
+    assert ctx.errors == []
+    assert ctx.responses[0]['outcome'] == outcome and ctx.responses[0]['notice']
+
+
+def test_provider_failure_on_focused_retry_is_not_hidden_as_a_noop():
+    unchanged = {'summary':CV['summary']}
+    with patch.object(service,'ask_json',side_effect=[unchanged,service.GenerationUnavailable('Provider failed')]), pytest.raises(service.GenerationUnavailable,match='Provider failed'):
+        service.generate(CV, JOB, REQUIREMENTS, {'sections':['summary']})

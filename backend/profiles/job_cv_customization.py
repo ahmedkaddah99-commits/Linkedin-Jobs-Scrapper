@@ -161,8 +161,8 @@ def generate(cv: dict, job: dict, requirements: dict, options: dict) -> tuple[di
     identity = cv.get('headline', '').strip()
     def rewrite_summary():
         limit = max(12, min(55, int(len(cv['summary'].split()) * .65))) if 'shorten' in instruction.lower() else 55
-        return ask_json(f'Rewrite this CV summary for the target role in at most {limit} words. Remove filler and repetition. Keep only facts supported by the original summary. Start with candidate_identity exactly when supplied; never relabel the candidate as the target job title. Follow the edit request. Return JSON with only a summary string.',
-            {'summary':cv['summary'], 'candidate_identity':identity, 'target_role':job.get('title',''), 'edit_request':instruction})
+        return ask_json(f'Rewrite this CV summary for the target role in at most {limit} words. Remove filler and repetition. Use only facts in the original summary and candidate_evidence. Prioritize two or three strengths relevant to the target role. Start with candidate_identity exactly when supplied; never relabel the candidate as the target job title. Follow the edit request. Return JSON with only a summary string.',
+            {'summary':cv['summary'], 'candidate_identity':identity, 'target_role':job.get('title',''), 'role_priorities':requirements.get('priorities',[]), 'candidate_evidence':{key:cv[key] for key in ('experience','projects','education')}, 'edit_request':instruction})
     if sections == ['summary']:
         result = rewrite_summary()
     else:
@@ -171,57 +171,73 @@ def generate(cv: dict, job: dict, requirements: dict, options: dict) -> tuple[di
     Follow user_edit_request first, within these factual limits. For a shortening request, return fewer words. Each revised bullet must be no longer than its source, with at most 42 words. Preserve entry indices and bullet counts. Return every requested entry; quick scope includes only the first two experience entries. If a bullet needs no change, retain it. No markdown.""",
             {"source_cv": cv, "job": job_text(job), "requirements": requirements,
              "sections": sections, "response_schema": schema, "candidate_identity":identity, "scope": options.get("scope", "quick"), "selected_supported_keywords": supported, "user_edit_request": instruction})
-        if 'summary' in sections and (result.get('summary') == cv['summary'] or identity and isinstance(result.get('summary'), str) and not result['summary'].casefold().startswith(identity.casefold())):
+        if 'summary' in sections and (identity and isinstance(result.get('summary'), str) and not result['summary'].casefold().startswith(identity.casefold())):
             result['summary'] = rewrite_summary().get('summary')
-    draft = deepcopy(cv)
-    allowed_numbers = set(re.findall(r"\d+(?:[.,]\d+)?", json.dumps(cv) + json.dumps(supported)))
-    def checked(value, max_length=4000):
-        if not isinstance(value, str) or not value.strip() or len(value) > max_length:
-            raise GenerationUnavailable("The generated wording needs another attempt. Please retry.")
-        if set(re.findall(r"\d+(?:[.,]\d+)?", value)) - allowed_numbers:
-            raise GenerationUnavailable("The draft contained unsupported figures and was not applied. Please retry.")
-        return value.strip()
-    if "summary" in sections:
-        draft["summary"] = checked(result.get("summary"))
-        if identity and not draft['summary'].casefold().startswith(identity.casefold()):
-            raise GenerationUnavailable("The summary changed your professional identity and was not applied. Please retry.")
-    if "skills" in sections:
-        # Only factual source skills and explicitly selected supported additions are allowed.
-        allowed_skills = list(dict.fromkeys(cv["skills"] + [v["label"] for v in supported]))
-        draft["skills"] = allowed_skills
-        if instruction and isinstance(result.get("skills"), list):
-            requested_skills = {s.casefold() for s in result["skills"] if isinstance(s, str)}
-            draft["skills"] = [s for s in allowed_skills if s.casefold() in requested_skills]
-    for section in ("experience", "projects"):
-        if section not in sections: continue
-        if not cv[section]: continue
-        if not isinstance(result.get(section), list):
-            raise GenerationUnavailable(f"The AI omitted the requested {section} edits. Please retry.")
-        expected = set(range(min(2, len(cv[section])) if section == "experience" and options.get("scope") != "full" else len(cv[section])))
-        seen = set()
-        for item in result.get(section, []):
-            index = item.get("index") if isinstance(item, dict) else None
-            if not isinstance(index, int) or index < 0 or index >= len(cv[section]) or index in seen: continue
-            if section == "experience" and options.get("scope") != "full" and index >= 2: continue
-            bullets = item.get("bullets")
-            original_bullets = cv[section][index]["bullets"]
-            # Imported CVs sometimes store a project link as a bullet. Keep that
-            # source link in place when the model returns only the prose bullets.
-            is_link = lambda text: isinstance(text, str) and bool(re.fullmatch(r"https?://\S+", text.strip()))
-            if isinstance(bullets, list) and len(bullets) == sum(not is_link(b) for b in original_bullets) and not any(is_link(b) for b in bullets):
-                prose = iter(bullets)
-                bullets = [b if is_link(b) else next(prose) for b in original_bullets]
-            if not isinstance(bullets, list) or len(bullets) != len(cv[section][index]["bullets"]):
-                raise GenerationUnavailable("The draft changed the source structure and was not applied. Please retry.")
-            draft[section][index]["bullets"] = [checked(b, 1800) for b in bullets]
-            for original, revised in zip(cv[section][index]["bullets"], draft[section][index]["bullets"]):
-                if len(revised.split()) > max(24, min(len(original.split()), 42)):
-                    raise GenerationUnavailable("The revision was too wordy. Please retry for a shorter version.")
-            seen.add(index)
-        if seen != expected:
-            raise GenerationUnavailable(f"The AI omitted some requested {section} entries. Please retry.")
-    changes = [{"section": s, "before": cv[s], "after": draft[s]} for s in sections if cv[s] != draft[s]]
+    def apply_result(result):
+        draft = deepcopy(cv)
+        allowed_numbers = set(re.findall(r"\d+(?:[.,]\d+)?", json.dumps(cv) + json.dumps(supported)))
+        def checked(value, max_length=4000):
+            if not isinstance(value, str) or not value.strip() or len(value) > max_length:
+                raise GenerationUnavailable("The generated wording needs another attempt. Please retry.")
+            if set(re.findall(r"\d+(?:[.,]\d+)?", value)) - allowed_numbers:
+                raise GenerationUnavailable("The draft contained unsupported figures and was not applied. Please retry.")
+            return value.strip()
+        if "summary" in sections:
+            draft["summary"] = checked(result.get("summary"))
+            if draft['summary'] != cv['summary'] and identity and not draft['summary'].casefold().startswith(identity.casefold()):
+                raise GenerationUnavailable("The summary changed your professional identity and was not applied. Please retry.")
+        if "skills" in sections:
+            # Only factual source skills and explicitly selected supported additions are allowed.
+            allowed_skills = list(dict.fromkeys(cv["skills"] + [v["label"] for v in supported]))
+            draft["skills"] = allowed_skills
+            if instruction and isinstance(result.get("skills"), list):
+                requested_skills = {s.casefold() for s in result["skills"] if isinstance(s, str)}
+                draft["skills"] = [s for s in allowed_skills if s.casefold() in requested_skills]
+        for section in ("experience", "projects"):
+            if section not in sections: continue
+            if not cv[section]: continue
+            if not isinstance(result.get(section), list):
+                raise GenerationUnavailable(f"The AI omitted the requested {section} edits. Please retry.")
+            expected = set(range(min(2, len(cv[section])) if section == "experience" and options.get("scope") != "full" else len(cv[section])))
+            seen = set()
+            for item in result.get(section, []):
+                index = item.get("index") if isinstance(item, dict) else None
+                if not isinstance(index, int) or index < 0 or index >= len(cv[section]) or index in seen: continue
+                if section == "experience" and options.get("scope") != "full" and index >= 2: continue
+                bullets = item.get("bullets")
+                original_bullets = cv[section][index]["bullets"]
+                # Imported CVs sometimes store a project link as a bullet. Keep that
+                # source link in place when the model returns only the prose bullets.
+                is_link = lambda text: isinstance(text, str) and bool(re.fullmatch(r"https?://\S+", text.strip()))
+                if isinstance(bullets, list) and len(bullets) == sum(not is_link(b) for b in original_bullets) and not any(is_link(b) for b in bullets):
+                    prose = iter(bullets)
+                    bullets = [b if is_link(b) else next(prose) for b in original_bullets]
+                if not isinstance(bullets, list) or len(bullets) != len(cv[section][index]["bullets"]):
+                    raise GenerationUnavailable("The draft changed the source structure and was not applied. Please retry.")
+                draft[section][index]["bullets"] = [checked(b, 1800) for b in bullets]
+                for original, revised in zip(cv[section][index]["bullets"], draft[section][index]["bullets"]):
+                    if revised != original and len(revised.split()) > max(24, min(len(original.split()), 42)):
+                        raise GenerationUnavailable("The revision was too wordy. Please retry for a shorter version.")
+                seen.add(index)
+            if seen != expected:
+                raise GenerationUnavailable(f"The AI omitted some requested {section} entries. Please retry.")
+        changes = [{"section": s, "before": cv[s], "after": draft[s]} for s in sections if cv[s] != draft[s]]
+        return draft, changes
+    draft, changes = apply_result(result)
     requested_text = any(s == 'summary' or s in {'experience', 'projects'} and any(e['bullets'] for e in cv[s]) for s in sections)
-    if not changes or requested_text and not any(c['section'] != 'skills' for c in changes):
-        raise GenerationUnavailable("No improvements were returned. Try a different section or retry.")
+    if requested_text and not any(c['section'] != 'skills' for c in changes):
+        # Retry once with only the requested passages and concise role context.
+        # A valid no-op is an outcome, not a provider outage or permission error.
+        source_sections = {key:cv[key] for key in sections}
+        for key in ('experience','projects'):
+            if key in source_sections:
+                source_sections[key] = [dict(entry,index=i) for i,entry in enumerate(cv[key])
+                    if key != 'experience' or options.get('scope') == 'full' or i < 2]
+        result = ask_json('''The previous answer copied every requested prose passage unchanged. Make a focused, factual revision for this target role. Use the actual work in source_sections; bring relevant actions and outcomes forward and remove generic filler. A summary may draw on the supplied experience and projects. Start it with candidate_identity exactly when supplied. Never substitute the target job title for the candidate identity. Never invent work, expertise, numbers or qualifications. Use confirmed keywords only where supported. Respect user_edit_request. Return JSON matching response_schema, every requested entry index and the original bullet counts. Keep each revised bullet no longer than its source, at most 42 words. Preserve URL-only bullets verbatim. If no useful change is supported, retain the original text rather than fabricate an improvement.''',
+            {'source_sections':source_sections, 'candidate_identity':identity,
+             'target_role':job.get('title',''), 'company':job.get('company',''),
+             'role_priorities':requirements.get('priorities',[]), 'confirmed_keywords':supported,
+             'response_schema':schema, 'user_edit_request':instruction})
+        draft, changes = apply_result(result)
+        logging.getLogger(__name__).info('cv_focused_rewrite changed_sections=%s', [c['section'] for c in changes])
     return draft, changes

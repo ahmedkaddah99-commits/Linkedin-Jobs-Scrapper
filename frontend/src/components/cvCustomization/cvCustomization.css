@@ -32,3 +32,5 @@
 
 /* Drag the complete card; incompatible nested targets bubble to their section. */
 .cv-card-editor [data-drag-source="true"]{opacity:.45}.cv-card-editor [data-drop-side="before"]{box-shadow:0 -3px 0 #00dba0}.cv-card-editor [data-drop-side="after"]{box-shadow:0 3px 0 #00dba0}.cv-card-editor .cv-grip[draggable="true"]{cursor:grab}.cv-card-editor .cv-grip[draggable="true"]:active{cursor:grabbing}
+
+.cv-review-result .cv-generation-notice{margin:12px 0 0;font-size:12px;line-height:1.5;color:#505a5e}

@@ -143,7 +143,11 @@ def _handle(context: ApiRouteContext) -> None:
                     from backend.profiles.cv_preparation import checked_cv
                     cv = checked_cv(payload["working_cv"])
                 draft, changes = generate(cv, job, requirements, options)
-                context.send_json({"draft": draft, "changes": changes, "requirements": requirements, "generated_by": "deepseek", "revision": editor["revision"]})
+                outcome = 'updated' if any(c['section'] != 'skills' for c in changes) else 'keywords_only' if changes else 'unchanged'
+                notice = {'keywords_only':'Selected keywords added. The AI returned no wording changes.',
+                          'unchanged':'The AI returned no further changes. You can edit or download this version.'}.get(outcome, '')
+                context.send_json({"draft": draft, "changes": changes, "outcome":outcome, "notice":notice,
+                                   "requirements": requirements, "generated_by": "deepseek", "revision": editor["revision"]})
         finally:
             with _lock: _active.discard(user.user_id)
     except GenerationUnavailable as exc:
