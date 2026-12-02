@@ -10,7 +10,7 @@ privacy line, identity pills, green timeline, neutral skills, question/answer
 rows, and a separate resume/LinkedIn/extension panel. Runr branding and plan
 behavior remain its own. Local Inter fonts are bundled under the OFL.
 
-`ReferenceProfileEditor` owns the 808px right drawer, 64px header, Update action,
+`ReferenceProfileEditor` owns the 808px right drawer (816px for employment), 64px header, Update action,
 sync notice, structured personal/address form, month controls, education/work
 record ordering and deletion, skill tags, and country-specific employment form.
 The existing Jobs completion flow still uses `ProfileEditor`; preferences remain

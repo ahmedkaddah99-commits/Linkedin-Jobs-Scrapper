@@ -79,3 +79,12 @@ and hashes its contents. `deploy/deploy-jobright-parity.py` preserves the active
 runtime overlay, stages API port 18002, runs the authenticated smoke, then changes
 the API/frontend together with rollback. No migration or acquisition/worker change.
 Private deployment receipts and paired screenshots accompany the evidence directory.
+
+The first live release was `fcd145f23c8b7b2cb47533b19872866ae85d77e3`.
+Its staging and production smoke passed, including settings persistence/clears and
+real PDF/DOCX rendering. Settled live comparison then exposed an 816px employment
+drawer (the other drawers are 808px), the three-column education Major/Degree/GPA
+row, and different scrollbar geometry. These measurements guide the follow-up
+polish. Legacy combined degree strings are split for editing and recombined into
+canonical CV text on save; education detail bullets remain saved but are omitted
+from the reference overview.

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSession } from '../../context/SessionContext';
-import { educationRecord, list, profileWithResumeDefaults } from '../../lib/profileEditor';
-import { authorizationBases, countryAuthorization, countryFlags, moveRecord, personalDraft, personalPayload, referenceQuestions, workCountries, yesNo } from '../../lib/profileReference';
+import { list, profileWithResumeDefaults } from '../../lib/profileEditor';
+import { authorizationBases, countryAuthorization, countryFlags, moveRecord, personalDraft, personalPayload, referenceEducationPayload, referenceEducationRecord, referenceQuestions, workCountries, yesNo } from '../../lib/profileReference';
 import { getAllCountryOptions, loadCityOptions } from '../../lib/locationOptions';
 import { RecordHeader, ReferenceField, ReferenceInput, ReferenceMonth, ReferenceSelect, ReferenceSkills } from './ReferenceProfileFields';
 import Icon from './ProfileIcon';
@@ -50,11 +50,12 @@ export default function ReferenceProfileEditor({ section, settings, onSaved, onB
     }
     if (section === 'employment' && !list(profile.application_details?.work_countries).length) { setError('Choose at least one country where you want to work.'); return; }
     if (section === 'personal' && (!profile.country?.trim() || !profile.city?.trim())) { setError('Enter your country and city.'); return; }
-    if (section === 'education' && list(profile.education).some(entry => !entry.institution?.trim() || !entry.field?.trim() || !entry.degree_title?.trim())) { setError('Enter the school, major and degree type for each education.'); return; }
+    if (section === 'education' && list(profile.education).map(referenceEducationRecord).some(entry => !entry.institution?.trim() || !entry.field?.trim() || !entry.degree_type?.trim())) { setError('Enter the school, major and degree type for each education.'); return; }
     if (section === 'experience' && list(profile.recent_experience).some(entry => !(entry.title || entry.role)?.trim() || !entry.company?.trim() || !entry.job_type?.trim())) { setError('Enter the job title, company and job type for each work experience.'); return; }
     setSaving(true); setError('');
     const draft = section === 'personal' ? personalPayload(profile) : profile;
     const patch = Object.fromEntries(sectionKeys[section].filter(key => key in draft).map(key => [key, draft[key]]));
+    if (section === 'education') patch.education = list(profile.education).map(referenceEducationPayload);
     try { const saved = await request('/settings', { method: 'PUT', body: { profile: patch, profile_edited_fields: Object.keys(patch) } }); onSaved(saved); }
     catch (failure) { if (alive.current) setError(failure.message || 'Unable to save. Please try again.'); }
     finally { if (alive.current) setSaving(false); }
@@ -63,16 +64,15 @@ export default function ReferenceProfileEditor({ section, settings, onSaved, onB
   function records(key, label) {
     const entries = list(profile[key]);
     return <>{entries.map((raw, i) => {
-      const entry = key === 'education' ? educationRecord(raw) : raw;
-      const change = patch => changeRecord(key, i, { ...entry, ...patch });
+      const entry = key === 'education' ? referenceEducationRecord(raw) : raw;
+      const change = patch => changeRecord(key, i, key === 'education' ? referenceEducationPayload({ ...entry, ...patch }) : { ...entry, ...patch });
       const move = to => { update({ [key]: moveRecord(entries, i, to) }); setCollapsed([]); };
       return <section className={`rp-record ${dragged.current === i ? 'is-dragging' : ''}`} key={i} onDragOver={e => { if (dragged.current !== null) e.preventDefault(); }} onDrop={e => { e.preventDefault(); if (dragged.current !== null) { update({ [key]: moveRecord(entries, dragged.current, i) }); dragged.current = null; setCollapsed([]); } }}>
         <RecordHeader label={label} index={i} length={entries.length} onRemove={() => { update({ [key]: entries.filter((_, n) => n !== i) }); setCollapsed([]); }} onMove={move} onDragStart={e => { dragged.current = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); }} onDragEnd={() => { dragged.current = null; }}/>
         <button className="rp-record-toggle" type="button" aria-label={`${collapsed.includes(i) ? 'Expand' : 'Collapse'} ${label.toLowerCase()} ${i + 1}`} aria-expanded={!collapsed.includes(i)} onClick={() => setCollapsed(old => old.includes(i) ? old.filter(n => n !== i) : [...old, i])}>{collapsed.includes(i) ? '⌄' : '⌃'}</button>
         {!collapsed.includes(i) ? <div className="rp-record-fields">{key === 'education' ? <>
           <ReferenceSelect label="School Name" required searchable creatable placeholder="Enter your school name" options={[...new Set(entries.map(record => record.institution || record.school).filter(Boolean))]} value={entry.institution} onChange={institution => change({ institution })}/>
-          <div className="rp-grid rp-grid--three"><ReferenceSelect className="rp-span-two" label="Major" required searchable creatable placeholder="Enter your major" options={[...new Set(entries.map(record => record.field || record.field_of_study).filter(Boolean))]} value={entry.field} onChange={field => change({ field })}/><ReferenceSelect label="Degree Type" required searchable creatable value={entry.degree_title} options={degreeTypes} onChange={degree_title => change({ degree_title })}/></div>
-          <ReferenceInput label="GPA" placeholder="Enter your GPA" value={entry.gpa} onChange={gpa => change({ gpa })}/>
+          <div className="rp-grid rp-grid--three"><ReferenceSelect label="Major" required searchable creatable placeholder="Enter your major" options={[...new Set(entries.map(record => record.field || record.field_of_study).filter(Boolean))]} value={entry.field} onChange={field => change({ field })}/><ReferenceSelect label="Degree Type" required searchable creatable value={entry.degree_type} options={degreeTypes} onChange={degree_type => change({ degree_type })}/><ReferenceInput label="GPA" placeholder="Enter your GPA" value={entry.gpa} onChange={gpa => change({ gpa })}/></div>
         </> : <>
           <ReferenceSelect label="Job Title" required searchable creatable placeholder="Enter your job title" options={[...new Set(entries.map(record => record.title || record.role).filter(Boolean))]} value={entry.title || entry.role} onChange={title => change({ title, role: title })}/>
           <CompanyField value={entry.company} savedCompanies={entries.map(record => record.company).filter(Boolean)} onChange={company => change({ company })}/>

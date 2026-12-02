@@ -19,7 +19,8 @@ paths=json.loads(${JSON.stringify(JSON.stringify(apiFiles))})
 print(json.dumps({'root':str(root),'previous':json.loads(receipt.read_text()),'hashes':{p:hashlib.sha256((root/p).read_bytes()).hexdigest() if (root/p).exists() else None for p in paths},'normalized':{p:hashlib.sha256((root/p).read_bytes().replace(b'\\r\\n',b'\\n')).hexdigest() if (root/p).exists() else None for p in paths}}))
 `;
 const baseline = JSON.parse(run('ssh', ['runr-vps', 'sudo /opt/runr/.venv/bin/python -'], { input: probe, encoding: 'utf8' }));
-if (baseline.previous.state !== 'verified' || baseline.previous.runtime !== baseline.root || baseline.previous.commit !== '2d208226ef2939c573df4bd69a88ef9bfc6b99de') throw new Error('Active release changed; rebase and verify the profile release');
+const expectedBaseline = process.env.RUNR_PROFILE_BASELINE_COMMIT || '2d208226ef2939c573df4bd69a88ef9bfc6b99de';
+if (baseline.previous.state !== 'verified' || baseline.previous.runtime !== baseline.root || baseline.previous.commit !== expectedBaseline) throw new Error('Active release changed; rebase and verify the profile release');
 for (const name of apiFiles) {
   const ref = `${baseline.previous.commit}:${name}`;
   const exists = spawnSync('git', ['cat-file', '-e', ref], { cwd: root, stdio: 'ignore' }).status === 0;

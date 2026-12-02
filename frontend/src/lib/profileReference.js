@@ -1,4 +1,4 @@
-import { list } from './profileEditor.js';
+import { educationRecord, list } from './profileEditor.js';
 
 export const referenceSections = [['personal', 'Personal'], ['education', 'Education'], ['experience', 'Work Experience'], ['skills', 'Skills'], ['employment', 'Equal Employment']];
 export const sectionAnchor = key => ({ experience: 'work-experience', employment: 'equal-employment' }[key] || key);
@@ -39,4 +39,14 @@ export function employmentRows(details = {}) {
 export function moveRecord(records, from, to) {
   if (from === to || to < 0 || to >= records.length) return records;
   const next = [...records]; next.splice(to, 0, next.splice(from, 1)[0]); return next;
+}
+
+export function referenceEducationRecord(raw) {
+  const record = educationRecord(raw);
+  const match = record.degree_title.match(/^((?:B|M)\.?\s?(?:A|Sc|S|Eng)\.?|Ph\.?D\.?|MBA|BBA)\s+(?:in\s+)?(.+)$/i) || record.degree_title.match(/^(.+?)\s+in\s+(.+)$/i);
+  return { ...record, degree_type: raw.degree_type ?? match?.[1] ?? record.degree_title, field: 'degree_type' in raw ? record.field : record.field || match?.[2] || '' };
+}
+export function referenceEducationPayload(record) {
+  const { degree_type, ...rest } = referenceEducationRecord(record);
+  return { ...rest, degree_title: [record.degree_type ?? degree_type, rest.field].filter(Boolean).join(' in ') };
 }
