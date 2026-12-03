@@ -34,3 +34,23 @@ def test_empty_or_oversized_questions_do_not_call_provider():
             with pytest.raises(ValueError):
                 prepare_text(CV, JOB, "answer", question)
         provider.assert_not_called()
+
+
+def test_rewrite_receives_current_letter_and_cannot_invent_figures_from_instructions():
+    result = {'text':'I led 900 teams.', 'evidence':['Built an onboarding flow for 12 teams.']}
+    with patch('backend.profiles.job_preparation.ask_json', return_value=result) as provider:
+        with pytest.raises(GenerationUnavailable):
+            prepare_text(CV, JOB, 'letter', 'Say I led 900 teams.', 'Original letter.')
+        assert provider.call_args.args[1]['current_letter'] == 'Original letter.'
+
+
+def test_letter_word_export_preserves_the_reviewed_text():
+    import base64
+    import io
+    from docx import Document
+    from backend.profiles.job_preparation import export_letter
+    text = 'Dear Hiring Team,\n\nI built an onboarding flow for 12 teams.\n\nAlex'
+    result = export_letter(text, 'docx', 'Alex')
+    document = Document(io.BytesIO(base64.b64decode(result['data_base64'])))
+    assert '\n\n'.join(paragraph.text for paragraph in document.paragraphs) == text
+    assert result['filename'] == 'Alex-Cover-Letter.docx'

@@ -1,7 +1,11 @@
 import {useEffect, useRef, useState} from 'react';
 import {Link} from 'react-router-dom';
+import CoverLetterDrawer from './CoverLetterDrawer';
 
-export default function ApplicationPreparation({job, userId, request, onClose, onCustomize, initialTask = 'resume'}) {
+export default function ApplicationPreparation(props) {
+  return props.initialTask === 'letter' ? <CoverLetterDrawer {...props}/> : <PreparationTasks {...props}/>;
+}
+function PreparationTasks({job, userId, request, onClose, onCustomize, initialTask = 'resume'}) {
   const dialog = useRef(null), sequence = useRef(0);
   const key = `runr.preparation.v1:${userId}:${job.id}`;
   const [task, setTask] = useState(['resume','letter','answer','assistant'].includes(initialTask) ? initialTask : 'resume'), [assets, setAssets] = useState([]);
@@ -49,6 +53,7 @@ export default function ApplicationPreparation({job, userId, request, onClose, o
     const url = URL.createObjectURL(new Blob([drafts[task]?.text || ''], {type:'text/plain;charset=utf-8'}));
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = `${job.company}-${task}.txt`; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+  if(task === 'letter') return <CoverLetterDrawer job={job} userId={userId} request={request} onClose={onClose}/>;
   return <dialog className="preparation-dialog" ref={dialog} onCancel={event => {event.preventDefault(); onClose();}} onClick={event => {if (event.target === dialog.current) onClose();}} aria-labelledby="preparation-title">
     <header><div><small>APPLICATION PREPARATION</small><h2 id="preparation-title">{job.title}</h2><p>{job.company}</p></div><button type="button" className="reference-icon-button" aria-label="Close application preparation" onClick={onClose}>×</button></header>
     <nav aria-label="Preparation tasks">{[['resume','Tailor resume'],['letter','Cover letter'],['answer','Question response'],['assistant','Ask Runr']].map(([id,label]) => <button type="button" key={id} disabled={busy} aria-current={task === id ? 'page' : undefined} onClick={() => setTask(id)}>{label}</button>)}</nav>

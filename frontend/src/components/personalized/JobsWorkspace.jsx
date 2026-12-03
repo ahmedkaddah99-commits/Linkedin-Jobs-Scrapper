@@ -35,6 +35,8 @@ import ExternalJobImport from "./ExternalJobImport";
 import { matchLabel, matchScore } from "../../lib/profileJobMatch";
 import { companySummary, jobLocations, matchCoverage, salaryText, workModelLabel } from "../../lib/jobCardPresentation";
 import ApplicationPreparation from "./ApplicationPreparation";
+import ApplyConfirmation from './ApplyConfirmation';
+import {readLetter} from '../../lib/letterExport';
 
 const NETWORK_ITEMS = [
   ["hiring", "People hiring for this team", "Recruiters & hiring leads", "work"],
@@ -331,6 +333,7 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
   const [improveResult, setImproveResult] = useState(null);
   const [preparing, setPreparing] = useState(searchParams.get("prepare") === "1" && (searchParams.get("task") || "resume") !== "resume");
   const [preparationTask, setPreparationTask] = useState("resume");
+  const [confirmApply, setConfirmApply] = useState(false);
   useEffect(() => { setPreparing(searchParams.get("prepare") === "1" && (searchParams.get("task") || "resume") !== "resume"); setPreparationTask(searchParams.get("task") || "resume"); setCvAssetId(searchParams.get("cv") || ""); setCvOpen(searchParams.get("customize") === "1" || (searchParams.get("prepare") === "1" && (searchParams.get("task") || "resume") === "resume")); if (searchParams.get("customize") === "1") setPreparing(false); }, [routeJobId, searchParams]);
   const [feedback, setFeedback] = useState("");
   const [busyAction, setBusyAction] = useState("");
@@ -629,15 +632,19 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
   }
 
   async function markApplied() {
-    if (!selectedJob || selectedJob.userState === "applied") return;
+    if (!selectedJob) return false;
+    if (selectedJob.userState === "applied") return true;
     setBusyAction("applied");
     try {
       await request(`/personalized-jobs/${encodeURIComponent(selectedJob.id)}/applied`, { method: "POST", body: {} });
       setRawUserState(selectedJob.id, "applied");
       setFeedback("Marked as applied.");
       logPersonalizedEvent("application_marked_applied", { route: "/jobs", jobId: selectedJob.id, dataMode: personalizedDataMode });
+      setConfirmApply(false);
+      return true;
     } catch (error) {
       setFeedback(error?.message || "Unable to mark this job as applied.");
+      return false;
     } finally {
       setBusyAction("");
     }
@@ -764,6 +771,7 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
       return;
     }
     logPersonalizedEvent(selectedJob.applicationEntryKind === "direct_apply" ? "apply_link_opened" : "job_posting_opened_for_apply", { route: "/jobs", jobId: selectedJob.id, dataMode: personalizedDataMode });
+    if(selectedJob.userState !== 'applied') setConfirmApply(true);
   }
 
   function openNetwork() {
@@ -777,7 +785,8 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
       <div className="jobs-cv-layout"><div className="jobs-cv-main"><ReadableJob confirmations={cvConfirmations[cvOwnerKey] || {}} onConfirmations={value => setCvConfirmations(current => ({ ...current, [cvOwnerKey]: value }))} company={{ name: selectedJob.company, profile: selectedJob.companyProfile }} detailsLoaded={detailsLoaded} detailError={detailError} job={selectedJob} onHide={toggleHide} onImprove={openImproveResume} onPrepare={() => {setPreparing(false);setCvOpen(true);}} onReport={() => setReportOpen(true)} />
       {detailsLoaded ? <JobConnections job={selectedJob} request={request} /> : null}</div></div>
       {cvOpen ? <CvCustomization key={cvOwnerKey} job={selectedJob} userId={user?.user_id} request={request} initialConfirmations={cvConfirmations[cvOwnerKey] || {}} initialAssetId={cvAssetId} onClose={() => setCvOpen(false)} /> : null}
-      {preparing ? <ApplicationPreparation key={cvOwnerKey} job={selectedJob} userId={user?.user_id} request={request} initialTask={preparationTask} onClose={() => setPreparing(false)} onCustomize={id => {setCvAssetId(id || ""); setPreparing(false); setCvOpen(true);}} /> : null}
+      {preparing ? <ApplicationPreparation key={cvOwnerKey} job={selectedJob} userId={user?.user_id} request={request} initialTask={preparationTask} onApply={applyToJob} onClose={() => setPreparing(false)} onCustomize={id => {setCvAssetId(id || ""); setPreparing(false); setCvOpen(true);}} /> : null}
+      {confirmApply ? <ApplyConfirmation busy={busyAction === 'applied'} onClose={() => setConfirmApply(false)} onConfirm={markApplied}/> : null}
       {improveOpen ? <ImproveResumeReview job={selectedJob} onClose={() => setImproveOpen(false)} onCustomize={() => { setImproveOpen(false); setCvOpen(true); }} result={improveResult} /> : null}
     </div>
   </> : <div className="jobs-empty jobs-empty--detail"><Icon>work_off</Icon><strong>{detailError || (routeJobId ? "Loading job details" : "Select a job")}</strong><span>{detailError ? "Return to the job list and try again." : routeJobId ? "Runr is loading this job." : "Choose a role from the shortlist to see details."}</span></div>;
@@ -814,7 +823,7 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
     {!routeJobId && !external ? <AccountSetupPanel>
       {!external && !routeJobId && showFilterSets ? <SavedFiltersPanel onAdd={() => { setEditingFilterSet(null); setSaveFilterOnOpen(true); setFilterSection("Basic Job Criteria"); setFiltersOpen(true); }} activeId={activeFilterSetId} busy={filterSetsBusy || !filtersReady} error={filterSetsError} items={savedFilterSets} modified={Boolean(activeFilterSetId && JSON.stringify(toPersonalizedJobsFilterPayload(filters)) !== JSON.stringify(toPersonalizedJobsFilterPayload(filtersFromSavedSearch(savedFilterSets.find((item) => item.filter_set_id === activeFilterSetId)))))} onActivate={activateFilterSet} onEdit={item => { setEditingFilterSet(item); setSaveFilterOnOpen(true); setFilterSection("Basic Job Criteria"); setFiltersOpen(true); }} /> : null}
     </AccountSetupPanel> : null}
-    {routeJobId && selectedJob ? <CvTools onCustomize={() => setCvOpen(true)} onAnalyze={openImproveResume} onLetter={() => {setPreparationTask("letter"); setPreparing(true);}} /> : null}
+    {routeJobId && selectedJob ? <CvTools hasLetter={Boolean(readLetter(user?.user_id,selectedJob.id)?.text)} onCustomize={() => setCvOpen(true)} onAnalyze={openImproveResume} onLetter={() => {setPreparationTask("letter"); setPreparing(true);}} /> : null}
     <div className={["jobs-workspace", routeJobId ? "jobs-workspace--detail-only" : "jobs-workspace--cards-only", showMobileList ? "jobs-workspace--mobile-list" : "", isMobile && routeJobId ? "jobs-workspace--mobile-detail" : ""].join(" ")}>
       {!routeJobId ? <aside className="jobs-list-panel"><div className="jobs-list-panel__body" ref={listBodyRef}>{!canSearch ? <div className="jobs-empty"><Icon>work</Icon><strong>Choose a Job Function</strong><span>Select at least one Job Function to find relevant jobs.</span><button className="jobs-primary-button" onClick={() => { setFilterSection("Basic Job Criteria"); setFiltersOpen(true); }} type="button">Choose Job Function</button></div> : loading && !feed ? <div className="jobs-empty"><Icon>progress_activity</Icon><strong>Loading jobs</strong></div> : jobs.length ? <>{jobs.map((job) => <JobListCard isSaved={job.userState === "saved"} job={job} key={job.id} onSave={saveJob} onSelect={() => selectJob(job)} onPrepare={() => navigate(`${jobsPath}/${encodeURIComponent(job.id)}?prepare=1`, {state:{jobFilters:filters}})} selected={selectedJob?.id === job.id} />)}{feed?.next_cursor ? <><div aria-label="More jobs available" className="jobs-load-more-sentinel" ref={loadMoreSentinelRef} role="status">{loadingMore ? <><Icon>progress_activity</Icon>Loading more jobs...</> : null}</div><button className="jobs-load-more jobs-load-more--fallback" disabled={loadingMore} onClick={loadMore} type="button">{loadingMore ? "Loading..." : "Load more jobs"}</button></> : null}</> : <div className="jobs-empty"><Icon>search_off</Icon><strong>{external ? "Add your first job" : "No jobs match"}</strong><span>{external ? "Paste a job posting URL above." : "Clear a filter to see more roles."}</span>{!external ? <button className="jobs-outline-button" onClick={clearFilters} type="button">Clear filters</button> : null}</div>}</div></aside> : null}
       {routeJobId ? <section className="jobs-detail-panel">{detailContent}</section> : null}

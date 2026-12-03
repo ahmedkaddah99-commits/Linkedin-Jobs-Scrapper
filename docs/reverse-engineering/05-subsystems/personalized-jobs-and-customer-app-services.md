@@ -530,4 +530,10 @@ saved-search/query round trips.
 
 ## Jobright reference experience (2026-12-01)
 
+Applied history now projects catalog `applied` dispositions alongside existing
+application records. `DELETE /tracker/applied/bulk` hides owned history records
+without deleting jobs or artifacts; the old destructive endpoint is unchanged.
+The old tracker UI is replaced at `/tracker`. See
+[the 2026-12-03 evidence](../../reports/letters-applied-2026-12-03.md).
+
 GET /job-collections/saved paginates the account-owned saved collection. POST /job-discovery/interpret is Pro-gated and maps only whitelisted existing taxonomy values, returning criteria for review. GET/PUT /job-alerts persists opt-in preferences in a separate SQLite store. A bounded timer sends via configured TLS SMTP, deduplicates before delivery, records ambiguous sends without retry duplicates, and backs up state to seven private rotating object-storage snapshots with SHA256 readback. Signed unsubscribe requires confirmation or one-click POST. Sender remains pending until SMTP is configured. No main schema migration, acquisition or worker behavior changes. See [implementation and release evidence](../../reports/jobright-parity-2026-12-01.md).

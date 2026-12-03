@@ -5016,6 +5016,42 @@ class BackendApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertFalse(any(item["review_id"] == review_id for item in tracker_payload3.get("items", [])))
 
+    def test_applied_history_bulk_removes_only_owned_records_without_deleting_source_data(self):
+        ids = []
+        for title in ['First role', 'Second role']:
+            status, item = self._request('POST', '/tracker/manual', {'title':title,'company':'Example','tracker_status':'applied','application_date':'2026-12-03'})
+            self.assertEqual(status, 201)
+            ids.append(item['item']['review_id'])
+        status, _ = self._request('DELETE','/tracker/applied/bulk',{'review_ids':[ids[0],'external_not_owned']})
+        self.assertEqual(status,404)
+        status, before = self._request('GET','/tracker?view=board&explicit_only=true')
+        self.assertEqual({item['review_id'] for item in before['items']}, set(ids))
+        status, result = self._request('DELETE','/tracker/applied/bulk',{'review_ids':ids})
+        self.assertEqual(status,200)
+        self.assertEqual({item['review_id'] for item in result['deleted']},set(ids))
+        status, after = self._request('GET','/tracker?view=board&explicit_only=true')
+        self.assertEqual(after['items'],[])
+        stored = self.app.get_user(self.user.user_id).metadata['external_tracker_applications']
+        self.assertEqual(len(stored),2)
+        self.assertTrue(all(item['applied_history_hidden'] for item in stored))
+
+    def test_applied_history_projects_catalog_jobs_and_persists_status_and_removal(self):
+        store = self.app.repositories.personalized_jobs_store
+        with patch.object(store,'list_dispositions',return_value={'catalog_job':{'applied_at':'2026-12-03T10:00:00Z'}}), patch.object(type(self.app),'get_personalized_job_detail',return_value={'title':'Catalog role','company':{'name':'Example'},'location':'Berlin'}):
+            status, listed = self._request('GET','/tracker?view=board&explicit_only=true')
+            self.assertEqual(status,200)
+            row = listed['items'][0]
+            self.assertEqual(row['job_workspace_url'],'/jobs/catalog_job')
+            status, _ = self._request('PUT',f"/tracker/{row['review_id']}",{'tracker_status':'offer'})
+            self.assertEqual(status,200)
+            status, listed = self._request('GET','/tracker?view=board&explicit_only=true')
+            self.assertEqual(listed['items'][0]['tracker_status'],'offer')
+            self.assertEqual(len(listed['items']),1)
+            status, _ = self._request('DELETE','/tracker/applied/bulk',{'review_ids':[row['review_id']]})
+            self.assertEqual(status,200)
+            status, listed = self._request('GET','/tracker?view=board&explicit_only=true')
+            self.assertEqual(listed['items'],[])
+
     def test_tracker_bulk_delete_only_removes_not_applied_jobs(self):
         status, run_payload = self._request(
             "POST",

@@ -20,7 +20,7 @@ _active: set[str] = set()
 
 
 def register_routes(registry: RouteRegistry) -> None:
-    for action in ("analyze", "generate", "letter", "answer", "assistant"):
+    for action in ("analyze", "generate", "letter", "letter-export", "answer", "assistant"):
         registry.exact("POST", ("cv-customization", action), _handle, auth_required=True,
                        name=f"cv_customization.{action}")
     for action in ("quality", "quality-ai", "repair", "versions", "save", "export"):
@@ -103,7 +103,7 @@ def _handle(context: ApiRouteContext) -> None:
     preview_allowed = (user.user_id == os.getenv("CV_CUSTOMIZATION_PREVIEW_USER_ID", "")
                        and str(payload.get("job_id") or "") == os.getenv("CV_CUSTOMIZATION_PREVIEW_JOB_ID", "")
                        and bool(os.getenv("CV_CUSTOMIZATION_PREVIEW_JOB_ID")))
-    if action != "analyze" and not preview_allowed and not has_runr_pro_access(context.application.get_user_plan_id(user.user_id)):
+    if action not in {"analyze", "letter-export"} and not preview_allowed and not has_runr_pro_access(context.application.get_user_plan_id(user.user_id)):
         context.send_error(403, "runr_pro_required", "AI application preparation is included in Runr Sprint."); return
     try:
         asset = _get_candidate_asset_by_id(user, str(payload.get("asset_id") or ""))
@@ -125,8 +125,12 @@ def _handle(context: ApiRouteContext) -> None:
                 context.send_error(429, "cv_request_in_progress", "Your CV request is already running. Please wait."); return
             _active.add(user.user_id)
         try:
+            if action == "letter-export":
+                from backend.profiles.job_preparation import export_letter
+                context.send_json(export_letter(payload.get("text"), payload.get("format"), cv.get("name") or "Candidate"))
+                return
             if action in {"letter", "answer", "assistant"}:
-                result = prepare_text(cv, job, action, payload.get("question", ""))
+                result = prepare_text(cv, job, action, payload.get("question", ""), payload.get("current_text", ""))
                 context.send_json({**result, "job_id": str(payload.get("job_id")), "revision": editor["revision"]})
                 return
             requirements = cached[1] if cached else analyze(cv, job)

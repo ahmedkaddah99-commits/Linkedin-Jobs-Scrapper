@@ -113,6 +113,27 @@ def main():
             results['cv_export_' + format] = 'passed'
         # Use the already observed public job; no acquisition or model call occurs.
         job_id = 'canonical_job_8216ec3b85834660a259a07484a5d79d'
+        letter = 'Dear Hiring Team,\n\nI am applying with experience in reporting improvements.\n\nRelease Probe'
+        for format in ('docx', 'pdf'):
+            status, data = request('POST', '/cv-customization/letter-export', {**payload,'job_id':job_id,'text':letter,'format':format})
+            assert status == 200 and base64.b64decode(data['data_base64']).startswith(b'%PDF-' if format == 'pdf' else b'PK'), ('letter-export',format,status,data.get('error'))
+            results['letter_export_' + format] = 'passed'
+        status, _ = request('POST','/cv-customization/letter',{**payload,'job_id':job_id})
+        assert status == 403, ('letter-paid-boundary',status)
+        applied_ids = []
+        for title in ('First application probe','Second application probe'):
+            status, data = request('POST','/tracker/manual',{'title':title,'company':'Release Probe','tracker_status':'applied','application_date':'2026-12-03'})
+            assert status == 201 and data.get('item'), ('applied-create',status)
+            applied_ids.append(data['item']['review_id'])
+        status, data = request('GET','/tracker?view=board&explicit_only=true')
+        assert status == 200 and {row['review_id'] for row in data['items']} == set(applied_ids), ('applied-list',status)
+        status, data = request('PUT','/tracker/' + applied_ids[0],{'tracker_status':'offer'})
+        assert status == 200 and data.get('tracker_status') == 'offer', ('applied-status',status)
+        status, data = request('DELETE','/tracker/applied/bulk',{'review_ids':applied_ids})
+        assert status == 200 and len(data.get('deleted',[])) == 2, ('applied-bulk',status)
+        status, data = request('GET','/tracker?view=board&explicit_only=true')
+        assert status == 200 and not data['items'], ('applied-remove-readback',status)
+        results['applied_history_two_rows_status_and_removal'] = 'passed'
         status, data = request('POST','/cv-customization/save',{**payload,'job_id':job_id,'style':{'font':'sans','accent':'#164e63'}})
         assert status == 200 and data.get('asset_id') != asset['asset_id'], ('cv-save',status,data.get('error'))
         status, versions = request('POST','/cv-customization/versions',{**payload,'job_id':job_id})

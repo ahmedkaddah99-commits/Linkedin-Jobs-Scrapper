@@ -1010,3 +1010,8 @@ Jobright runtime evidence separates its server-side LinkedIn URL refresh from
 Runr's extension-driven private network import. Runr labels the latter Import
 connections/Sync connections, and URL saves never claim a network refresh.
 See [the investigation](../../reports/linkedin-refresh-2026-12-03.md).
+
+The `/tracker` route now renders compact Applied history. The old board/insights
+UI is retired; existing application records and documents are retained. Cover
+letters use a right drawer with rewrite, editing, exports and device-local drafts.
+See [runtime evidence and verification](../../reports/letters-applied-2026-12-03.md).

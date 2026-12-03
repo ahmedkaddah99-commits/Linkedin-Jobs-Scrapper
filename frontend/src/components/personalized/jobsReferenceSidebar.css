@@ -55,3 +55,4 @@
   .jobs-experience--recommendations .jobs-search-bar__actions{grid-column:1/-1;grid-row:2}
 }
 @media(max-width:767px){.runr-all-filters>header{flex-wrap:wrap;gap:8px}.runr-all-filters>header>.runr-filter-count{margin-left:auto}.jobs-search-bar__actions>.jobs-sort-select{margin-left:auto}}
+.jobs-setup-checklist details>summary>span{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;padding:0;width:16px;height:16px;min-width:16px;line-height:1;font-family:Inter,Arial,sans-serif;font-size:10px;font-weight:400;text-align:center;font-variant-numeric:tabular-nums;vertical-align:middle}

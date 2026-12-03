@@ -3563,6 +3563,8 @@ def _collect_tracker_entries(
             if selected_review_id and str(review.review_id) != selected_review_id:
                 continue
             review_meta = dict(review.metadata or {})
+            if review_meta.get('applied_history_hidden'):
+                continue
             raw_tracker_status = str(review_meta.get("tracker_status") or "")
             email_confirmed = bool(review_meta.get("email_confirmed") or False)
             # Include if approved decision OR has any tracker status already set.
@@ -3663,7 +3665,12 @@ def _collect_tracker_entries(
             if posting_url:
                 entries_by_posting_url[posting_url] = len(entries)
             entries.append(entry)
-    for external in _load_external_tracker_applications(user):
+    from backend.profiles.applied_history import application_records
+    for external in application_records(application, user, _load_external_tracker_applications(user)):
+        if selected_review_id and str(external.get('review_id') or external.get('application_id')) != selected_review_id:
+            continue
+        if external.get('applied_history_hidden'):
+            continue
         raw_tracker_status = str(external.get("tracker_status") or "")
         email_confirmed = bool(external.get("email_confirmed") or False)
         application_status = normalize_application_status(
@@ -3720,6 +3727,10 @@ def _collect_tracker_entries(
                 else "Manual"
             ),
             "external_application": True,
+            "job_workspace_url": str(external.get('job_workspace_url') or ''),
+            "company_logo_url": str(external.get('company_logo_url') or ''),
+            "work_arrangement": str(external.get('work_arrangement') or ''),
+            "salary": external.get('salary'),
             "gmail_detection": dict(external.get("gmail_detection") or {}),
             "application_requirements": _application_requirement_status({}, documents=list(standard_documents)) if include_resource_details else {},
             "application_warnings": [],
@@ -4182,7 +4193,9 @@ def _upsert_external_tracker_application_from_detection(applications: list[dict]
 
 
 def _update_external_tracker_application(application, user, application_id: str, payload: dict) -> tuple[object, dict]:
-    applications = _load_external_tracker_applications(user)
+    from backend.profiles.applied_history import application_records
+    user = application.get_user(user.user_id)
+    applications = application_records(application, user, _load_external_tracker_applications(user))
     for index, item in enumerate(applications):
         if str(item.get("application_id") or "") != application_id:
             continue

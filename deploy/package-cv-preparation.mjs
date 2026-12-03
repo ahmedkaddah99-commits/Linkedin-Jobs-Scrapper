@@ -12,7 +12,8 @@ if (run('git', ['status', '--porcelain', '--untracked-files=no'], { encoding: 'u
 const commit = run('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 const branch = run('git', ['branch', '--show-current'], { encoding: 'utf8' }).trim();
 const apiFiles = ['backend/api/server.py', 'backend/api/routes/job_cv_customization.py', 'backend/profiles/job_cv_customization.py', 'backend/profiles/cv_preparation.py', 'backend/profiles/cv_editor.py', 'backend/storage/s3.py', 'backend/config/plans.py', 'backend/config/env_schema.py', 'backend/api/routes/admin.py', 'backend/api/routes/assisted_apply_packages.py', 'backend/api/routes/job_discovery.py', 'backend/application/personalized_jobs_service.py', 'backend/application/personalized_jobs_intelligence.py',
-  'frontend/scripts/render-preparation-pdf.mjs', 'frontend/src/lib/cvExport.js', 'frontend/src/lib/cvTextFormatting.js'];
+  'backend/api/routes/tracker.py', 'backend/profiles/job_preparation.py', 'backend/profiles/applied_history.py',
+  'frontend/scripts/render-preparation-pdf.mjs', 'frontend/src/lib/cvExport.js', 'frontend/src/lib/cvTextFormatting.js', 'frontend/src/lib/letterExport.js'];
 const probe = `import hashlib,json,subprocess
 from pathlib import Path
 root=Path(subprocess.check_output(['systemctl','show','runr-api-candidate.service','-p','WorkingDirectory','--value'],text=True).strip())

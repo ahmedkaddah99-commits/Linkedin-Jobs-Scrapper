@@ -33,27 +33,18 @@ test('job cards show clean facts and honest partial coverage at both widths',asy
   await page.screenshot({path:`test-results/parity-feed-${test.info().project.name}.png`,fullPage:true});
 });
 
-test('preparation retains job and owned resume revision, then reopens the edited draft',async({page}) => {
-  await page.route('**/v1/cv-customization/letter',async route => {
-    expect(route.request().postDataJSON()).toEqual({asset_id:'owned',revision:7,job_id:'parity-job',question:''});
-    await route.fulfill({json:{text:'A grounded cover letter.',evidence:['SQL']}});
-  });
-  await page.goto('/jobs');
-  await page.getByRole('button',{name:'Prepare application',exact:true}).click();
-  const modal = page.getByRole('dialog',{name:'Product Manager'});
-  await expect(modal).toBeVisible();
-  await modal.getByRole('button',{name:'Cover letter',exact:true}).click();
-  await modal.getByRole('combobox',{name:'Source resume'}).selectOption('owned');
-  await modal.getByRole('button',{name:'Create cover letter',exact:true}).click();
-  await expect(modal.getByRole('textbox',{name:'Review and edit'})).toHaveValue('A grounded cover letter.');
-  await modal.getByRole('textbox',{name:'Review and edit'}).fill('My reviewed letter.');
-  await page.keyboard.press('Escape');
-  await expect(modal).toHaveCount(0);
-  await page.getByRole('button',{name:'Build cover letter',exact:false}).click();
-  await expect(modal.getByRole('textbox',{name:'Review and edit'})).toHaveValue('My reviewed letter.');
-  await page.screenshot({path:`test-results/parity-letter-${test.info().project.name}.png`,fullPage:true});
+test('previous preparation drafts reopen in the cover-letter drawer without regeneration',async({page}) => {
+  let generated = 0;
+  await page.route('**/v1/cv-customization/letter',async route => {generated++;await route.fulfill({json:{text:'New draft'}});});
+  await page.addInitScript(() => localStorage.setItem('runr.preparation.v1:e2e-user:parity-job',JSON.stringify({assetId:'owned',drafts:{letter:{text:'My previously reviewed letter.'}}})));
+  await page.goto('/jobs/parity-job');
+  await page.getByRole('button',{name:/View cover letter/}).click();
+  const drawer = page.getByRole('dialog',{name:'View Your Cover Letter'});
+  await expect(drawer.getByRole('textbox',{name:'Cover letter text',exact:true})).toHaveValue('My previously reviewed letter.');
+  expect(generated).toBe(0);
+  await drawer.getByRole('button',{name:'Close cover letter'}).click();
+  await expect(drawer).toHaveCount(0);
 });
-
 test('missing employer information and editable experience have different recovery paths',async({page}) => {
   await page.goto('/jobs/parity-job');
   await page.locator('.profile-job-match').getByText('Experience Level',{exact:true}).click();
