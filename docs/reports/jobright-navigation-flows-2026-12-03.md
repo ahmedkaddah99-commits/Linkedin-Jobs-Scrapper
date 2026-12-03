@@ -36,6 +36,26 @@ and two-row filters were visually reviewed. The initial row-test attempt ran
 before React mounted its controls; adding an explicit eight-filter wait resolved
 that test race. No application behavior was changed to satisfy that race.
 
+Deployed follow-up code: `28e056dfe89e77f641572df3c10da2577a26fa4a`, pushed
+to the implementation branch and served from
+`/srv/runr/releases/guidance-art-28e056df/frontend/dist`. The public release
+endpoint confirms that SHA and the source branch. Final unit/lint/build checks
+passed (212 unit tests). The deployed package SHA-256 is
+`b92e8a3a8ef8603a3d1d78e43b4ef936dce05503bccee22eaac0b2fa6539d0e8`.
+
+Live signed-in Runner verification confirmed exactly two filter rows, with top
+coordinates 80px and 120px, at all four desktop widths and no horizontal page
+overflow. All 13 artwork assets return HTTP 200 and match the recorded content
+hashes after normalizing SVG line endings; PNG/JPG bytes match exactly. Autofill
+renders at 432×344 on desktop. Introduction icons, Hidden Jobs preview and
+Messages illustration load; Escape/close dismissal works. At 390px mobile the
+Autofill dialog and image fit without internal horizontal overflow and close
+normally. No browser page errors were recorded. The paid live account does not
+exercise the free-plan Explore promotion; that path remains covered locally.
+Runner was restored to Explore, and viewport overrides were cleared in both
+existing tabs. Receipt: `artwork-deployment-verification.json` in the sibling
+evidence directory, with `live-two-row-filters-*.png` and `live-reference-*.png`.
+
 Implementation checkout: `runr-profile-jobright-20261202`, branch
 `feature/profile-jobright-20261202`. The older shared acquisition checkout was
 left untouched. The frontend implementation was committed, pushed and deployed
