@@ -2,7 +2,8 @@
 
 Implementation checkout: `runr-profile-jobright-20261202`, branch
 `feature/profile-jobright-20261202`. The older shared acquisition checkout was
-left untouched. This is a local frontend implementation, not a deployment.
+left untouched. The frontend implementation was committed, pushed and deployed
+on December 3, 2026 as `6cc7108b88cc5050756f630dfc471958e7d6981c`.
 
 ## Evidence and scope
 
@@ -105,8 +106,9 @@ plans; contextual promotion backtracking; actual Autofill destinations; alert-ta
 navigation; feedback download; walkthrough steps/destinations; source-filter
 activation; and checkout offer/error handling. Screenshots are retained with the
 sibling evidence folder. Live Runner was inspected through REA before changes;
-the new implementation has not been deployed or verified against production
-billing, email delivery or a real extension installation.
+the deployed implementation was subsequently checked in the existing signed-in
+Edge Runner tab. Live payment, email delivery and real extension installation
+were not performed.
 
 Final results: 212 frontend unit tests passed; ESLint and Vite build passed;
 28 browser tests passed (16 guidance checks and 12 existing sidebar/external-job
@@ -116,9 +118,46 @@ contract also passed. Search placement is asserted inside the top header, direct
 The existing Edge Runner tab additionally showed the local search ribbon,
 first-Explore announcement and plan overlay with mocked APIs. It was restored to
 `https://app.userunr.com/explore`. Its screenshots and `verification.json` are in
-the sibling evidence directory. These checks do not establish a deployed change.
+the sibling evidence directory. These initial local checks are distinct from the
+deployment verification below.
 
 A broader attempted run exposed obsolete company-card/filter and settings tests
 expecting the former controls. Its interrupted logs are retained; no full legacy
 browser-suite pass is claimed. Final successful logs are `final-check.log`,
 `verified-browser-tests.log` and `final-production-contract.log`.
+
+## Deployment and live verification
+
+Code commit `6cc7108b88cc5050756f630dfc471958e7d6981c` is pushed to
+`origin/feature/profile-jobright-20261202`. The frontend-only release at
+`/srv/runr/releases/header-flows-6cc7108b/frontend/dist` was activated through
+the existing deployment script's lock, build checks, nginx validation and public
+release convergence check. The package includes frontend imports from
+`docs/legal` and `backend/domain`; early incomplete packages failed before any
+live switch. Package SHA-256:
+`746a03946fc9d4f794d436a385c271432b93e9abac984eafdb341ef0d84fd01a`.
+The public release endpoint confirms the code SHA. Its branch label retains the
+older deployment script's release naming; the source branch is recorded above.
+The API still runs from the preceding `jobright-parity-39683a2166f6` release.
+
+At 06:01 CET, the existing Edge Runner tab verified the following against real
+production APIs: desktop search directly before the Sprint action on the same
+line; Nordex Group autocomplete and employer-filtered feed (HTTP 200); actual
+plan offers; dismissal retaining employer selection and route; Help replay of
+the assistant introduction; Escape dismissal; walkthrough Next; Autofill store
+and setup links; Messages opening the actual alert preferences; feedback draft
+disclosure; and paid Explore plan opening without losing the prompt. Mobile
+390px checks verified the search stays inside the header, plans open and close,
+and the page has no horizontal overflow. No browser page errors were recorded.
+Screenshots were visually reviewed. The browser was restored to its original
+dimensions and Explore, with temporary search text cleared.
+
+The retained receipt is `deployment-verification.json`, with screenshots
+`deployed-header-desktop.png` and `deployed-header-mobile.png` in the sibling
+evidence directory. These final live checks used independent Playwright over
+the same Edge CDP connection after REA capture cleanup stopped working; they are
+not represented as REA captures. First-visit and free-plan branches were tested
+locally, rather than with a new production account. No purchase or subscription
+change was made. Alert settings explicitly reports sender configuration pending;
+email delivery remains unverified. Store destinations were checked without
+installing the extension. Reference-only uncertainties remain listed above.
