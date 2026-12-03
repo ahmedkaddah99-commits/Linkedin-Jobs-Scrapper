@@ -24,6 +24,25 @@ the draft count changes from 42 to 17, results remain unchanged until Confirm,
 and the count disappears when selection closes. Laptop screenshots were visually
 reviewed with the compact rail, inline sorting and no feed-count row.
 
+Deployed and pushed code: `c89ec26c7c5abc243c4d7d87b739e2970a7eec8b`, served
+from `/srv/runr/releases/compact-layout-c89ec26c/frontend/dist`; the public release
+endpoint confirms the SHA. Package SHA-256:
+`a8e22c83cfb1837b03f27414c3d7563374840bf538d9afd73d7c039e71f54dd4`.
+Live 1366×768 verification measures sidebar width reduced from 240px to 72px,
+toolbar height from 104px to 92px, and first card top from 212px to 156px (56px
+recovered vertically). Manual expansion works. Automatic rail behavior and two
+filter rows were checked at 1280×800, 1440×900, 1920×1080 and 1920×720 after the
+existing layout transition settles. No persistent horizontal overflow occurred.
+
+The real filter preview returned 64 jobs, then 6 for an unconfirmed Past 24 hours
+draft (HTTP 200). Escape preserved the original Date Posted selection and feed;
+no applied-feed request was made for that draft. All Filters then showed the
+original 64 count. Mobile retains a 240px drawer, and its filter dialog fits the
+viewport with a visible count. No page errors were recorded. The browser remains
+on the user's original Jobs route with viewport overrides cleared. Evidence:
+`compact-layout-deployment-verification.json` and `live-compact-*.png` in the
+sibling evidence directory.
+
 ## Owner follow-up: reference artwork and two-row filters
 
 The owner requested the same reference imagery temporarily, to be replaced with
