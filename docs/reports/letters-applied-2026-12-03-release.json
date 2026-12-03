@@ -1,0 +1,16 @@
+{
+  "state": "verified",
+  "commit": "af037af0b07104106be5f8ae41cdfa91db7f4ff2",
+  "runtime_base": "/srv/runr/releases/jobright-parity-39683a2166f6",
+  "runtime": "/srv/runr/releases/jobright-parity-af037af0b071",
+  "frontend": "/srv/runr/releases/jobright-parity-af037af0b071/frontend/dist",
+  "public": {
+    "schema_version": "runr.release.v1",
+    "service": "frontend",
+    "branch": "feature/profile-jobright-20261202",
+    "commit": "af037af0b07104106be5f8ae41cdfa91db7f4ff2",
+    "contract_version": "runr-contract-v1",
+    "generated_at": "2026-12-03T17:59:37.488Z"
+  },
+  "smtp_configured": false
+}

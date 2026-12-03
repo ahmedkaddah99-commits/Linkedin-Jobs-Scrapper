@@ -54,3 +54,14 @@ def test_letter_word_export_preserves_the_reviewed_text():
     document = Document(io.BytesIO(base64.b64decode(result['data_base64'])))
     assert '\n\n'.join(paragraph.text for paragraph in document.paragraphs) == text
     assert result['filename'] == 'Alex-Cover-Letter.docx'
+
+
+def test_incomplete_rewrite_is_retried_once_with_the_same_grounding_rules():
+    valid = {'text':'I built onboarding for 12 teams.', 'evidence':['Built an onboarding flow for 12 teams.']}
+    with patch('backend.profiles.job_preparation.ask_json', side_effect=[{'text':'Changed opening.'}, valid]) as provider:
+        result = prepare_text(CV, JOB, 'letter', 'Improve the opening paragraph', 'Original full letter.')
+        assert result['text'] == valid['text'] and provider.call_count == 2
+        assert 'COMPLETE letter' in provider.call_args.args[0]
+    with patch('backend.profiles.job_preparation.ask_json', return_value={'text':'Missing evidence'}) as provider:
+        with pytest.raises(GenerationUnavailable): prepare_text(CV, JOB, 'letter')
+        assert provider.call_count == 2

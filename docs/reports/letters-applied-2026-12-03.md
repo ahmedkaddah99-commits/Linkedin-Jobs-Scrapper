@@ -76,3 +76,20 @@ An initial geometry check ran before lazy-route mounting; waiting for the
 checklist resolved the test race. Browser AI/export responses are fixtures.
 Release smoke additionally checks actual PDF/DOCX rendering and temporary-account
 API persistence before and after cutover. Live receipt follows after activation.
+
+## First live verification
+
+`af037af0b07104106be5f8ae41cdfa91db7f4ff2` deployed and passed both staging
+and public authenticated smoke checks. The existing Edge session displayed five
+real applications, no old tracker heading, and three 16px checklist circles with
+zero horizontal/vertical text-center error. Laptop sidebar compacting, header
+search/upgrade and removal of the extra job-count row were confirmed.
+
+Real cover-letter generation from an existing owned baseline CV returned HTTP
+200 in 7.9 seconds. A subsequent opening-paragraph rewrite returned incomplete
+provider JSON without required evidence. The original letter remained intact.
+The follow-up requires complete-letter text and evidence even for rewrites, and
+retries incomplete JSON once under the same grounding checks. Invalid evidence
+and unsupported claims still fail; no fabricated evidence is substituted. A
+regression covers one repair attempt and the hard two-attempt bound. Provider
+errors no longer display an unrelated upgrade link. Final receipt follows.
