@@ -93,3 +93,10 @@ retries incomplete JSON once under the same grounding checks. Invalid evidence
 and unsupported claims still fail; no fabricated evidence is substituted. A
 regression covers one repair attempt and the hard two-attempt bound. Provider
 errors no longer display an unrelated upgrade link. Final receipt follows.
+
+The deployed correction (`c8dcfb41dc0e5c8b2d9ee16a282a0348dd67a05c`) passed
+staging and public smoke again. A real rewrite then returned HTTP 200, a complete
+2,970-character letter and eight supporting quotes. Actual UI PDF and Word
+downloads succeeded; Word text exactly matched the reviewed text. A separate
+desktop/mobile regression verifies rewrite controls remain disabled until a
+saved letter's owned resume revision has loaded, preventing an early no-op click.

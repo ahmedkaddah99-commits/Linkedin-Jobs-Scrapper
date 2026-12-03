@@ -94,3 +94,18 @@ test('setup numbers are centered and Apply records only after explicit confirmat
   await expect(page.getByRole('button',{name:'Already applied',exact:true})).toBeDisabled();
   expect(state.writes).toHaveLength(1);
 });
+
+test('saved-letter rewrite actions wait for the owned resume revision',async({page})=>{
+  await fixtures(page);
+  let pendingEditor;
+  await page.route('**/v1/documents/assets/owned/editor',route=>{pendingEditor=route;});
+  await page.addInitScript(()=>localStorage.setItem('runr.cover-letter.v1:e2e-user:letter-job',JSON.stringify({assetId:'owned',text:'Saved reviewed letter.'})));
+  await page.goto('/jobs/letter-job');
+  await page.getByRole('button',{name:/View cover letter/}).click();
+  await page.getByRole('button',{name:'AI Rewrite',exact:true}).click();
+  const suggestion=page.getByRole('button',{name:'Improve the opening paragraph',exact:true});
+  await expect(suggestion).toBeDisabled();
+  await expect.poll(()=>Boolean(pendingEditor)).toBe(true);
+  await pendingEditor.fulfill({json:{editor:{revision:7,profile:{name:'Example Candidate'}}}});
+  await expect(suggestion).toBeEnabled();
+});
