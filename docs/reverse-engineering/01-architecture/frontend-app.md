@@ -4,6 +4,18 @@
 
 ## Navigation guidance and upgrade surfaces (2026-12-03)
 
+Owner follow-up: temporary reference artwork is bundled locally under
+`frontend/public/images/reference-guidance`, with upstream URLs and SHA-256
+hashes in `sources.json`. `GuidanceArtwork` centralizes its use for later Runr
+replacement. Autofill and Hidden Jobs use the observed image files, Messages
+uses the original empty-state illustration, and Sprint uses the original
+lightning mark and promotion effects. The introduction uses matching sprite
+symbols. These are temporary visual assets, not a change to feature entitlements.
+Desktop quick filters occupy two rows including actions: narrower desktop widths
+place the final two quick filters beside the actions on row two; wide desktop
+uses all eight quick filters above the action row. Full names remain accessible
+through button labels and titles; mobile retains wrapping.
+
 The reference-layout shell now owns `ProductGuidance`, providing a first-Explore
 announcement, explicit page walkthroughs, Autofill promotion, Messages & updates,
 feedback-file preparation, and API-backed plan comparison. Help can reopen the

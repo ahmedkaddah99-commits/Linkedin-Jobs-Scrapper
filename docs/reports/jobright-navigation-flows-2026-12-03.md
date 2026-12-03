@@ -1,5 +1,41 @@
 # Jobright navigation and Runner guidance — December 3, 2026
 
+## Owner follow-up: reference artwork and two-row filters
+
+The owner requested the same reference imagery temporarily, to be replaced with
+Runr artwork before launch. The original observed Autofill PNG, Hidden Jobs JPG,
+Messages empty-state SVG, header lightning SVG and Explore promotion image/effect
+assets are bundled locally in `frontend/public/images/reference-guidance`.
+`sources.json` records upstream URLs and SHA-256 hashes. Four matching symbols
+were extracted from the reference icon sprite for the introduction. The symbol
+choices match the supplied screenshot; a fresh announcement could not be opened
+in the current reference session. `GuidanceArtwork` centralizes the asset path
+and Sprint composition so replacement does not require changing destinations.
+
+The reference Autofill modal measures 480px wide with a 432×344 image and 24px
+horizontal content padding; Runner now uses those image dimensions and placement.
+Hidden Jobs uses the 432×216 preview. Original preview imagery remains clearly
+illustrative, while Runr's existing free-filter behavior and application review
+requirements remain intact. Messages uses the reference 88×88 empty illustration.
+No live job inventory, product entitlements or reference-brand copy is inferred
+from these temporary images. Exact animation timing was not recovered.
+
+The three-row filter problem came from wrapping eight quick filters above an
+independent action row. The desktop layout now reserves two rows: at narrower
+desktop widths the final two filters share the second row with the actions; at
+wide desktop widths all eight filters sit above the action row. Long labels can
+truncate, retaining full accessible names and tooltips. Mobile still wraps.
+Browser checks measure rows at 1280, 1440, 1600 and 1920px and open the final
+Years of Experience filter at each width, alongside checks for loaded local
+artwork and the existing guidance interactions.
+
+Follow-up verification: 19 guidance browser tests passed; the desktop-only row
+test is intentionally skipped in the mobile project. The row test passes at all
+four desktop widths. Desktop screenshots of the announcement, Autofill promotion
+and two-row filters were visually reviewed. The initial row-test attempt ran
+before React mounted its controls; adding an explicit eight-filter wait resolved
+that test race. No application behavior was changed to satisfy that race.
+
 Implementation checkout: `runr-profile-jobright-20261202`, branch
 `feature/profile-jobright-20261202`. The older shared acquisition checkout was
 left untouched. The frontend implementation was committed, pushed and deployed

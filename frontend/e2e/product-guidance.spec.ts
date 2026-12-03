@@ -157,3 +157,38 @@ test('Hidden Jobs explains the free filter and enables it only after the CTA', a
   await hidden.click(); await expect(hidden).toHaveAttribute('aria-pressed','false');
   await hidden.click(); await expect(modal).toHaveCount(0);
 });
+
+test('desktop filters use two rows at common widths and the final filter stays usable', async ({page}, info) => {
+  test.skip(info.project.name.includes('mobile'), 'Desktop row layout; mobile keeps wrapped controls.');
+  await page.goto('/jobs');
+  await expect(page.locator('.jobs-quick-filter > button')).toHaveCount(8);
+  for (const width of [1280, 1440, 1600, 1920]) {
+    await page.setViewportSize({width,height:1000});
+    const region = page.getByRole('region',{name:'Job search filters'});
+    const rows = await region.locator('.jobs-quick-filter > button, .jobs-search-bar__actions > .jobs-filter-pill').evaluateAll(nodes => [...new Set(nodes.map(el => Math.round(el.getBoundingClientRect().top)))]);
+    expect(rows.length, `Filter rows at ${width}px`).toBe(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({path:`test-results/two-row-filters-${width}.png`});
+    await region.getByRole('button',{name:'Years of Experience: Years of Experience',exact:true}).click();
+    await expect(region.getByRole('group',{name:'Years of Experience',exact:true})).toBeVisible();
+    await page.keyboard.press('Escape');
+  }
+});
+
+test('matching promotion artwork loads locally in the announcement, Autofill and source guide', async ({page}) => {
+  await page.goto('/jobs');
+  await expect(page.locator('.runr-upgrade-action img')).toHaveAttribute('src','/images/reference-guidance/sprint.svg');
+  await page.getByRole('button',{name:'Help and walkthroughs'}).click();
+  await page.getByRole('button',{name:'Meet the Runr assistant',exact:true}).click();
+  await expect.poll(() => page.getByRole('dialog').locator('.runr-guidance__feature-icon').evaluateAll(images => images.filter(img => img.complete && img.naturalWidth > 0).length)).toBe(4);
+  await page.keyboard.press('Escape');
+  await (await navigation(page)).getByRole('button',{name:/Smart Job Autofill/}).click();
+  const autofill = page.getByRole('img',{name:'Application autofill preview'});
+  await expect.poll(() => autofill.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
+  await page.screenshot({path:`test-results/reference-autofill-${page.viewportSize().width}.png`});
+  await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'Hidden Jobs',exact:true}).click();
+  const preview = page.getByRole('img',{name:'Illustrative employer-job preview'});
+  await expect.poll(() => preview.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
+  await expect(page.getByRole('dialog')).toContainText('available on every Runr plan');
+});

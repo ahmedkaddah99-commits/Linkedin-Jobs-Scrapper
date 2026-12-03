@@ -20,3 +20,23 @@
 .jobs-experience--recommendations .jobs-workspace{background:transparent!important;border:0!important;box-shadow:none}.jobs-experience--recommendations .jobs-list-panel__header{min-height:28px}.jobs-experience--recommendations .jobs-list-panel__body{background:transparent!important}
 @media(min-width:1051px){.explore-page:has(.explore-linkedin-card){display:grid;grid-template-columns:minmax(0,1fr) 348px;gap:24px;align-items:start}.explore-page:has(.explore-linkedin-card)>header{grid-column:1/-1}.explore-page>.explore-linkedin-card{grid-column:2;grid-row:2;width:100%;margin:0}.explore-page:has(.explore-linkedin-card)>.explore-prompt{grid-column:1;grid-row:2;margin-top:7vh;max-width:850px;min-width:0}.explore-page:has(.explore-linkedin-card)>.explore-history{grid-column:1/-1}}
 .jobs-experience--recommendations .jobs-list-panel__header{min-height:44px!important}
+
+/* Keep the quick filters and their actions to two desktop rows. At narrower
+   desktop widths the final two filters share the second row with the actions. */
+@media(min-width:901px) and (max-width:1599px){
+  .jobs-experience--recommendations>.jobs-search-bar{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px}
+  .jobs-experience--recommendations .jobs-search-bar__filters{display:contents}
+  .jobs-experience--recommendations .jobs-quick-filter{grid-column:span 2;min-width:0}
+  .jobs-experience--recommendations .jobs-quick-filter:nth-child(n+7){grid-column:span 3;grid-row:2}
+  .jobs-experience--recommendations .jobs-search-bar__actions{grid-column:7/-1;grid-row:2;margin:0;flex-wrap:nowrap;min-width:0}
+  .jobs-experience--recommendations .jobs-quick-filter>.jobs-filter-pill{width:100%;max-width:100%;min-width:0;justify-content:space-between}
+  .jobs-experience--recommendations .jobs-filter-pill__label{min-width:0}
+  .jobs-experience--recommendations .jobs-filter-pill__count{font-size:11px}
+  .jobs-experience--recommendations .jobs-search-link--muted{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+@media(min-width:1600px){
+  .jobs-experience--recommendations .jobs-search-bar__filters{flex-wrap:nowrap}
+  .jobs-experience--recommendations .jobs-quick-filter{min-width:0;flex:0 1 auto}
+  .jobs-experience--recommendations .jobs-quick-filter>.jobs-filter-pill{max-width:100%;min-width:0}
+  .jobs-experience--recommendations .jobs-filter-pill__label{min-width:0}
+}

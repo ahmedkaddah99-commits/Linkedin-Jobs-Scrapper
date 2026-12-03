@@ -14,3 +14,36 @@
 .reference-top-header .runr-upgrade-action>.material-symbols-outlined{display:grid;place-items:center;border-radius:50%;background:#00a9b5;color:white;width:24px;height:24px;font-size:20px}
 @media(max-width:1300px){.reference-top-header .runr-upgrade-detail{display:none}}
 @media(max-width:767px){.reference-header-actions{flex-wrap:wrap;gap:8px}.reference-header-search{order:3;flex:1 0 100%}.reference-top-header .jobs-company-search__suggestions{left:0;right:0;min-width:0}}
+
+.runr-sprint-artwork{display:block;width:24px;height:24px;flex-shrink:0;object-fit:contain}
+.runr-guidance--autofill,.runr-guidance--hidden,.runr-guidance--upgrade{width:min(480px,calc(100% - 32px));border-radius:0 24px 24px;border:0;color:#111;font-family:Inter,Arial,sans-serif}
+.runr-guidance--autofill>header,.runr-guidance--hidden>header,.runr-guidance--upgrade>header{padding:24px 24px 8px}
+.runr-guidance--autofill>header h2,.runr-guidance--hidden>header h2,.runr-guidance--upgrade>header h2{font-size:24px;letter-spacing:-.4px}
+.runr-guidance--autofill .runr-guidance__body,.runr-guidance--hidden .runr-guidance__body,.runr-guidance--upgrade .runr-guidance__body{padding:0 24px 24px}
+.runr-guidance__illustration{display:block;width:100%;height:auto;object-fit:contain;margin:20px auto 0}
+.runr-guidance__illustration--autofill{aspect-ratio:432/344}
+.runr-guidance__illustration--hidden{aspect-ratio:2/1;border-radius:12px}
+.runr-guidance__preview-caption{display:block;font-size:10px;line-height:1.4;color:#737b7a;margin-top:8px}
+.runr-guidance__empty-artwork{display:block;width:88px;height:88px;margin:28px auto 24px}
+.runr-guidance__sprint-hero{width:72px;height:72px;margin:16px auto 24px}
+.runr-guidance--autofill .runr-guidance__primary,.runr-guidance--hidden .runr-guidance__primary,.runr-guidance--upgrade .runr-guidance__primary,.runr-guidance--announcement .runr-guidance__primary{border-radius:8px!important;min-height:40px}
+.runr-guidance--announcement{font-family:Inter,Arial,sans-serif;color:#000;border:0}
+.runr-guidance--announcement>header{padding:64px 24px 6px;position:relative}
+.runr-guidance--announcement>header h2{width:100%;font-size:32px;font-weight:500;line-height:1.2;text-align:center;letter-spacing:-1px}
+.runr-guidance--announcement>header>button{position:absolute;top:16px;right:16px}
+.runr-guidance--announcement .runr-guidance__body{padding:0 24px 24px}
+.runr-guidance--announcement .runr-guidance__features{gap:8px;margin:24px 0}
+.runr-guidance--announcement .runr-guidance__features article{padding:16px;background:#f7f8f9;border-radius:8px;min-height:96px;font-size:13px;line-height:1.3}
+.runr-guidance__feature-icon{display:block;width:24px;height:24px;object-fit:contain;margin-bottom:10px}
+.runr-guidance--announcement .runr-guidance__features h3{display:inline;font-size:13px;font-weight:650;margin:0 4px 0 0}
+.runr-guidance--announcement .runr-guidance__features p{display:inline;color:#111;font-size:13px;margin:0}
+.runr-sprint-artwork--glowing{position:relative;width:64px;height:64px}
+.runr-sprint-artwork--glowing>img:first-child{width:100%;height:100%}
+.runr-sprint-artwork__effects{position:absolute;inset:0;overflow:hidden;mask-image:url('/images/reference-guidance/sprint-mask.svg');mask-size:100% 100%}
+.runr-sprint-artwork__effects img{position:absolute;width:59px;height:72px;inset:-4px 0 0 2px}
+.runr-sprint-artwork__effects img:first-child{animation:runr-sprint-glow 4s ease-in-out infinite}
+.runr-sprint-artwork__effects img:last-child{animation:runr-sprint-glow 4s ease-in-out -2s infinite}
+.runr-sprint-artwork__lightning{position:absolute;width:54px;height:65px;inset:-1px 5px}
+@keyframes runr-sprint-glow{0%,100%{opacity:.2;transform:translateY(12px)}50%{opacity:1;transform:translateY(-8px)}}
+@media(prefers-reduced-motion:reduce){.runr-sprint-artwork__effects img{animation:none}}
+@media(max-width:767px){.runr-guidance--announcement>header{padding-top:48px}.runr-guidance--announcement>header h2{font-size:26px}.runr-guidance--announcement .runr-guidance__features article{padding:12px}.runr-guidance--announcement .runr-guidance__features p{font-size:12px}.runr-guidance--autofill>header,.runr-guidance--hidden>header,.runr-guidance--upgrade>header{padding-left:20px;padding-right:20px}.runr-guidance--autofill .runr-guidance__body,.runr-guidance--hidden .runr-guidance__body,.runr-guidance--upgrade .runr-guidance__body{padding-left:20px;padding-right:20px}}

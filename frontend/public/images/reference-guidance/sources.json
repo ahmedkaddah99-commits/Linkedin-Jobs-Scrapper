@@ -1,0 +1,71 @@
+{
+  "purpose": "Temporary reference artwork requested by owner; replace with Runr artwork before launch.",
+  "captured_at": "2026-12-03T05:16:38.352Z",
+  "assets": [
+    {
+      "name": "autofill.png",
+      "url": "https://static.jobright.ai/static/images/autofillpop.png",
+      "sha256": "3151c34426fd15d25f156bc368cd9b65124a8894ea90a06ceabee05749f59736"
+    },
+    {
+      "name": "hidden-jobs.jpg",
+      "url": "https://static.jobright.ai/static/images/hj.jpg",
+      "sha256": "a79637a8bc17c952b6ff4b9d5c2d67d2503b7079b6aae0dd68f56b95ae9cd9f8"
+    },
+    {
+      "name": "sprint.svg",
+      "url": "https://static.jobright.ai/_next/static/media/turbo.b936ae77.svg",
+      "sha256": "c6a628bf945d350b78b29ff982a6048b9e11c470f8b59cc4b74bee8d0b4d185c"
+    },
+    {
+      "name": "messages-empty.svg",
+      "url": "https://static.jobright.ai/_next/static/media/none.f42d511d.svg",
+      "sha256": "dfcc6fe011d10b174e51abc05c2ae7a4bf890874949d55451bdcf621cef44f02"
+    },
+    {
+      "url": "https://static.jobright.ai/_next/static/media/turbo-gradient.7dda0f30.png",
+      "name": "sprint-gradient.png",
+      "sha256": "64986796397e627f4ea0ac320e12cca0aa1c290c5b64a33fe91b98b3a3a06b51"
+    },
+    {
+      "url": "https://static.jobright.ai/_next/static/media/turbo-glow.75c386ed.svg",
+      "name": "sprint-glow.svg",
+      "sha256": "1c5619715ceab75a0bb2e1df035937f7d53e2b24887c56cc3c957d3958ee335a"
+    },
+    {
+      "url": "https://static.jobright.ai/_next/static/media/turbo-glow-reverse.80fe40e3.svg",
+      "name": "sprint-glow-reverse.svg",
+      "sha256": "543ee90f47926a17994254595cff1e6a4bc167796f450803b2b7fac00e576330"
+    },
+    {
+      "url": "https://static.jobright.ai/_next/static/media/turbo-lightning.c70ba34b.svg",
+      "name": "sprint-lightning.svg",
+      "sha256": "59d1b7531956fc122fd01b53796ece87668603af5e26c4f704d894dae11448cf"
+    },
+    {
+      "name": "sprint-mask.svg",
+      "url": "https://static.jobright.ai/_next/static/media/turbo-mask.47c8f96f.svg",
+      "sha256": "83d59c576949ad67e81a5914ffb27eb76fbba851585dfeb46b3e2efee07b95c1"
+    },
+    {
+      "name": "intro-job.svg",
+      "url": "https://jobright.ai/icons/sprite.665659d8120b.svg#job",
+      "sha256": "d09e2d61f56689cebf3d439939fa00e7d7cee2c2fe7f5dcdaf5d81576d8fd438"
+    },
+    {
+      "name": "intro-24h.svg",
+      "url": "https://jobright.ai/icons/sprite.665659d8120b.svg#24h",
+      "sha256": "c23e0fafa7d8aab43149dd22c6ec46c3d9e27502f220692798660334c27db85e"
+    },
+    {
+      "name": "intro-aistar-light.svg",
+      "url": "https://jobright.ai/icons/sprite.665659d8120b.svg#aistar-light",
+      "sha256": "e165adfeb9a15bb45e032a96a6a37eeebd106f16e0e2b755a837ccaa2c357ad7"
+    },
+    {
+      "name": "intro-chatbot.svg",
+      "url": "https://jobright.ai/icons/sprite.665659d8120b.svg#chatbot",
+      "sha256": "410c231557dd69d0bdf706c23319a79bd76965cd570579a09aeb7a55c29e3e65"
+    }
+  ]
+}
