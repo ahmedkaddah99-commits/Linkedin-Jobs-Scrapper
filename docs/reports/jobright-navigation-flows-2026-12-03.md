@@ -1,0 +1,124 @@
+# Jobright navigation and Runner guidance — December 3, 2026
+
+Implementation checkout: `runr-profile-jobright-20261202`, branch
+`feature/profile-jobright-20261202`. The older shared acquisition checkout was
+left untouched. This is a local frontend implementation, not a deployment.
+
+## Evidence and scope
+
+REA MCP connected to Edge at `http://127.0.0.1:9334` and selected the existing
+Jobright and Runner tabs. REA inspected Runner's live Explore page and performed
+controlled Jobright scenarios. The retained bundle is in the sibling evidence
+directory `runr-jobright-capability-mapping-2026-12-01/navigation-flows-2026-12-03/rea-evidence.json`.
+It contains 44 records, including intermediate accessibility captures. No account
+credentials are copied into this report. Raw captures contain account page text
+and are kept outside the repository.
+
+The attached screenshot is evidence of the announcement's appearance over Jobs:
+centered white dialog, dimmed backdrop, four benefit tiles, an upper-right close
+control and a full-width trial action. It does not prove the triggering handler,
+repeat policy, Escape/backdrop behavior or button destination.
+
+The same announcement was already open when REA first inspected the live tab
+(`ev_d055b0b49e9519af51c98f1d0b0667ff555c915496b5073af318cc8fd73f8c90`).
+Reloaded Jobs scenarios also captured it before its CTA was used. The CTA then
+reached `/agent`; subsequent Jobs visits did not reproduce the announcement.
+This is session evidence, not proof of a server-side or permanent first-visit
+rule. The original Explore click happened before this investigation, as reported
+by the owner; its causal relationship to the announcement remains unverified.
+
+REA later hit a fixed service-worker preflight timeout and retained browser
+cleanup ownership. Its close/status recovery did not make a later scenario
+usable. Additional Resume and Interview inspection used an independent
+Playwright CDP connection to the same Edge instance; those observations are
+explicitly labelled separately in `followup-observations.json`. Some input
+commands timed out after producing a visible result; the result was inspected
+before continuing. No unchanged input was blindly replayed. Purchases, real
+feedback submission, resume uploads and account deletion were not performed.
+
+## Sidebar classification
+
+| Entry | Observed result | Runner mapping |
+|---|---|---|
+| Jobs | Full Jobs page, Recommended/Liked/Applied/External views | Existing Jobs, saved jobs, Tracker and external jobs |
+| Explore Beta | Full AI search page at `/jobs/explore`; History dropdown, feedback and contextual upgrade | Existing Explore page; new contextual Sprint promotion and Help walkthrough |
+| Resume | Full resume library with primary/analysis state and add action | Existing Documents library and editor; contextual Help walkthrough |
+| Profile | Full profile page; section navigation and edit actions | Existing profile and section editors; contextual Help walkthrough |
+| Agent | Full Agent introduction, then a five-stage setup surface | Existing search assistant plus a five-stage explanatory walkthrough |
+| Coaching | Full directory of paid coaching sessions with booking and introduction controls | No coaching marketplace added: Runner has no equivalent service |
+| Interview | Full company/question discovery page; upgrade opens separate interview-pass promotion | Existing original practice library plus its contextual walkthrough; no invented paid question bank |
+| Smart Job Autofill | Promotion dialog over the current route | New Autofill promotion, actual Runr extension-store link and connection guide |
+| Messages | Reopenable modal, empty inbox in this account | New Messages & updates dialog linking to Tracker and real alert preferences; explicit absence of an in-app inbox |
+| Feedback | Feedback/support form overlay | Local feedback-file form; explicit delivery limitation |
+| Settings | Modal over the current page | Existing Settings modal retained; new Messages action selects its alerts tab directly |
+
+## Interaction inventory
+
+| Surface and trigger | Content, actions and destination | Dismissal / repeat evidence | Runner result |
+|---|---|---|---|
+| Pending Agent announcement over Jobs | Four benefit areas; trial CTA opens `/agent` | Close control visible. Initial/reloaded state captured; repeat after a fresh login, Escape and backdrop semantics not established | First ordinary Explore sidebar click opens Runner's introduction over the current page. CTA opens `/agent`; X, Escape, backdrop and Maybe later dismiss. Dismissal remembered per user on this device; Help can reopen it. This explicit policy is a Runner adaptation |
+| Agent introduction | Explains assisted job search; setup CTA opens Confirm Profile. Later stage labels cover target role, market fit, Autofill and settings | Setup start verified; later stage completion not executed | Existing editable/savable search retained. Replayable five-step guide links to Profile, search, matching jobs, extension setup and alert settings. It does not pretend to complete those tasks |
+| Jobs search and header upgrade | Title/company field in header; persistent Turbo action opens plan comparison without leaving Jobs | Plan comparison observed over Jobs; no payment completed | Compact search in the top header directly beside the upgrade action uses the existing autocomplete and query contract. Prominent header action opens existing API-backed Runner plans in a native modal. Paid users get Manage Runr Sprint |
+| Explore upgrade strip | Trial allowance plus Upgrade opens an AI-search-specific promotion; its next CTA opens the general plan comparison over it | Both layers captured together; long-term repeat rules unknown | Explore Sprint opens contextual promotion; Compare Runr plans opens current plans. Closing plans returns to the promotion; closing that restores the entered search. Paid users open their plan directly. No fabricated free-message allowance |
+| Plan comparison | Duration offers, free tier, feature allowances and feature information controls | Close visible; no checkout completed | Reuses `PricingPage` and its existing billing endpoints and offer IDs, error recovery, promo codes and manage-subscription actions. No reference prices or savings copied |
+| Hidden Jobs button | Employer-discovery promotion with upgrade CTA, preview and an account-specific count | Close visible; persistence not established | First activation explains Runner's source filter; explicit CTA enables it. No charge or invented inventory count. It remains available on every plan. Help reopens its explanation |
+| Jobs account checklist | Resume and extension rows expand inline. Extension offers enable and installed controls | Both rows expanded live; actual install detection not exercised | Existing account-owned resume, extension and LinkedIn checklist retained. Its completion continues to use actual state, without a coaching reward |
+| Autofill sidebar card | Explanation and enable CTA | Reopened in the same session. CTA opened Chrome Web Store in a new tab; the modal stayed open. New-tab destination verified independently after a timed-out command | Enable Runr Autofill opens Runr's real store listing in a new tab and leaves the promotion open. Connection setup guide opens `/apply-extension` |
+| Messages | Empty-inbox explanation | REA verified Escape, reopening and Close without route change | Reopenable dialog; links to Tracker and Settings alerts. It does not claim an operational message feed |
+| Feedback sidebar / Explore feedback | Category choices, details, email follow-up checkbox, Cancel and Submit | Cancel verified. Delivery not tested | Category/details draft downloads as text; explicitly says it has not been sent. No email consent checkbox without a delivery service |
+| Settings | Account/security, subscription, interview pass and alert sections | Overlay and Close observed; destructive actions not used | Existing Runner sections retained; no interview pass or external provider invented |
+| Explore History | Dropdown near the page header | Empty dropdown opened; no historical session existed to restore | Existing local search history retained; walkthrough explains its device-local scope |
+| Explore prompt examples and filters | Examples populate an AI search; All Filters, voice and send controls present | Initial and persisted prompt values captured. Voice permission and trial exhaustion not exercised | Existing examples, interpretation, criteria review and All Filters retained. No microphone UI added without a voice implementation |
+| Resume Add | Upload modal with file-type/size guidance and Upload button | Independently captured. An immediate post-Escape snapshot still showed the modal; final Escape policy is not asserted | Existing document upload/editor flow retained; Help explains source and primary resume. No extra upload endpoint added |
+| Profile banners | Privacy reassurance, profile completion/extension action, resume manager and LinkedIn update/refresh controls | Page inspected; this pass did not edit personal data | Existing profile and confirmed-save success ribbons retained; guide distinguishes URL updates from connection imports |
+| Coaching promotions | Discounted sessions, booking controls, introduction videos and testimonials | Directory inspected. Booking, video playback, discount expiry and scheduler destinations not verified | Documented only; no coaching offer or urgency claim added |
+| Interview upgrade | Separate company-specific and all-access pass offers | Independently opened from the upgrade banner; purchase destinations not followed | Original Runner practice remains accessible; Help explains local practice and device-local progress. No reference interview count, employer provenance or pass claims copied |
+| Utility tooltips | Messages, Feedback, Settings and Autofill names appeared with sidebar interactions | These specific tooltips observed; all hover targets/timing not exhaustively tested | Native titles and accessible names on relevant help/utility controls; no fabricated delay claim |
+
+No additional onboarding tour automatically appeared when visiting Explore,
+Resume, Profile, Coaching or Interview in this already-onboarded account. That
+does not establish what a new account sees. Runner's page walkthroughs are
+explicitly opened from Help, with Back/Next/Done and destination links. They are
+not represented as recovered Jobright first-account tours.
+
+## Implementation and verification
+
+`ProductGuidance` owns one native modal at a time, with a parent state for the
+Explore promotion/plan comparison. Native dialogs provide focus containment;
+Escape, the explicit close control and backdrop dismiss. Focus returns to the
+opener, or to persistent header Help if the mobile opener disappeared. Route
+changes clear guidance; ordinary dismissal keeps the page and search mounted.
+Seen-state keys include the Runner user ID and a version. Storage failures retain
+dismissal in memory for this visit. No server-wide first-visit state is claimed.
+
+`ReferenceNavigation` provides utility overlays and the prominent plan action.
+`JobsWorkspace` reuses the existing search component and source filter.
+`ExplorePage` supplies the contextual promotion and Agent walkthrough opener.
+`SettingsPage` accepts an initial tab so Messages opens alerts directly while
+preserving the page underneath. Existing application, billing, resume and alert
+services remain authoritative.
+
+Verification uses the production frontend with mocked API boundaries, at desktop
+and mobile widths. It covers first-click introduction, dismissal across reload,
+replay and CTA; employer lookup/query; ribbon placement; search retention behind
+plans; contextual promotion backtracking; actual Autofill destinations; alert-tab
+navigation; feedback download; walkthrough steps/destinations; source-filter
+activation; and checkout offer/error handling. Screenshots are retained with the
+sibling evidence folder. Live Runner was inspected through REA before changes;
+the new implementation has not been deployed or verified against production
+billing, email delivery or a real extension installation.
+
+Final results: 212 frontend unit tests passed; ESLint and Vite build passed;
+28 browser tests passed (16 guidance checks and 12 existing sidebar/external-job
+checks across desktop and mobile). The configured real-Jobs production build
+contract also passed. Search placement is asserted inside the top header, directly beside the upgrade action on desktop. The separate content ribbon was removed following the owner correction.
+
+The existing Edge Runner tab additionally showed the local search ribbon,
+first-Explore announcement and plan overlay with mocked APIs. It was restored to
+`https://app.userunr.com/explore`. Its screenshots and `verification.json` are in
+the sibling evidence directory. These checks do not establish a deployed change.
+
+A broader attempted run exposed obsolete company-card/filter and settings tests
+expecting the former controls. Its interrupted logs are retained; no full legacy
+browser-suite pass is claimed. Final successful logs are `final-check.log`,
+`verified-browser-tests.log` and `final-production-contract.log`.

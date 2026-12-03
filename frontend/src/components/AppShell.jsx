@@ -11,6 +11,7 @@ import {
 import { requestRouteNavigation, resolveRouteParent } from "../lib/routeParents";
 
 import {ReferenceSidebar, ReferenceTopHeader} from './ReferenceNavigation';
+import ProductGuidanceProvider from './ProductGuidance';
 
 const DESKTOP_SIDEBAR_STORAGE_KEY = "runr.sidebarCollapsed";
 const SettingsPanel = lazy(() => import("../pages/SettingsPage"));
@@ -481,10 +482,14 @@ function SidebarContents({
 
 export default function AppShell({ children, muteSidebar = false }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState('subscriptions');
   const settingsOpenerRef = useRef(null);
   function closeSettings() {
     setSettingsOpen(false);
-    requestAnimationFrame(() => settingsOpenerRef.current?.focus());
+    requestAnimationFrame(() => {
+      if (settingsOpenerRef.current?.isConnected) settingsOpenerRef.current.focus();
+      else document.querySelector('.reference-guidance-button')?.focus();
+    });
   }
   const navigate = useNavigate();
   const location = useLocation();
@@ -584,7 +589,7 @@ export default function AppShell({ children, muteSidebar = false }) {
   const topRibbonItems = secondaryTopRibbonItems;
 
   return (
-    <div
+    <ProductGuidanceProvider onOpenSettings={tab => { setSettingsTab(tab); setSettingsOpen(true); }}><div
       className={[
         "app-shell min-h-screen bg-background text-on-surface",
         muteSidebar ? "app-shell--sidebar-muted" : "",
@@ -597,7 +602,7 @@ export default function AppShell({ children, muteSidebar = false }) {
       onClickCapture={event => {
         if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         const link = event.target.closest("a[href='/settings']");
-        if (link) { event.preventDefault(); event.stopPropagation(); settingsOpenerRef.current = link; link.focus(); setMobileNavOpen(false); setSettingsOpen(true); }
+        if (link) { event.preventDefault(); event.stopPropagation(); settingsOpenerRef.current = link; link.focus(); setSettingsTab('subscriptions'); setMobileNavOpen(false); setSettingsOpen(true); }
       }}
     >
       <div
@@ -783,8 +788,8 @@ export default function AppShell({ children, muteSidebar = false }) {
           {isCareerAssetsRoute ? <CareerAssetsNavigation /> : null}
           {children}
         </main>
-        {settingsOpen ? <Suspense fallback={null}><SettingsPanel onClose={closeSettings} /></Suspense> : null}
+        {settingsOpen ? <Suspense fallback={null}><SettingsPanel initialTab={settingsTab} onClose={closeSettings} /></Suspense> : null}
       </div>
-    </div>
+    </div></ProductGuidanceProvider>
   );
 }

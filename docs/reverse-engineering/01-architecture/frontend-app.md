@@ -2,6 +2,26 @@
 
 # Customer web frontend (WS-8)
 
+## Navigation guidance and upgrade surfaces (2026-12-03)
+
+The reference-layout shell now owns `ProductGuidance`, providing a first-Explore
+announcement, explicit page walkthroughs, Autofill promotion, Messages & updates,
+feedback-file preparation, and API-backed plan comparison. Help can reopen the
+guides. First-click dismissals are versioned per user on the device; they do not
+assert server-wide onboarding state. Native dialogs preserve the current page,
+support Escape/close/backdrop, and restore focus. Explore's promotion returns from
+plans to its parent layer. Messages opens the existing Settings alerts tab.
+
+Jobs search sits at the right of the top header beside the Sprint action and uses the existing title
+query/company autocomplete. The prominent shell action opens real Runner plans;
+paid accounts see Manage Runr Sprint. Hidden Jobs stays free, with a first-use
+explanation of employer-source provenance. Autofill's primary action opens the
+Runr store listing in a new tab; the connection guide remains available.
+
+No coaching marketplace, paid employer-question bank, in-app message feed or
+feedback-delivery API is implied. Feedback explicitly downloads a local draft.
+See the [observations, implementation and limits](../../reports/jobright-navigation-flows-2026-12-03.md).
+
 ## Profile reference reconstruction (2026-12-02)
 
 The December owner request supersedes the October profile presentation below.

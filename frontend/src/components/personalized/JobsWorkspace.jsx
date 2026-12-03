@@ -25,9 +25,11 @@ import { FILTER_GROUP_ICONS, formatFilterOption, JOB_MORE_FILTER_GROUPS } from "
 import { alternativeSeniority, descriptionLines, descriptionPlaceholder, employmentTypeLabel, formatPostingAge, hasRunrDescription, seniorityFromYears, jobSeniorityLabel, availabilityLabel, languageRequirementLabel } from "../../lib/jobReadingPresentation";
 import AllJobFilters from "./AllJobFilters";
 import CompanySearch from "./CompanySearch";
+import { createPortal } from 'react-dom';
 import SavedFiltersPanel from "./SavedFiltersPanel";
 import EvaluationPanel from "./ProfileMatchPanel";
 import AccountSetupPanel from "./AccountSetupPanel";
+import { useProductGuidance } from '../ProductGuidance';
 import JobConnections from "./JobConnections";
 import ExternalJobImport from "./ExternalJobImport";
 import { matchLabel, matchScore } from "../../lib/profileJobMatch";
@@ -287,6 +289,11 @@ function useIsMobile() {
 }
 
 export default function JobsWorkspace({ initialJobId = "", external = false }) {
+  const { openGuidance, hasSeen } = useProductGuidance();
+  const [headerSearchTarget, setHeaderSearchTarget] = useState(null);
+  useLayoutEffect(() => {
+    setHeaderSearchTarget(external ? null : document.getElementById('runr-header-search'));
+  }, [external]);
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -777,17 +784,7 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
 
   return <div className={external ? "jobs-experience jobs-experience--external" : `jobs-experience ${!routeJobId ? "jobs-experience--recommendations" : ""}`}>
     {external ? <><section className="jobs-search-heading"><div><h1>External jobs</h1><p>Add a job posting link to view and prepare it with Runr.</p></div><Link className="jobs-text-link" to="/jobs">Recommended jobs</Link></section>{!routeJobId ? <ExternalJobImport connected={isConnected} request={request} onImported={job => { setFeedAttempt(value => value + 1); selectJob(toPersonalizedJobView(job)); }} /> : null}</> : <>
-    <section className="jobs-search-bar" aria-label="Job search filters">
-    <div className="jobs-search-bar__filters">
-      <QuickJobFilter filters={filters} icon="location_on" label="Location" name="location" onApply={(next) => { filtersTouchedRef.current = true; setFilters(next); }} />
-      <QuickJobFilter filters={filters} icon="badge" label="Job Function" name="role" onApply={(next) => { filtersTouchedRef.current = true; setFilters(next); }} />
-      {[["experienceLevel", "Experience Level", "stairs"], ["employmentType", "Job Type", "work_outline"], ["workArrangement", "Work Model", "home_work"], ["datePosted", "Date Posted", "schedule"], ["industry", "Industry", "apartment"], ["requiredExperience", "Years of Experience", "timeline"]].map(([name, label, icon]) => <QuickJobFilter filters={filters} icon={icon} key={name} label={label} name={name} onApply={(next) => { filtersTouchedRef.current = true; setFilters(next); }} />)}
-    </div><div className="jobs-search-bar__actions">
-      <button aria-pressed={Boolean(filters.employerSiteOnly)} className={["jobs-filter-pill", filters.employerSiteOnly ? "is-active" : ""].join(" ")} title="Only jobs sourced directly from employer career websites and hiring platforms" onClick={() => { filtersTouchedRef.current = true; setFilters((current) => ({ ...current, employerSiteOnly: !current.employerSiteOnly })); }} type="button"><Icon>travel_explore</Icon><span>Hidden Jobs</span></button>
-      <button className={["jobs-filter-pill", activeFilterCount ? "is-active" : ""].join(" ")} onClick={() => { setFilterSection("Basic Job Criteria"); setFiltersOpen(true); }} type="button"><Icon>tune</Icon><span>All Filters</span><Icon className="jobs-filter-pill__chevron">expand_more</Icon></button>
-      <button aria-expanded={showFilterSets} aria-label="Saved filters" className="jobs-search-link" onClick={() => setShowFilterSets((value) => !value)} type="button"><Icon>bookmark</Icon>Saved filters</button>
-      {activeFilterCount ? <button className="jobs-search-link jobs-search-link--muted" onClick={clearFilters} type="button">Clear all filters</button> : null}
-    <CompanySearch connected={isConnected} onClear={() => {
+    {headerSearchTarget ? createPortal(<CompanySearch connected={isConnected} onClear={() => {
       filtersTouchedRef.current = true;
       setFilters((current) => ({ ...current, query: "", companyId: "", companyLabel: "" }));
     }} onQuery={(value) => {
@@ -796,7 +793,17 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
     }} onSelect={(company) => {
       filtersTouchedRef.current = true;
       setFilters({ ...INITIAL_PERSONALIZED_JOB_FILTERS, companyId: company.company_id, companyLabel: company.name });
-    }} request={request} selected={Boolean(filters.companyId)} value={filters.companyLabel || filters.query} />
+    }} request={request} selected={Boolean(filters.companyId)} value={filters.companyLabel || filters.query} />, headerSearchTarget) : null}
+    <section className="jobs-search-bar" aria-label="Job search filters">
+    <div className="jobs-search-bar__filters">
+      <QuickJobFilter filters={filters} icon="location_on" label="Location" name="location" onApply={(next) => { filtersTouchedRef.current = true; setFilters(next); }} />
+      <QuickJobFilter filters={filters} icon="badge" label="Job Function" name="role" onApply={(next) => { filtersTouchedRef.current = true; setFilters(next); }} />
+      {[["experienceLevel", "Experience Level", "stairs"], ["employmentType", "Job Type", "work_outline"], ["workArrangement", "Work Model", "home_work"], ["datePosted", "Date Posted", "schedule"], ["industry", "Industry", "apartment"], ["requiredExperience", "Years of Experience", "timeline"]].map(([name, label, icon]) => <QuickJobFilter filters={filters} icon={icon} key={name} label={label} name={name} onApply={(next) => { filtersTouchedRef.current = true; setFilters(next); }} />)}
+    </div><div className="jobs-search-bar__actions">
+      <button aria-pressed={Boolean(filters.employerSiteOnly)} className={["jobs-filter-pill", filters.employerSiteOnly ? "is-active" : ""].join(" ")} title="Only jobs sourced directly from employer career websites and hiring platforms" onClick={() => { const toggle = () => { filtersTouchedRef.current = true; setFilters((current) => ({ ...current, employerSiteOnly: !current.employerSiteOnly })); }; if (!filters.employerSiteOnly && !hasSeen('hidden')) openGuidance('hidden', {onContinue:toggle}); else toggle(); }} type="button"><Icon>travel_explore</Icon><span>Hidden Jobs</span></button>
+      <button className={["jobs-filter-pill", activeFilterCount ? "is-active" : ""].join(" ")} onClick={() => { setFilterSection("Basic Job Criteria"); setFiltersOpen(true); }} type="button"><Icon>tune</Icon><span>All Filters</span><Icon className="jobs-filter-pill__chevron">expand_more</Icon></button>
+      <button aria-expanded={showFilterSets} aria-label="Saved filters" className="jobs-search-link" onClick={() => setShowFilterSets((value) => !value)} type="button"><Icon>bookmark</Icon>Saved filters</button>
+      {activeFilterCount ? <button className="jobs-search-link jobs-search-link--muted" onClick={clearFilters} type="button">Clear all filters</button> : null}
     </div>
     </section>
     </>}

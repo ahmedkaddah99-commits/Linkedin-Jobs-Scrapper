@@ -7,12 +7,12 @@ import { billingMessage } from "../lib/billingPresentation";
 import "../settings.css";
 import JobAlertPreferences from "../components/JobAlertPreferences";
 
-export default function SettingsPage({ onClose }) {
+export default function SettingsPage({ onClose, initialTab = 'subscriptions' }) {
   const navigate = useNavigate();
   const { request, disconnect, refreshSession, user } = useSession();
   const { user: clerkUser } = useUser();
   const { openUserProfile } = useClerk();
-  const [tab, setTab] = useState("subscriptions");
+  const [tab, setTab] = useState(initialTab);
   const [billingPortalState, setBillingPortalState] = useState({ loading: false, error: "" });
   const dialogRef = useRef(null);
   const close = () => onClose ? onClose() : navigate("/jobs");
