@@ -103,22 +103,6 @@ function ReferralSection({ onOpenNetwork }) {
   </section>;
 }
 
-function CatalogStateBanner({ error, feed, loading }) {
-  if (error) return null;
-  // While a refresh runs, an already loaded feed stays visible; the banner
-  // says results are being updated instead of implying an empty catalog.
-  const state = loading && !feed ? "loading" : loading && feed ? "refreshing" : error ? "failure" : String(feed?.evaluation?.state || "unavailable");
-  const labels = {
-    loading: "Loading the shared jobs catalog...",
-    refreshing: "Updating results with the latest catalog...",
-    stale: "The shared catalog is stale. Results remain visible with their last verification time.",
-    unavailable: "The shared jobs catalog is currently unavailable.",
-    failure: "The shared jobs catalog could not be loaded.",
-  };
-  if (!error && state === "available") return null;
-  return <div className={["jobs-catalog-state", `jobs-catalog-state--${state}`].join(" ")} role={error || state === "failure" ? "alert" : "status"}><Icon>{state === "loading" || state === "refreshing" ? "progress_activity" : state === "partial" ? "hourglass_top" : "cloud_off"}</Icon><span>{error || labels[state] || "Catalog state is unknown."}</span></div>;
-}
-
 function intelligenceValues(value) {
   if (Array.isArray(value)) return value;
   if (value && typeof value === "object") return Object.values(value);
@@ -816,7 +800,6 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
     </div>
     </section>
     </>}
-    {!external && canSearch ? <CatalogStateBanner error={feedError} feed={feed} loading={loading} /> : null}
     {canSearch && feedError && !feed ? <div className="jobs-feedback" role="alert"><Icon>cloud_off</Icon><span>Jobs are temporarily unavailable. Runr could not read the published catalog.</span><button className="jobs-outline-button" onClick={retryFeed} type="button">Retry</button></div> : null}
     {feedback ? <div className="jobs-feedback" role="status"><Icon>check_circle</Icon>{feedback}<button aria-label="Dismiss" onClick={() => setFeedback("")} type="button"><Icon>close</Icon></button></div> : null}
     <div className={`jobs-content-layout ${routeJobId ? "jobs-content-layout--detail" : ""}`}>

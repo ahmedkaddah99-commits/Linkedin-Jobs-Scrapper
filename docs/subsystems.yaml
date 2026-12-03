@@ -275,6 +275,7 @@ subsystems:
       - Local checkpoint pruning removes only generations with a verified off-host receipt and keeps at least two verified generations (RC-024/T44).
 
   - id: frontend
+    # 2026-12-03: confirmed-save success ribbon; remove catalog banner; distinguish URL save from extension network import.
     workstream: WS-8
     linear_project: WS-08 Frontend
     purpose: Customer-facing React web application.

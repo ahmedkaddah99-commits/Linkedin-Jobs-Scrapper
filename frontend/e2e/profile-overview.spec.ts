@@ -124,7 +124,7 @@ test('section anchors and extension-required refresh give a real outcome', async
   await setup(page); const navigation = page.getByRole('navigation', { name: 'Profile overview sections' });
   await navigation.getByRole('link', { name: 'Skills', exact: true }).click();
   await expect(page).toHaveURL(/#skills$/); await expect(navigation.getByRole('link', { name: 'Skills', exact: true })).toHaveAttribute('aria-current', 'location');
-  await page.getByRole('complementary', { name: 'Profile actions' }).getByRole('button', { name: 'Refresh', exact: true }).click();
+  await page.getByRole('complementary', { name: 'Profile actions' }).getByRole('button', { name: 'Sync connections', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('Install the Runr browser extension');
 });
 
@@ -155,4 +155,20 @@ test('section navigation visibly scrolls in both directions and pencil strokes f
   });
   expect(bounds.left).toBeGreaterThanOrEqual(0); expect(bounds.top).toBeGreaterThanOrEqual(0);
   expect(bounds.right).toBeLessThanOrEqual(24); expect(bounds.bottom).toBeLessThanOrEqual(24);
+});
+
+
+test('profile success uses the reference green ribbon only after a confirmed save', async ({ page }, info) => {
+  const state=await setup(page);
+  await page.getByRole('button',{name:'Edit personal details',exact:true}).click();
+  await drawer(page).getByLabel('First Name',{exact:true}).fill('Taylor');state.failNext();
+  await drawer(page).getByRole('button',{name:'UPDATE',exact:true}).click();
+  await expect(drawer(page).getByRole('alert')).toBeVisible();await expect(page.locator('.runr-success-ribbon')).toHaveCount(0);
+  await save(page);const ribbon=page.locator('.runr-success-ribbon');await expect(ribbon).toHaveText('Your profile has been updated.');
+  const style=await ribbon.evaluate(e=>{const s=getComputedStyle(e);return{top:s.top,background:s.backgroundColor,padding:s.padding,radius:s.borderRadius};});
+  expect(style).toEqual({top:'24px',background:'rgb(125, 245, 205)',padding:'12px',radius:'8px'});
+  const bounds=await ribbon.boundingBox(),width=page.viewportSize().width;
+  expect(bounds.x).toBeGreaterThanOrEqual(16);expect(bounds.x+bounds.width).toBeLessThanOrEqual(width-16);expect(Math.abs(bounds.x+bounds.width/2-width/2)).toBeLessThan(1);
+  await page.screenshot({path:info.outputPath('profile-success-ribbon.png')});
+  await expect(ribbon).toHaveCount(0,{timeout:6000});
 });

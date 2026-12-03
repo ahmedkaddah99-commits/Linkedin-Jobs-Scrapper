@@ -1,4 +1,4 @@
-﻿import {test,expect} from 'playwright/test';
+import {test,expect} from 'playwright/test';
 async function setup(page,{extension=true,synced=false}={}){
  const writes=[],feeds=[];let profile={name:'Alex',linkedin_url:'https://www.linkedin.com/in/alex'},status={last_sync_at:synced?'2026-12-01T10:00:00Z':'',connection_count:10,can_sync:true};
  let sets=[{filter_set_id:'search-a',name:'Product Manager, Germany + United States',filters:{role:['Product Manager','Business Analyst','Data Analyst'],country:['Germany','United States'],work_arrangement:['remote','hybrid']}}];
@@ -46,12 +46,20 @@ test('saved filters are compact and editing is a draft until confirmed; multi-co
 test('setup actions use saved resume and real sync messages; Explore keeps LinkedIn closed',async({page})=>{
  const state=await setup(page);await page.goto('/jobs');const tools=page.getByRole('region',{name:'Quick access and tools'});
  await tools.locator('summary').filter({hasText:'Customize Your Resume'}).click();await expect(tools.getByRole('link',{name:'Customize resume',exact:true})).toHaveAttribute('href','/documents/assets/resume-a/edit');
- await tools.locator('summary').filter({hasText:'LinkedIn Connections'}).click();await tools.getByLabel('LinkedIn profile URL').fill('https://www.linkedin.com/in/new-alex');await tools.getByRole('button',{name:'Update URL'}).click();await expect(tools.getByRole('status')).toContainText('updated');expect(state.read().profile.linkedin_url).toContain('new-alex');
- await tools.getByRole('button',{name:'Connect LinkedIn',exact:true}).click();await expect(tools.getByRole('status')).toContainText('2 connections processed');await expect(tools.getByRole('button',{name:'Refresh connections'})).toBeVisible();
+ await tools.locator('summary').filter({hasText:'LinkedIn Connections'}).click();await tools.getByLabel('LinkedIn profile URL').fill('https://www.linkedin.com/in/new-alex');await tools.getByRole('button',{name:'Update URL'}).click();await expect(page.locator('.runr-success-ribbon')).toContainText('updated');expect(state.read().profile.linkedin_url).toContain('new-alex');
+ await tools.getByRole('button',{name:'Import connections',exact:true}).click();await expect(page.locator('.runr-success-ribbon')).toContainText('2 connections processed');await expect(tools.getByRole('button',{name:'Sync connections'})).toBeVisible();
  expect(await page.evaluate(()=>window.__extensionMessages)).toContain('RUNR_WEB_SYNC_LINKEDIN_CONNECTIONS');
  await page.goto('/explore');const card=page.locator('#linkedin');await expect(card).not.toHaveAttribute('open','');await expect(card.getByLabel('LinkedIn profile URL')).not.toBeVisible();const promptBefore=await page.locator('.explore-prompt').boundingBox();await card.locator('summary').click();if(page.viewportSize().width>1050){const promptAfter=await page.locator('.explore-prompt').boundingBox();expect(promptAfter.y).toBe(promptBefore.y);}await expect(card.getByLabel('LinkedIn profile URL')).toHaveValue('https://www.linkedin.com/in/new-alex');
  await page.goto('/refer');await expect(page).toHaveURL(/explore#linkedin$/);
 });
 test('missing extension never reports a successful LinkedIn connection',async({page})=>{
- await setup(page,{extension:false});await page.goto('/explore');const card=page.locator('#linkedin');await card.locator('summary').click();await card.getByRole('button',{name:'Connect LinkedIn',exact:true}).click();await expect(card.getByRole('alert')).toContainText(/extension|respond|connection/i);await expect(card.getByRole('button',{name:'Refresh connections'})).toHaveCount(0);
+ await setup(page,{extension:false});await page.goto('/explore');const card=page.locator('#linkedin');await card.locator('summary').click();await card.getByRole('button',{name:'Import connections',exact:true}).click();await expect(card.getByRole('alert')).toContainText(/extension|respond|connection/i);await expect(card.getByRole('button',{name:'Sync connections'})).toHaveCount(0);
+});
+
+test('catalog loading and refresh never render a ribbon, while failures still offer Retry',async({page})=>{
+ await setup(page);let release;let delayed=true;
+ await page.route('**/v1/personalized-jobs?**',async route=>{if(delayed)await new Promise(resolve=>{release=resolve;});return route.fulfill({status:503,json:{error:'Catalog temporarily unavailable'}});});
+ await page.goto('/jobs');await expect(page.getByText('Loading jobs',{exact:true})).toBeVisible();
+ await expect(page.locator('.jobs-catalog-state')).toHaveCount(0);await expect(page.getByText('Loading the shared jobs catalog...',{exact:true})).toHaveCount(0);
+ await expect.poll(()=>typeof release).toBe('function');delayed=false;release();await expect(page.getByRole('alert')).toContainText('Jobs are temporarily unavailable');await expect(page.getByRole('button',{name:'Retry',exact:true})).toBeVisible();await expect(page.locator('.jobs-catalog-state')).toHaveCount(0);
 });

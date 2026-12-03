@@ -2182,10 +2182,6 @@ html.dark .app-shell--jobs-experience { background: #f7f9fb !important; color: v
 .jobs-feedback { align-items: center; background: #e9f8f2; border-bottom: 1px solid #c7ecdf; color: #227560; display: flex; font-size: 0.78rem; gap: 0.45rem; padding: 0.6rem 2rem; }
 .jobs-feedback > button { background: transparent; border: 0; color: inherit; cursor: pointer; margin-left: auto; }
 .jobs-feedback .material-symbols-outlined { font-size: 1rem; }
-.jobs-catalog-state { align-items: center; background: #eef8fb; border-bottom: 1px solid #cce9ef; color: #2b6475; display: flex; font-size: 0.75rem; gap: 0.45rem; padding: 0.55rem 2rem; }
-.jobs-catalog-state--loading .material-symbols-outlined { animation: jobs-spin 1.1s linear infinite; }
-.jobs-catalog-state--stale, .jobs-catalog-state--partial { background: #fff9e9; border-color: #f0dfaa; color: #83621b; }
-.jobs-catalog-state--unavailable { background: #fff0f1; border-color: #f2c8cd; color: #a63d4a; }
 @keyframes jobs-spin { to { transform: rotate(360deg); } }
 
 .jobs-workspace { background: #fff; border: 1px solid var(--jobs-line); border-bottom: 0; border-radius: 0.55rem 0.55rem 0 0; display: grid; flex: 1; grid-template-columns: minmax(21rem, 31%) minmax(0, 1fr); margin: 0 2rem; min-height: 0; overflow: hidden; }

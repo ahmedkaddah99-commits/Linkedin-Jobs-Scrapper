@@ -947,3 +947,17 @@ Runr used 95vw (about 1816px). The drawer now caps at 1206 CSS pixels, with a
 16px cell padding. FIX caps at 880px. Mobile still uses the available viewport.
 Browser tests use the screenshot's 1920×956 content viewport and assert the
 1206px drawer starts at x=714, in addition to the end-to-end preparation checks.
+
+
+## Profile feedback and LinkedIn operation distinction (2026-12-03)
+
+Profile and LinkedIn URL saves show a top-centered green success notification
+only after the settings API confirms success. The portal is independent of drawer
+clipping and dismisses after three seconds. Failed saves retain their draft and
+show the existing error. Jobs no longer renders the catalog state banner; the
+feed keeps its loading indicator and actionable failure/Retry state.
+
+Jobright runtime evidence separates its server-side LinkedIn URL refresh from
+Runr's extension-driven private network import. Runr labels the latter Import
+connections/Sync connections, and URL saves never claim a network refresh.
+See [the investigation](../../reports/linkedin-refresh-2026-12-03.md).
