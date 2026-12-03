@@ -50,3 +50,11 @@ are mocked; they do not prove a live extension scrape.
 Private traces, screenshots, source findings, deployment receipts and test logs
 are retained beside the original capability mapping in
 `linkedin-refresh-2026-12-03`. Do not publish account-bearing raw captures.
+
+Release `39683a2166f6a3ed22173533eec5514cb1048de7` is live and verified.
+All 26 desktop/mobile browser checks passed, followed by six focused final
+layout checks after the CSS cleanup. ESLint and the production build assertion
+passed. Staging and production smoke passed. Live UI verification observed an
+HTTP 200 unchanged-value profile save, the green notification, automatic
+dismissal, and no catalog ribbon. Profile values were identical before/after.
+Final passive REA evidence: `ev_11c7c0b01dbc672991425de8ff1b19e1e67ae6d0fd15caec1df905930c54eaec`.
