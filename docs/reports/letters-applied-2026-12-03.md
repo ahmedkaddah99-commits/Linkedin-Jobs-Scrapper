@@ -100,3 +100,22 @@ staging and public smoke again. A real rewrite then returned HTTP 200, a complet
 downloads succeeded; Word text exactly matched the reviewed text. A separate
 desktop/mobile regression verifies rewrite controls remain disabled until a
 saved letter's owned resume revision has loaded, preventing an early no-op click.
+
+## Final deployed result
+
+Implementation `144093241f6a68f64d8bd6ddcb9b97e1e542640f` is live for both
+frontend and API. [Release receipt](letters-applied-2026-12-03-release.json).
+Staging and public authenticated checks passed again. The existing user session
+shows five preserved applications, no old tracker heading, compact navigation,
+cleaned locations, and zero center error on all three setup badges. The Jobs
+filter controls occupy two rows at 1,272×596; search and upgrade are in the header
+and no separate matching-job count is rendered. The Edge tab is left on Applied.
+
+Verification totals: 214 frontend unit tests, 53 focused backend checks across
+the initial and follow-up runs, 10 distinct desktop/mobile browser journeys,
+ESLint, production build assertions, real generation/rewrite, exact Word-text
+readback, and actual PDF/Word downloads. No employer form was submitted. Temporary
+release-probe accounts and files were cleaned up. Reference limitations and the
+plain-text/voice parity gaps above remain explicit; exact hidden model/prompt
+equivalence is not claimed. `detail-findings.json` in the adjacent mapping folder
+was updated with the observed and implemented behavior.
