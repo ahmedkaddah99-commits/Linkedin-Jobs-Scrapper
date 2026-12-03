@@ -11,3 +11,20 @@
 .runr-settings-switch[aria-checked="true"]{background:#00c995}.runr-settings-switch[aria-checked="true"]>span{transform:translateX(20px)}.job-alert-preferences>p{margin:12px 0;font-size:13px;line-height:1.6}.job-alert-preferences>small{display:block;color:#6b7b72;margin:15px 0}.job-alert-preferences>.jobs-primary-button{margin-top:16px}
 
 .reference-sidebar{overflow-y:auto}.jobs-source-location{font-size:12px;color:#75867a;margin:15px 0}.jobs-source-location summary{cursor:pointer}.jobs-source-location p{overflow-wrap:anywhere;margin-top:8px}
+
+.reference-brand>.reference-brand-name{display:inline;background:none;width:auto;height:auto;font:inherit;letter-spacing:inherit;border-radius:0;color:inherit}
+.reference-sidebar-toggle{display:flex;align-items:center;justify-content:center;align-self:flex-end;width:28px;height:28px;margin:-20px 0 8px;padding:0;border:0;border-radius:6px;background:#f4f6f7;color:#526960;cursor:pointer}
+.reference-sidebar nav>a:focus-visible,.reference-sidebar-toggle:focus-visible{outline:2px solid #009f87;outline-offset:2px}
+@media(min-width:768px){
+  .reference-sidebar[data-compact=true]{width:72px;padding:20px 10px}
+  .reference-sidebar[data-compact=true] .reference-brand{margin:0 auto 24px;gap:0}
+  .reference-sidebar[data-compact=true] .reference-brand-name,.reference-sidebar[data-compact=true] .reference-nav-label,.reference-sidebar[data-compact=true] .reference-autofill small,.reference-sidebar[data-compact=true] .reference-account>a{display:none}
+  .reference-sidebar[data-compact=true] nav>a,.reference-sidebar[data-compact=true] .reference-sidebar__bottom>button,.reference-sidebar[data-compact=true] .reference-sidebar__bottom>a{justify-content:center;padding:10px;width:100%;min-height:40px}
+  .reference-sidebar[data-compact=true] .reference-sidebar-toggle{align-self:center;margin:-14px 0 10px}
+  .reference-sidebar[data-compact=true] .reference-autofill strong,.reference-sidebar[data-compact=true] .reference-account{justify-content:center;gap:0}
+  .reference-sidebar[data-compact=true] .reference-sidebar__bottom>button.reference-autofill{padding:10px;margin-bottom:4px}
+  .reference-sidebar[data-compact=true] .reference-account{padding:10px 0}
+  .app-shell.app-shell--jobs-experience:has(.reference-sidebar[data-compact=true]) .app-shell__main{margin-left:72px!important;width:calc(100% - 72px)}
+}
+@media(max-width:767px){.reference-sidebar-toggle{display:none}}
+@media(min-width:768px) and (max-height:760px){.reference-sidebar{padding-top:14px;padding-bottom:10px}.reference-sidebar nav{gap:2px}.reference-sidebar nav>a{padding-top:8px;padding-bottom:8px}.reference-sidebar__bottom{gap:1px}}

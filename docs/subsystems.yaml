@@ -275,6 +275,7 @@ subsystems:
       - Local checkpoint pruning removes only generations with a verified off-host receipt and keeps at least two verified generations (RC-024/T44).
 
   - id: frontend
+    # 2026-12-03: auto compact laptop sidebar; sorting within filters; draft count previews only in selectors.
     # 2026-12-03: temporary reference guidance artwork with replacement manifest; two-row desktop filters.
     # 2026-12-03: shared guidance dialogs, search ribbon, plan comparison and explicit onboarding replay.
     # 2026-12-03: confirmed-save success ribbon; remove catalog banner; distinguish URL save from extension network import.

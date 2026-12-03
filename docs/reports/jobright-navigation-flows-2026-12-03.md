@@ -1,5 +1,29 @@
 # Jobright navigation and Runner guidance — December 3, 2026
 
+## Owner follow-up: compact laptop navigation and filter count placement
+
+The sidebar now collapses automatically to a 72px icon rail on desktop below
+1600px wide or at most 760px high. Its expand/compact control preserves a manual
+choice until the responsive breakpoint changes. Full accessible names and hover
+titles remain on route and utility controls. Mobile retains its full drawer.
+
+The separate matching-job count and sort row above the feed is removed. Sorting
+sits on the filter action row; toolbar padding is 10px vertically. Narrow desktop
+uses all eight quick selectors above the action row and a 280px account rail,
+recovering space for labels and job cards. Job counts appear in the selection
+popover or All Filters dialog before Confirm. They use the actual unconfirmed
+draft through the existing feed query with `limit=1`; the response total is used,
+not the number of returned cards. Requests debounce 350ms and cancel on edits or
+closure. No draft is applied until Confirm, and unavailable counts stay explicit.
+
+Local verification: 212 unit tests, ESLint and build passed. Twenty existing/
+responsive browser checks passed, with two desktop-only cases skipped in the
+mobile project. The two count-preview cases passed in a focused rerun after
+correcting their mock to use the API's `posted_within_days` parameter. They verify
+the draft count changes from 42 to 17, results remain unchanged until Confirm,
+and the count disappears when selection closes. Laptop screenshots were visually
+reviewed with the compact rail, inline sorting and no feed-count row.
+
 ## Owner follow-up: reference artwork and two-row filters
 
 The owner requested the same reference imagery temporarily, to be replaced with

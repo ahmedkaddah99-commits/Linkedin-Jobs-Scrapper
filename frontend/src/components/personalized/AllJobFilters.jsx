@@ -2,6 +2,7 @@ import { loadCityOptions } from "../../lib/locationOptions";
 import { jobFilterSummary } from "../../lib/jobFilterSummary";
 import JOB_FUNCTIONS from "../../../../backend/domain/job_function_taxonomy.json";
 import { useEffect, useId, useRef, useState } from "react";
+import FilterJobCount from './FilterJobCount';
 
 const SECTIONS = ["Basic Job Criteria", "Compensation & Sponsorship", "Areas of Interests", "Company Insights"];
 const FUNCTIONS = JOB_FUNCTIONS;
@@ -81,7 +82,7 @@ export default function AllJobFilters({ filters, initialSection = SECTIONS[0], i
   const tags = jobFilterSummary(draft);
   const removeTag = (key, item) => set(key, Array.isArray(draft[key]) ? draft[key].filter((value) => value !== item) : typeof draft[key] === "boolean" ? false : key === "datePosted" ? "all" : "");
   return <div className="jobs-filter-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><aside ref={dialog} aria-label="All Filters" aria-modal="true" className="runr-all-filters" role="dialog">
-    <header><button aria-label="Close filters" onClick={onClose} type="button">‹</button><h2>All Filters</h2><Toggle label="Confirm and save" checked={save} onChange={setSave} /><button className="jobs-primary-button runr-filter-confirm" disabled={invalid || busy} onClick={confirm} type="button">Confirm</button></header>
+    <header><button aria-label="Close filters" onClick={onClose} type="button">‹</button><h2>All Filters</h2><Toggle label="Confirm and save" checked={save} onChange={setSave} /><FilterJobCount filters={draft} enabled={!invalid} request={request}/><button className="jobs-primary-button runr-filter-confirm" disabled={invalid || busy} onClick={confirm} type="button">Confirm</button></header>
     {save ? <label className="runr-save-name">Filter name<input maxLength={80} aria-label="Filter name" value={name} onChange={(event) => { setName(event.target.value); setError(""); }} /></label> : null}
     {error ? <p role="alert">{error}</p> : null}
     {tags.length ? <div className="runr-filter-summary">{tags.map(({key, value: item, label}) => <button key={`${key}-${item}`} onClick={() => removeTag(key, item)} type="button">{label} ×</button>)}</div> : null}

@@ -2,6 +2,23 @@
 
 # Customer web frontend (WS-8)
 
+## Laptop navigation and filter density (2026-12-03)
+
+The reference sidebar automatically uses a 72px icon rail at desktop widths
+below 1600px, or heights at most 760px. An explicit expand/compact control works
+until the responsive breakpoint changes. Accessible names and native hover labels
+remain available. Mobile retains the full off-canvas drawer. Main content follows
+the actual rail width through the sidebar's `data-compact` state.
+
+Jobs sorting now shares the second filter row. The count/sort row above the feed
+has been removed, and toolbar vertical padding is reduced. Narrow desktop uses
+all eight quick controls on the first row and a 280px account rail. Job totals
+appear only while choosing filters: `FilterJobCount` previews the draft through
+the existing read-only feed query with `limit=1`. Requests are debounced and
+cancelled on changes/unmount; stale responses cannot replace the current count.
+Only Confirm applies the draft. Missing roles, invalid ranges, loading and count
+failures retain explicit states rather than inventing totals.
+
 ## Navigation guidance and upgrade surfaces (2026-12-03)
 
 Owner follow-up: temporary reference artwork is bundled locally under

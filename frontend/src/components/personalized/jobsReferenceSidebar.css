@@ -40,3 +40,18 @@
   .jobs-experience--recommendations .jobs-quick-filter>.jobs-filter-pill{max-width:100%;min-width:0}
   .jobs-experience--recommendations .jobs-filter-pill__label{min-width:0}
 }
+
+/* No count/sort row above the feed: sorting shares the filter action row. */
+.jobs-experience--recommendations>.jobs-search-bar{padding:10px 16px!important}
+.jobs-search-bar__actions>.jobs-sort-select{margin-left:auto;display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:12px}
+.jobs-search-bar__actions>.jobs-sort-select select{height:32px;min-height:32px;padding:0 10px;font-size:12px}
+.runr-filter-count{font:500 12px/1.4 Inter,Arial,sans-serif;color:#53716a;white-space:nowrap}
+.jobs-quick-filter__menu>.runr-filter-count{display:inline-block;margin-top:14px}
+.jobs-quick-filter__menu>.runr-filter-confirm{display:inline-block;float:right}
+@media(min-width:901px) and (max-width:1599px){
+  .jobs-experience--recommendations{grid-template-columns:minmax(0,1fr) 280px}
+  .jobs-experience--recommendations>.jobs-search-bar{grid-template-columns:1fr 1.4fr 1.25fr .9fr 1fr 1fr .85fr 1.45fr}
+  .jobs-experience--recommendations .jobs-quick-filter,.jobs-experience--recommendations .jobs-quick-filter:nth-child(n+7){grid-column:auto;grid-row:1}
+  .jobs-experience--recommendations .jobs-search-bar__actions{grid-column:1/-1;grid-row:2}
+}
+@media(max-width:767px){.runr-all-filters>header{flex-wrap:wrap;gap:8px}.runr-all-filters>header>.runr-filter-count{margin-left:auto}.jobs-search-bar__actions>.jobs-sort-select{margin-left:auto}}

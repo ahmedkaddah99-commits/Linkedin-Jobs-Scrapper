@@ -192,3 +192,49 @@ test('matching promotion artwork loads locally in the announcement, Autofill and
   await expect.poll(() => preview.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
   await expect(page.getByRole('dialog')).toContainText('available on every Runr plan');
 });
+
+test('sidebar compacts automatically on laptops and short windows with a usable expand control', async ({page}, info) => {
+  test.skip(info.project.name.includes('mobile'), 'Desktop responsive rail.');
+  await page.setViewportSize({width:1366,height:900});
+  await page.goto('/jobs');
+  const sidebar = page.getByRole('complementary',{name:'Main navigation',exact:true});
+  await expect(sidebar).toHaveAttribute('data-compact','true');
+  expect((await sidebar.boundingBox()).width).toBe(72);
+  await expect(sidebar.getByRole('link',{name:'Profile',exact:true})).toHaveAttribute('title','Profile');
+  await sidebar.getByRole('button',{name:'Expand navigation',exact:true}).click();
+  await expect(sidebar).toHaveAttribute('data-compact','false');
+  expect((await sidebar.boundingBox()).width).toBe(240);
+  await sidebar.getByRole('button',{name:'Compact navigation',exact:true}).click();
+  await page.screenshot({path:'test-results/compact-laptop-1366.png'});
+  await page.setViewportSize({width:1920,height:1080});
+  await expect(sidebar).toHaveAttribute('data-compact','false');
+  await page.setViewportSize({width:1920,height:720});
+  await expect(sidebar).toHaveAttribute('data-compact','true');
+});
+
+test('job totals appear only inside filter selection and follow the unconfirmed draft', async ({page}, info) => {
+  const queries = [];
+  await page.route('**/v1/personalized-jobs?**', route => {
+    const params = new URL(route.request().url()).searchParams;
+    queries.push(params);
+    return route.fulfill({json:{jobs:[],total:params.get('posted_within_days') === '1' ? 17 : 42}});
+  });
+  await page.goto('/jobs');
+  await expect(page.getByRole('combobox',{name:'Sort jobs'})).toBeVisible();
+  await expect(page.locator('.jobs-list-panel__header')).toHaveCount(0);
+  await expect(page.getByText('42 matching jobs',{exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'Date Posted: Date Posted',exact:true}).click();
+  const picker = page.getByRole('group',{name:'Date Posted',exact:true});
+  await expect(picker.getByRole('status')).toHaveText('42 jobs');
+  await picker.getByRole('radio',{name:'Past 24 hours',exact:true}).check();
+  await expect(picker.getByRole('status')).toHaveText('17 jobs');
+  expect(queries.filter(query => query.get('limit') === '25').at(-1)?.get('posted_within_days')).not.toBe('1');
+  await page.screenshot({path:`test-results/count-in-filter-${info.project.name}.png`});
+  await picker.getByRole('button',{name:'Confirm',exact:true}).click();
+  await expect.poll(() => queries.filter(query => query.get('limit') === '25').at(-1)?.get('posted_within_days')).toBe('1');
+  await page.getByRole('button',{name:'All Filters',exact:true}).click();
+  const dialog = page.getByRole('dialog',{name:'All Filters',exact:true});
+  await expect(dialog.getByRole('status')).toHaveText('17 jobs');
+  await dialog.getByRole('button',{name:'Close filters',exact:true}).click();
+  await expect(page.getByRole('status').filter({hasText:'17 jobs'})).toHaveCount(0);
+});
