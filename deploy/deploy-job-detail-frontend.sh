@@ -19,6 +19,7 @@ current_dist=$(awk '/^[[:space:]]*root / {gsub(/;/,"",$2); print $2; exit}' "$co
 mkdir -p "$release" "$evidence"
 cp "$config" "$evidence/nginx-before.conf"
 tar -xzf "$archive" -C "$release"
+[[ -f "$release/docs/legal/RUNR_TERMS_AND_CONDITIONS.md" && -f "$release/docs/legal/RUNR_USER_AGREEMENT.md" ]] || { echo 'Archive must include frontend and docs/legal' >&2; exit 1; }
 publishable_key=$("$python_bin" - "$current_dist" <<'PY'
 import pathlib,re,sys
 for path in pathlib.Path(sys.argv[1], 'assets').glob('*.js'):
