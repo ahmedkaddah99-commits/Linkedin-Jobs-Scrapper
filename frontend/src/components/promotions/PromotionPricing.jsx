@@ -90,7 +90,7 @@ export default function PromotionPricing({ campaign, onClose, onAction }) {
           const price = promotional ? Math.round(Math.round(base * 100) * (1 - discountPercent / 100)) / 100 : base;
           const currency = offer.currency || paid.currency;
           return <article className={promotional ? 'is-featured' : ''} key={offer.offer_id}>
-            {promotional ? <span className="runr-promotion-pricing-value">MOST VALUE ??</span> : null}
+            {promotional ? <span className="runr-promotion-pricing-value">MOST VALUE {'\u{1F525}'}</span> : null}
             <div className="runr-promotion-pricing-card-heading"><h2>{names[offer.offer_id]}</h2>{promotional ? <span className="runr-promotion-pricing-saving">Save {discountPercent}%</span> : null}</div>
             <div className="runr-promotion-pricing-price-details"><p className="runr-promotion-pricing-standard">{promotional ? <del>{money(base, currency)}/{periods[offer.offer_id]}</del> : `Regular ${offer.offer_id === 'one_week' ? 'weekly' : 'monthly'} price`}</p>
             <p className="runr-promotion-pricing-price">{money(price, currency)}<small>/{periods[offer.offer_id]}</small></p>
