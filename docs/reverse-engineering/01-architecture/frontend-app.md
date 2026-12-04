@@ -1015,3 +1015,12 @@ The `/tracker` route now renders compact Applied history. The old board/insights
 UI is retired; existing application records and documents are retained. Cover
 letters use a right drawer with rewrite, editing, exports and device-local drafts.
 See [runtime evidence and verification](../../reports/letters-applied-2026-12-03.md).
+
+
+## Promotion delivery (2026-12-04)
+
+ProductGuidance hosts the campaign banner, automatic sale dialog and full-screen
+pricing review. PromotionCenter coordinates existing dialogs and authenticated
+campaign delivery; PromotionPricing reuses the billing catalog and checkout.
+Campaigns refresh on focus and periodically, expire automatically, and keep
+delivery state server-side. See [the reconstruction report](../../reports/promotions-2026-12-04.md).

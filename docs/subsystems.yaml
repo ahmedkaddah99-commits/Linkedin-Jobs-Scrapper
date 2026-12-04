@@ -10,6 +10,7 @@
 
 subsystems:
   - id: http-api-cli
+    # 2026-12-04: server-owned promotion campaigns, durable delivery, attributed events and campaign checkout.
     workstream: WS-1
     linear_project: WS-01 HTTP API and CLI
     purpose: >
@@ -127,6 +128,7 @@ subsystems:
       - Migrations, deploy/**, and admin acquisition surfaces are never edited or restored from this subsystem.
 
   - id: application-services
+    # 2026-12-04: server-owned promotion campaigns, durable delivery, attributed events and campaign checkout.
     workstream: WS-4
     linear_project: WS-04 Application Services
     purpose: >
@@ -228,6 +230,7 @@ subsystems:
       - No live Creem/ScrapeOps calls in tests; webhook/signature tests use fixtures only.
 
   - id: deployment-release-ci
+    # 2026-12-04: server-owned promotion campaigns, durable delivery, attributed events and campaign checkout.
     workstream: WS-7
     linear_project: WS-07 Deployment Release and CI
     purpose: Render/VPS deployment config, Docker images, CI, and the release-process/production-record trail.
@@ -275,6 +278,7 @@ subsystems:
       - Local checkpoint pruning removes only generations with a verified off-host receipt and keeps at least two verified generations (RC-024/T44).
 
   - id: frontend
+    # 2026-12-04: server-owned promotion campaigns, durable delivery, attributed events and campaign checkout.
     # 2026-12-03: auto compact laptop sidebar; sorting within filters; draft count previews only in selectors.
     # 2026-12-03: temporary reference guidance artwork with replacement manifest; two-row desktop filters.
     # 2026-12-03: shared guidance dialogs, search ribbon, plan comparison and explicit onboarding replay.

@@ -202,3 +202,12 @@ against the live account settings and Clerk, then an active non-expiring
 checkout, payment, provider product mutation or customer-wide default was added.
 A private before-state and verification receipt are retained under the VPS ops
 directory. Public billing APIs return the Sprint display name through plans.py.
+
+
+## Campaign checkout (2026-12-04)
+
+Checkout resolves campaign terms on the server and applies a configured coupon
+only to the campaign offer. Current provider setup remains blocked: the serving
+test key cannot create products (HTTP403 missing required scope), the quarterly
+product mapping/coupon are absent, and the payment gate is disabled. See
+[the campaign release evidence](../../reports/promotions-2026-12-04.md).

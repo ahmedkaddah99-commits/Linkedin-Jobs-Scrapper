@@ -2,6 +2,7 @@
 import json
 import base64
 import os
+import hashlib
 from pathlib import Path
 import sys
 from urllib.error import HTTPError
@@ -30,6 +31,25 @@ def main():
             try:
                 with urlopen(req, timeout=90) as response: return response.status, json.load(response)
             except HTTPError as error: return error.code, json.load(error)
+        status, promotion = request('GET', '/promotions')
+        assert status == 200 and 'campaign' in promotion, ('promotion-read', status)
+        campaign = promotion['campaign']
+        if campaign:
+            campaign_id = campaign['campaign_id']
+            status, state = request('POST', '/promotions/events', {'campaign_id':campaign_id, 'event':'action', 'trigger':'recommend'})
+            assert status == 200 and state['delivery']['first_recommend_day'], ('promotion-action', status)
+            status, first = request('POST', '/promotions/events', {'campaign_id':campaign_id, 'event':'popup_shown', 'trigger':'recommend'})
+            assert status == 200 and first['accepted'] and first['allow_popup'], ('promotion-first-claim', status)
+            status, second = request('POST', '/promotions/events', {'campaign_id':campaign_id, 'event':'popup_shown', 'trigger':'recommend'})
+            assert status == 200 and not second['accepted'] and not second['allow_popup'], ('promotion-repeat-claim', status)
+            status, dismissed = request('POST', '/promotions/events', {'campaign_id':campaign_id, 'event':'dismiss_banner'})
+            assert status == 200 and not dismissed['show_banner'], ('promotion-dismiss-banner', status)
+            status, readback = request('GET', '/promotions')
+            assert status == 200 and not readback['show_banner'] and not readback['allow_popup'], ('promotion-readback', status)
+            assert 'recommend' in readback['delivery']['actions']
+            results['promotion_account_delivery_and_cooldown'] = 'passed'
+        else:
+            results['promotion_account_delivery_and_cooldown'] = 'not-active'
         profile = {'name': 'Profile Smoke User', 'first_name': 'Profile', 'middle_name': 'Smoke', 'last_name': 'User',
                    'phone_type': 'Mobile', 'phone_country_code': '+49', 'address_line': 'Test Street 1',
                    'country': 'Germany', 'state': 'Bavaria', 'city': 'Munich', 'county': '', 'postal_code': '80331',
@@ -147,6 +167,11 @@ def main():
         results['cv_stale_revision'] = 'passed'
     finally:
         assert user_id.startswith('parity_probe_')
+        # Delivery records belong to this disposable account only. Analytics
+        # retains the probe events as release evidence; no customer state changes.
+        prefix = 'sales.delivery.v1:' + hashlib.sha256(user_id.encode()).hexdigest() + ':'
+        for key in app.repositories.config_store.list_values(prefix=prefix):
+            app.repositories.config_store.delete_value(key)
         with store.connection() as connection:
             for table in ('subscriptions','deliveries','attempts'):
                 connection.execute(f'DELETE FROM {table} WHERE user_id=?',(user_id,))

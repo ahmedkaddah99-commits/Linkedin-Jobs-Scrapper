@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from backend.application.production_rollout import phase_i_config
+from backend.application.promotions import get_promotions, record_promotion_event, promotion_checkout_terms
 from backend.config.plans import public_plan
 from backend.api.routes.registry import ApiRouteContext, RouteRegistry
 from backend.api.routes.route_support import bind_server_globals
@@ -22,6 +23,8 @@ def _bind_server_globals() -> None:
 
 
 def register_routes(registry: RouteRegistry) -> None:
+    registry.exact('GET', ('promotions',), _handle_get, auth_required=True, name='admin.promotions')
+    registry.exact('POST', ('promotions', 'events'), _handle_post, auth_required=True, name='admin.promotions.events')
     registry.exact('GET', ('billing', 'plans'), _handle_get, auth_required=False, name='admin.billing.plans')
     registry.exact('GET', ('auth', 'me'), _handle_get, auth_required=True, name='admin.auth.me')
     registry.prefix('GET', ('billing',), _handle_get, auth_required=True, name='admin.billing')
@@ -40,6 +43,10 @@ def _handle_get(context: ApiRouteContext) -> bool | None:
     application = context.application
     segments = list(context.segments)
     query = context.query
+    if segments == ["promotions"]:
+        auth = self._auth_context()
+        self._send_json(get_promotions(application, user_id=auth.user.user_id, plan_id=auth.plan_id))
+        return
     if segments == ["billing", "plans"]:
                         self._send_json({"plans": [public_plan(plan) for plan in list_plans()]})
                         return
@@ -237,6 +244,16 @@ def _handle_post(context: ApiRouteContext) -> bool | None:
 
     payload = self._read_json_body()
 
+    if segments == ["promotions", "events"]:
+        auth = self._auth_context()
+        self._send_json(record_promotion_event(
+            application, user_id=auth.user.user_id, plan_id=auth.plan_id,
+            campaign_id=str(payload.get("campaign_id") or ""),
+            event=str(payload.get("event") or ""), trigger=str(payload.get("trigger") or ""),
+            placement=str(payload.get("placement") or ""),
+        ))
+        return
+
     if segments == ["analytics", "events"]:
                         context = self._auth_context()
                         event_name = str(payload.get("event_name") or "").strip()
@@ -261,6 +278,8 @@ def _handle_post(context: ApiRouteContext) -> bool | None:
 
     if segments == ["billing", "checkout"]:
                         context = self._auth_context()
+                        payload = promotion_checkout_terms(application, user_id=context.user.user_id,
+                                                           plan_id=context.plan_id, payload=payload)
                         target_plan_id = normalize_plan_id(payload.get("plan_id") or DEFAULT_PLAN_ID)
                         if target_plan_id == DEFAULT_PLAN_ID:
                             raise ValueError("Checkout is only available for paid plans.")
@@ -302,6 +321,7 @@ def _handle_post(context: ApiRouteContext) -> bool | None:
                                 "product_id": product_id,
                                 "source_page": source_page,
                                 "clerk_user_id": context.clerk_user_id,
+                                **({"campaign_id": payload["campaign_id"]} if payload.get("campaign_id") else {}),
                             },
                             redirect_url=f"{self._frontend_origin()}/pricing?checkout=success&plan_id={target_plan_id}&offer_id={offer_id}",
                         )
@@ -318,6 +338,7 @@ def _handle_post(context: ApiRouteContext) -> bool | None:
                                 "current_plan_id": context.plan_id,
                                 "source_page": source_page,
                                 "promo_code_present": bool(promo_code),
+                                **({"campaign_id": payload["campaign_id"]} if payload.get("campaign_id") else {}),
                             },
                         )
                         self._send_json({"checkout_url": checkout_url}, status=HTTPStatus.OK)

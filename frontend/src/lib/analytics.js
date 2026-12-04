@@ -174,6 +174,8 @@ export function logEvent(eventName, properties = {}) {
     return;
   }
 
+  const promotionAction = {job_relevant_viewed:'job_detail',application_marked_applied:'apply',apply_link_opened:'apply',cv_rewrite_completed:'tailor',autofill_completed:'autofill'}[normalizedEventName];
+  if (promotionAction && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('runr:promotion-action', {detail:promotionAction}));
   const sanitizedProperties = sanitizeProperties(properties);
   if (firstPartyEventSink) {
     firstPartyEventSink(normalizedEventName, sanitizedProperties);

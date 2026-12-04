@@ -3,6 +3,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { useSession } from '../context/SessionContext';
 import '../productGuidance.css';
 import { guidanceArtwork, SprintArtwork } from './GuidanceArtwork';
+import PromotionCenter from './promotions/PromotionCenter';
+const PromotionPricing = lazy(() => import('./promotions/PromotionPricing'));
 
 const PricingPage = lazy(() => import('../pages/PricingPage'));
 const GuidanceContext = createContext(null);
@@ -72,7 +74,7 @@ function FeedbackDraft() {
 }
 
 export default function ProductGuidanceProvider({ children, onOpenSettings }) {
-  const { user } = useSession();
+  const { user, request } = useSession();
   const location = useLocation();
   const [overlay, setOverlay] = useState(null);
   const [step, setStep] = useState(0);
@@ -89,7 +91,9 @@ export default function ProductGuidanceProvider({ children, onOpenSettings }) {
   function openGuidance(id, options = {}) { setStep(0); setOverlay({id, ...options}); }
   function openSettings(tab) { setOverlay(null); onOpenSettings?.(tab); }
   function close() {
+    if (overlay?.id === 'promotion-pricing') window.dispatchEvent(new CustomEvent('runr:promotion-action', {detail:'pricing_exit'}));
     if (overlay?.id === 'announcement' || overlay?.id === 'hidden') remember(overlay.id);
+    if (overlay?.id === 'tour') window.dispatchEvent(new CustomEvent('runr:promotion-action', {detail:'tour_exit'}));
     if (overlay?.parent) setOverlay(overlay.parent);
     else setOverlay(null);
   }
@@ -97,13 +101,14 @@ export default function ProductGuidanceProvider({ children, onOpenSettings }) {
   const page = location.pathname.split('/')[1];
   const tour = tours[page] || tours.jobs;
   const id = overlay?.id;
-  const title = id === 'announcement' ? 'Meet your Runr search assistant' : id === 'autofill' ? 'Less typing. More time for your next move.' : id === 'messages' ? 'Messages & updates' : id === 'feedback' ? 'Feedback & support' : id === 'pricing' ? 'Choose your Runr plan' : id === 'upgrade' ? 'Take your search further with Runr Sprint' : id === 'hidden' ? 'Find jobs at the source' : id === 'tour' ? 'Your Runr walkthrough' : 'Get more from Runr';
+  const title = id === 'promotion-pricing' ? 'Runr Sprint promotion details' : id === 'announcement' ? 'Meet your Runr search assistant' : id === 'autofill' ? 'Less typing. More time for your next move.' : id === 'messages' ? 'Messages & updates' : id === 'feedback' ? 'Feedback & support' : id === 'pricing' ? 'Choose your Runr plan' : id === 'upgrade' ? 'Take your search further with Runr Sprint' : id === 'hidden' ? 'Find jobs at the source' : id === 'tour' ? 'Your Runr walkthrough' : 'Get more from Runr';
   const value = { openGuidance, hasSeen, remember };
-  return <GuidanceContext.Provider value={value}>{children}{overlay ? <GuidanceDialog key={id} variant={id} title={title} wide={id === 'pricing'} onClose={close}>
+  return <GuidanceContext.Provider value={value}>{children}<PromotionCenter overlayOpen={Boolean(overlay)} onPricing={campaign => openGuidance('promotion-pricing', {campaign})}/>{overlay ? <GuidanceDialog key={id} variant={id} title={title} wide={id === 'pricing'} onClose={close}>
     {id === 'announcement' ? <div className="runr-guidance__body"><div className="runr-guidance__features">{[['intro-aistar-light.svg','Find your fit','Describe your ideal role, then review matching criteria.'],['intro-job.svg','Keep your search','Save the roles and searches you want to come back to.'],['intro-chatbot.svg','Make it yours','Tailor your resume and prepare a cover letter for a role.'],['intro-24h.svg','Stay in control','Review every draft and application before submitting.']].map(([icon,heading,text]) => <article key={heading}><img className="runr-guidance__feature-icon" src={guidanceArtwork(icon)} alt="" aria-hidden="true" /><h3>{heading}</h3><p>{text}</p></article>)}</div><Link className="jobs-primary-button runr-guidance__primary" to="/agent" onClick={() => { remember('announcement'); setOverlay(null); }}>Try it now</Link></div> : null}
     {id === 'autofill' ? <div className="runr-guidance__body"><p>Save time filling application forms from your saved profile. Install Runr Apply, connect your account, then review the filled form before submitting.</p><img className="runr-guidance__illustration runr-guidance__illustration--autofill" src={guidanceArtwork('autofill.png')} alt="Application autofill preview" /><a className="jobs-primary-button runr-guidance__primary" href="https://chromewebstore.google.com/detail/runr-assisted-apply/najcdfohhfgbjpbokhmmekkahghfhegp" target="_blank" rel="noreferrer">Enable Runr Autofill</a><Link className="jobs-text-link" to="/apply-extension">Connection setup guide</Link></div> : null}
     {id === 'messages' ? <div className="runr-guidance__body"><img className="runr-guidance__empty-artwork" src={guidanceArtwork('messages-empty.svg')} alt="" aria-hidden="true" /><p className="runr-guidance__lead">Keep up with your applications.</p><p>Runr does not have an in-app message inbox yet. Review application status in Tracker and choose email alert preferences in Settings.</p><div className="runr-guidance__actions"><Link className="jobs-primary-button" to="/tracker">Open Tracker</Link><button type="button" className="jobs-outline-button" onClick={() => openSettings('alerts')}>Manage job alerts</button></div></div> : null}
     {id === 'feedback' ? <FeedbackDraft/> : null}
+    {id === 'promotion-pricing' ? <Suspense fallback={<p role="status">Loading offer…</p>}><PromotionPricing campaign={overlay.campaign} onClose={close} onAction={event => request('/promotions/events', {method:'POST', body:{campaign_id:overlay.campaign.campaign_id,event,placement:'pricing'}}).catch(() => undefined)}/></Suspense> : null}
     {id === 'pricing' ? <div className="runr-guidance__body"><Suspense fallback={<p role="status">Loading plans…</p>}><PricingPage/></Suspense></div> : null}
     {id === 'upgrade' ? <div className="runr-guidance__body"><SprintArtwork animated className="runr-guidance__sprint-hero" /><p className="runr-guidance__lead">Turn a description of your ideal role into a search you can use.</p><p>Runr Sprint includes AI search interpretation. Review the current features, allowances and prices before choosing a plan.</p><button type="button" className="jobs-primary-button runr-guidance__primary" onClick={() => setOverlay({id:'pricing', parent:overlay})}>Compare Runr plans</button><button type="button" className="jobs-text-link" onClick={close}>Keep exploring</button></div> : null}
     {id === 'hidden' ? <div className="runr-guidance__body"><SprintArtwork className="runr-guidance__sprint-hero" /><p className="runr-guidance__lead">Look directly at employer career sites.</p><p>Hidden Jobs filters the catalog to postings sourced from employer career websites and hiring platforms. A posting may also appear on other job boards. This filter is available on every Runr plan.</p><img className="runr-guidance__illustration runr-guidance__illustration--hidden" src={guidanceArtwork('hidden-jobs.jpg')} alt="Illustrative employer-job preview" /><small className="runr-guidance__preview-caption">Illustrative preview; use the filter to see current Runr jobs.</small>{overlay.onContinue ? <button type="button" className="jobs-primary-button runr-guidance__primary" onClick={() => { remember('hidden'); overlay.onContinue(); setOverlay(null); }}>Show employer-sourced jobs</button> : <Link className="jobs-primary-button runr-guidance__primary" to="/jobs">Open Jobs filters</Link>}</div> : null}
