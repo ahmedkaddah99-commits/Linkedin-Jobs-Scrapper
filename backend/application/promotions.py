@@ -117,6 +117,15 @@ def get_promotions(application, *, user_id, plan_id, now=None):
     return _response(campaign, state, now)
 
 
+def get_promotion_preview(application, *, now=None):
+    """Public campaign presentation only; never grants eligibility or delivery."""
+    now = _now(now)
+    campaign = next((item for item in _campaigns(application.repositories.config_store)
+                     if _eligible({**item, "audience": "all"}, "free", now)), None)
+    return {"campaign": _public(campaign) if campaign else None,
+            "preview": True, "server_time": now.isoformat()}
+
+
 def _required_campaign(application, campaign_id, plan_id, now):
     campaign = next((item for item in _campaigns(application.repositories.config_store)
                      if item.get("campaign_id") == campaign_id and _eligible(item, plan_id, now)), None)

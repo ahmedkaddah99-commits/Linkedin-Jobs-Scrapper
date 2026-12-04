@@ -7,6 +7,7 @@ async function setup(page, {paid=false, delay=0, fail=false}={}) {
  const snapshot=()=>({campaign:paid?null:campaign,delivery:{first_recommend_day:shown?'2026-12-01':null},show_banner:!dismissed&&!paid,allow_popup:!shown&&!paid});
  await page.route('**/v1/**',async route=>{
   const path=new URL(route.request().url()).pathname, method=route.request().method();
+  if(path.endsWith('/promotions/preview'))return route.fulfill({json:{campaign,preview:true}});
   if(path.endsWith('/promotions/events')){const body=route.request().postDataJSON();events.push(body);let accepted=true;if(body.event==='dismiss_banner')dismissed=true;if(body.event==='popup_shown'){accepted=!shown;shown=true;}return route.fulfill({json:{...snapshot(),accepted,allow_popup:body.event==='popup_shown'?accepted:!shown}});}
   if(path.endsWith('/promotions'))return route.fulfill(fail?{status:503,json:{error:'Unavailable'}}:{json:snapshot()});
   if(path.endsWith('/billing/plans'))return route.fulfill({json:{plans:[{plan_id:'free',display_name:'Free',currency:'USD',quotas:{}},{plan_id:'runr_pro',display_name:'Runr Sprint',currency:'USD',quotas:{runs_per_month:-1},offers:[{offer_id:'one_month',price:39.99,currency:'USD'},{offer_id:'three_months',price:89.99,currency:'USD'},{offer_id:'one_week',price:19.99,currency:'USD'}]}]}});
@@ -65,4 +66,11 @@ test('action-triggered promotion waits for an existing editor to close',async({p
  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('runr:promotion-action',{detail:'apply'})));
  const popup=page.getByRole('dialog',{name:'Thanksgiving Sale',exact:true});await expect(popup).toHaveCount(0);
  await page.getByRole('button',{name:'Close profile editor'}).click();await expect(popup).toBeVisible();
+});
+
+test('paid accounts can preview the campaign without delivery claims or checkout access',async({page})=>{
+ const state=await setup(page,{paid:true});await page.goto('/profile');await page.getByRole('button',{name:'Help and walkthroughs'}).click();await page.getByRole('button',{name:'Preview current promotion'}).click();
+ const popup=page.getByRole('dialog',{name:'Thanksgiving Sale',exact:true});await expect(popup).toBeVisible();await popup.getByRole('button',{name:'Review details before payment.'}).click();
+ const pricing=page.getByRole('dialog',{name:'Runr Sprint promotion details'});await expect(pricing).toBeVisible();await expect(pricing.locator('article.is-featured button')).toBeDisabled();
+ expect(state.events.filter(e=>e.event==='popup_shown'||e.event==='offer_clicked')).toHaveLength(0);expect(state.checkouts).toHaveLength(0);
 });

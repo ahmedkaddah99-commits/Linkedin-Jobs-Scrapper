@@ -6,13 +6,24 @@ from unittest.mock import Mock
 import pytest
 
 from backend.application.promotions import (
-    CAMPAIGNS_KEY, DEFAULT_CAMPAIGN, get_promotions,
+    CAMPAIGNS_KEY, DEFAULT_CAMPAIGN, get_promotions, get_promotion_preview,
     promotion_checkout_terms, record_promotion_event,
 )
 from backend.repositories.sqlite_backed import SqliteConfigStore
 
 NOW = datetime(2026, 12, 4, 12, tzinfo=timezone.utc)
 ID = DEFAULT_CAMPAIGN["campaign_id"]
+
+
+def test_preview_is_read_only_and_does_not_grant_paid_account_checkout(application):
+    preview = get_promotion_preview(application, now=NOW)
+    assert preview["preview"] and preview["campaign"]["campaign_id"] == ID
+    assert application.repositories.config_store.list_values(prefix="sales.delivery.") == {}
+    application.emit_event.assert_not_called()
+    with pytest.raises(ValueError):
+        promotion_checkout_terms(application, user_id="paid", plan_id="runr_pro",
+                                 payload={"campaign_id": ID}, now=NOW)
+    assert get_promotion_preview(application, now=NOW + timedelta(days=10))["campaign"] is None
 
 
 @pytest.fixture

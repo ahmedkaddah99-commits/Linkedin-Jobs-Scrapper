@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from backend.application.production_rollout import phase_i_config
-from backend.application.promotions import get_promotions, record_promotion_event, promotion_checkout_terms
+from backend.application.promotions import get_promotions, get_promotion_preview, record_promotion_event, promotion_checkout_terms
 from backend.config.plans import public_plan
 from backend.api.routes.registry import ApiRouteContext, RouteRegistry
 from backend.api.routes.route_support import bind_server_globals
@@ -24,6 +24,7 @@ def _bind_server_globals() -> None:
 
 def register_routes(registry: RouteRegistry) -> None:
     registry.exact('GET', ('promotions',), _handle_get, auth_required=True, name='admin.promotions')
+    registry.exact('GET', ('promotions', 'preview'), _handle_get, auth_required=True, name='admin.promotions.preview')
     registry.exact('POST', ('promotions', 'events'), _handle_post, auth_required=True, name='admin.promotions.events')
     registry.exact('GET', ('billing', 'plans'), _handle_get, auth_required=False, name='admin.billing.plans')
     registry.exact('GET', ('auth', 'me'), _handle_get, auth_required=True, name='admin.auth.me')
@@ -43,6 +44,9 @@ def _handle_get(context: ApiRouteContext) -> bool | None:
     application = context.application
     segments = list(context.segments)
     query = context.query
+    if segments == ["promotions", "preview"]:
+        self._send_json(get_promotion_preview(application))
+        return
     if segments == ["promotions"]:
         auth = self._auth_context()
         self._send_json(get_promotions(application, user_id=auth.user.user_id, plan_id=auth.plan_id))

@@ -54,6 +54,13 @@ sales dashboard. No sales administration interface is introduced in this task.
 The frontend refreshes campaigns periodically and on focus, queues automatic
 offers behind existing dialogs, and hides expired or ineligible campaigns.
 
+Help and walkthroughs includes **Preview current promotion**. Authenticated
+`GET /promotions/preview` reads presentation without delivery writes, impression
+events or checkout eligibility. This makes the current free-account campaign
+reviewable on the owner's existing Sprint account. Normal paid-account targeting
+and checkout restrictions remain in effect. Preview requests respect dismissal
+and route changes while loading.
+
 Campaign checkout uses the existing `/billing/checkout` route. The server
 resolves campaign plan, duration and coupon; client-supplied prices or coupons
 cannot override them. The discount is scoped to the first quarterly payment.

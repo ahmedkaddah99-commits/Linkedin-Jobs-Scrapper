@@ -12,7 +12,7 @@ export function Countdown({ endsAt, boxes = false }) {
   return <span className={boxes ? 'sales-clock-boxes' : 'sales-clock'} role="timer" aria-live="off" aria-label={`Ends in ${days}d ${hours}h ${rest}m`}>{boxes ? <><span>{days}d</span><b>:</b><span>{String(hours).padStart(2, '0')}</span><b>:</b><span>{String(rest).padStart(2, '0')}</span></> : `Ends in ${days}d ${hours}h ${rest}m`}</span>;
 }
 
-function SalePopup({ campaign, onClose, onDetails }) {
+export function SalePopup({ campaign, onClose, onDetails }) {
   const ref = useRef(null);
   useEffect(() => {
     const previous = document.activeElement, overflow = document.body.style.overflow;
