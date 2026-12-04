@@ -2,6 +2,39 @@
 
 # Customer web frontend (WS-8)
 
+## Job detail reference alignment (2026-12-04)
+
+The job reader in JobsWorkspace now follows the authenticated Jobright detail
+screen observed through REA on CDP port 9333. Detail routes omit list filters and
+use a full-width white reader with a close/applicant/action strip, sticky
+Overview/Company section navigation, Share/Report/Original Job Post actions,
+compact company/title/facts, and the saved-profile match panel. Company navigation
+scrolls within the reader. Share copies the current Runr URL and shows a temporary
+confirmation; unavailable clipboard access exposes the URL for manual copying.
+
+The AI Tools rail uses the reference ordering and copy. Its resume card uses the
+observed mint/cyan gradient stops, 200% background size, and a two-second linear
+horizontal loop; activation clears the highlight for that selected job. Reduced
+motion disables the animation. Existing resume customization, letter preparation,
+fit analysis, employer application, save and hide APIs remain the action owners.
+Report Issue presents the six observed reasons and persists the selected reason
+through the existing report endpoint. The dialog supports Escape and focus return.
+
+Connections now sit between the role summary and responsibilities. The three
+reference cards use real discovered contacts and confirmed previous-company/school
+relations. Company facts and funding use known profile fields; missing company,
+contact, applicant and match data are never filled with reference-account values.
+The shared reader also applies to external jobs.
+
+Verification: frontend check (unit tests, lint, production build), desktop/mobile
+job-detail browser checks, save/back list-cache regression, direct-link feed
+isolation, and the existing customize/edit/export/restore journey. Reference
+screenshots, stylesheet observations and REA evidence are retained beside the
+checkout under runr-jobright-capability-mapping-2026-12-01/job-detail-2026-12-04.
+Browser API fixtures establish UI behavior; they do not establish external provider
+success or account data equality with Jobright.
+
+
 ## Laptop navigation and filter density (2026-12-03)
 
 The reference sidebar automatically uses a 72px icon rail at desktop widths

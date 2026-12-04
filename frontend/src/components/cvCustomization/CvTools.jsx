@@ -3,14 +3,15 @@ import { requirementsForJob } from '../../lib/cvCustomization.js';
 import './cvCustomization.css';
 
 export function CvTools({ onCustomize, onAnalyze, onLetter, hasLetter = false }) {
-  return <aside className="cv-tools-rail" aria-label="AI Tools"><h2>AI Tools</h2><button type="button" className="cv-tool-primary" aria-label="Customize CV" onClick={onCustomize}><span aria-hidden="true" className="material-symbols-outlined">auto_awesome</span><strong>Customize CV</strong><small>Bring your relevant experience forward</small><span aria-hidden="true" className="cv-tool-arrow">↗</span></button><button type="button" onClick={onAnalyze}><span aria-hidden="true" className="material-symbols-outlined">query_stats</span><strong>Analyze your fit</strong><small>Review your saved-profile match</small></button><button type="button" onClick={onLetter}><span className="material-symbols-outlined" aria-hidden="true">mail</span><strong>{hasLetter ? 'View cover letter' : 'Build cover letter'}</strong><small>Draft from your resume and this role</small></button></aside>;
+  const [customized, setCustomized] = useState(false);
+  return <aside className="cv-tools-rail" aria-label="AI Tools"><h2>AI Tools</h2>{[
+    {title:'Customize Your Resume',subtitle:'Maximize your interview chances',icon:'auto_awesome',action:() => { setCustomized(true); onCustomize(); },primary:true},
+    {title:hasLetter ? 'View Cover Letter' : 'Build Cover Letter',subtitle:'Make your application stand out',icon:'mail',action:onLetter},
+    {title:'Analyze How Well You Fit',subtitle:'Understand your strength & weakness',icon:'thumb_up',action:onAnalyze},
+  ].map(tool => <button key={tool.icon} type="button" className={tool.primary && !customized ? 'cv-tool-primary cv-tool-glow' : ''} onClick={tool.action}><span className="cv-tool-top"><span aria-hidden="true" className="material-symbols-outlined">{tool.icon}</span><span aria-hidden="true">{String.fromCharCode(8250)}</span></span><span className="cv-tool-copy"><strong>{tool.title}</strong><small>{tool.subtitle}</small></span></button>)}</aside>;
 }
 export function QualificationTags({ job, confirmations, onChange }) {
   const terms = requirementsForJob(job).keywords;
-  const [editing, setEditing] = useState(''), [example, setExample] = useState('');
   if (!terms.length) return null;
-  return <div className="cv-job-qualifications"><p>Select skills you have. Confirmations are separate from keywords present in your CV.</p><div className="cv-chips">{terms.map(t => <button type="button" key={t.label} aria-pressed={Boolean(confirmations[t.label]?.confirmed)} title={t.source} onClick={() => {
-    if (confirmations[t.label]?.confirmed) onChange({ ...confirmations, [t.label]: { confirmed: false } });
-    else { setEditing(t.label); setExample(''); }
-  }}>{confirmations[t.label]?.confirmed ? '✓ ' : '+ '}{t.label}</button>)}</div>{editing ? <div className="cv-confirm-experience"><label>Where have you used {editing}?<textarea value={example} onChange={e => setExample(e.target.value)} maxLength={1500} /></label><button type="button" className="cv-primary" disabled={!example.trim()} onClick={() => { onChange({ ...confirmations, [editing]: { confirmed: true, example: example.trim() } }); setEditing(''); }}>Confirm experience</button><button type="button" className="cv-link" onClick={() => setEditing('')}>Cancel</button></div> : null}</div>;
+  return <div className="cv-job-qualifications"><span className="job-skill-legend"><i aria-hidden="true" />Represents the skills you have</span><p>Find out how your skills align with this job's requirements. If anything seems off, you can easily click on the tags to select or unselect skills to reflect your actual expertise.</p><div className="cv-chips">{terms.map(term => <button type="button" key={term.label} aria-pressed={Boolean(confirmations[term.label]?.confirmed)} title={term.source} onClick={() => onChange({ ...confirmations, [term.label]: { ...confirmations[term.label], confirmed: !confirmations[term.label]?.confirmed } })}>{term.label}</button>)}</div></div>;
 }

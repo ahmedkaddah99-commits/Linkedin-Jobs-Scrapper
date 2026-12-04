@@ -1,3 +1,4 @@
+import "./jobDetail.css";
 import CvCustomization from "../cvCustomization/CvCustomization.jsx";
 import { CvTools, QualificationTags } from "../cvCustomization/CvTools.jsx";
 import QuickJobFilter from "./QuickJobFilter";
@@ -166,7 +167,10 @@ function ImproveResumeReview({ job, result, onClose, onCustomize }) {
   </section></div>;
 }
 
-function ReadableJob({ job, company, detailsLoaded, detailError, onPrepare, onHide, onReport, onImprove, confirmations, onConfirmations }) {
+function ReadableJob({ job, company, detailsLoaded, detailError, onPrepare, onHide, onReport, onImprove, confirmations, onConfirmations, connections }) {
+  const [detailTab, setDetailTab] = useState('overview');
+  const [shareMessage, setShareMessage] = useState('');
+  useEffect(() => { if (!shareMessage) return undefined; const timer = setTimeout(() => setShareMessage(''), 3000); return () => clearTimeout(timer); }, [shareMessage]);
   const summary = job.runrSummary || {};
   const structured = job.structuredDescription || {};
   const extracted = (name) => structured[name]?.value;
@@ -184,13 +188,13 @@ function ReadableJob({ job, company, detailsLoaded, detailError, onPrepare, onHi
     const extractedLevels = (job.experienceLevels || []).map(seniorityLabel).filter(Boolean).join(", ");
     const seniority = jobSeniorityLabel(job) || extractedLevels || seniorityFromYears(yearsMin) || alternativeSeniority(summary.required_qualifications, structured.source_passages) || seniorityLabel(extracted("seniority"));
     const facts = [
-    ["location_on", jobLocations(job.location).join("; ") || extracted("location")],
-    ["home_work", workModelLabel(job.workArrangement) || arrangementLabel(extracted("work_arrangement"))],
+    ["location_on", jobLocations(job.location).length ? <span className="job-detail-location" title={jobLocations(job.location).join('; ')}>{jobLocations(job.location)[0]}{jobLocations(job.location).length > 1 ? <small>+{jobLocations(job.location).length - 1} more</small> : null}</span> : extracted("location")],
     ["alarm", employment, "jobs-reading__fact--stacked"],
+    ["home_work", workModelLabel(job.workArrangement) || arrangementLabel(extracted("work_arrangement"))],
     ["crown", seniority, "jobs-reading__fact--stacked"],
-    ["calendar_month", years],
     ["payments", scrapedSalary || salaryText],
-    ["info", availabilityLabel(job.availability), "jobs-availability-tag"],
+    ["calendar_month", years],
+    ...(job.availability?.state === "deleted" ? [["info", availabilityLabel(job.availability), "jobs-availability-tag"]] : []),
     ["category", job.jobClassification?.function ? `Function: ${job.jobClassification.function}` : null],
     ...(job.languageRequirements || []).map((item, index) => [`language-${index}`, languageRequirementLabel(item), "jobs-reading__fact--stacked"]),
     ...(job.jobFunctions || []).map((role, index) => [`function-${index}`, `Role: ${role}`]),
@@ -206,18 +210,18 @@ function ReadableJob({ job, company, detailsLoaded, detailError, onPrepare, onHi
   const list = (items) => <ul className="jobs-reading__list">{descriptionLines(items).map((line, index) => <li key={index}>{line}</li>)}</ul>;
   const companyDescription = company?.profile?.fields?.description?.state === "known" ? company.profile.fields.description.value : "";
   const postingAge = formatPostingAge(job.publishedAt);
-  return <article className="jobs-reading"><aside className="jobs-reading__match"><EvaluationPanel job={job} /></aside>
-    <header className="jobs-reading__header"><div className="jobs-reading__employer"><CompanyMark company={job.company} large logoUrl={job.companyLogoUrl} monogram={job.companyMonogram} /><span><strong>{job.company}</strong>{postingAge ? <small>{postingAge}</small> : null}</span></div><h1>{job.title}</h1><div className="jobs-reading__facts">{facts.filter(([, value]) => value && value !== "Unknown").map(([icon, value, className]) => <span className={className} key={icon}><Icon>{icon.startsWith("language-") ? "language" : icon.startsWith("function-") ? "work" : icon}</Icon>{value}</span>)}</div></header>
-    {job.location && job.location !== "Unknown" ? <details className="jobs-source-location"><summary>All source locations</summary><p>{typeof job.location === "string" ? job.location : JSON.stringify(job.location)}</p></details> : null}
-    <div className="jobs-reading__actions"><button className="jobs-outline-button" onClick={onPrepare} type="button"><Icon>auto_awesome</Icon>Prepare</button><button className="jobs-outline-button" onClick={onHide} type="button"><Icon>{job.userState === "hidden" ? "visibility" : "visibility_off"}</Icon>{job.userState === "hidden" ? "Restore" : "Hide"}</button><button className="jobs-outline-button" onClick={onReport} type="button"><Icon>flag</Icon>Report</button></div>
+  return <article className="jobs-reading">{shareMessage ? createPortal(<div role="status" className="job-detail-toast"><Icon>check_circle</Icon>{shareMessage}</div>, document.body) : null}<nav className="job-reference-tabs" aria-label="Job details"><div><button type="button" className={detailTab === "overview" ? "is-active" : ""} onClick={event => { setDetailTab("overview"); event.currentTarget.closest('article').querySelector('.jobs-reading__header').scrollIntoView({behavior:'smooth',block:'start'}); }}>Overview</button><button type="button" className={detailTab === "company" ? "is-active" : ""} onClick={event => { setDetailTab("company"); event.currentTarget.closest('article').querySelector('.jobs-reading__company').scrollIntoView({behavior:'smooth',block:'start'}); }}>Company</button></div><div><button type="button" onClick={async () => { try { await navigator.clipboard.writeText(window.location.href); setShareMessage('Success! Link copied to clipboard.'); } catch { setShareMessage('Copy this link: ' + window.location.href); } }}><Icon>share</Icon>Share</button><button type="button" onClick={onReport}><Icon>flag</Icon>Report Issue</button>{job.viewJobUrl ? <a href={job.viewJobUrl} target="_blank" rel="noopener noreferrer"><Icon>description</Icon>Original Job Post</a> : null}</div></nav><aside className="jobs-reading__match"><EvaluationPanel job={job} /></aside>
+    <header className="jobs-reading__header"><div className="jobs-reading__employer"><CompanyMark company={job.company} large logoUrl={job.companyLogoUrl} monogram={job.companyMonogram} /><span><strong>{job.company}</strong>{postingAge ? <small>{postingAge}</small> : null}</span></div><h1>{job.title}</h1><div className="jobs-reading__facts">{facts.filter(([, value]) => value && value !== "Unknown").map(([icon, value, className]) => <span className={[className, `job-fact-${icon}`].filter(Boolean).join(" ")} key={icon}><Icon>{icon.startsWith("language-") ? "language" : icon.startsWith("function-") ? "work" : icon}</Icon>{value}</span>)}</div></header>
     {available ? <>
-      {summary.overview ? <section className="jobs-reading__section" id="job-overview"><h2><Icon>subject</Icon>Overview</h2><p>{summary.overview}</p></section> : null}
+      {summary.overview ? <section className="jobs-reading__section" id="job-overview"><p>{summary.overview}</p></section> : null}
+      {connections}
       {responsibilities.length > 0 ? <section className="jobs-reading__section" id="job-responsibilities"><h2><Icon>checklist</Icon>Responsibilities</h2>{list(responsibilities)}</section> : null}
-      {required.length || preferred.length ? <section className="jobs-reading__section" id="job-qualifications"><h2><Icon>target</Icon>Qualifications</h2><QualificationTags job={job} confirmations={confirmations} onChange={onConfirmations} />{required.length ? <div className="jobs-reading__qualification"><h3>Required</h3>{list(required)}</div> : null}{preferred.length ? <div className="jobs-reading__qualification"><h3>Preferred</h3>{list(preferred)}</div> : null}</section> : null}
+      {required.length || preferred.length ? <section className="jobs-reading__section" id="job-qualifications"><h2><Icon>target</Icon>Qualification</h2><QualificationTags job={job} confirmations={confirmations} onChange={onConfirmations} />{required.length ? <div className="jobs-reading__qualification"><h3>Required</h3>{list(required)}</div> : null}{preferred.length ? <div className="jobs-reading__qualification"><h3>Preferred</h3>{list(preferred)}</div> : null}</section> : null}
       {benefits.length ? <section className="jobs-reading__section" id="job-benefits"><h2><Icon>redeem</Icon>Benefits</h2>{list(benefits)}</section> : null}
       {applicationDetails.length ? <section className="jobs-reading__section" id="job-application-details"><h2><Icon>assignment</Icon>Application details</h2>{list(applicationDetails)}</section> : null}
     </> : <section className="jobs-reading__section jobs-reading__pending" role="status"><Icon>hourglass_top</Icon><div><h2>{placeholder.title}</h2><p>{placeholder.text}</p></div></section>}
-    <section className="jobs-reading__section jobs-reading__company"><h2><Icon>business</Icon>Company</h2><div><CompanyMark company={job.company} large logoUrl={job.companyLogoUrl} monogram={job.companyMonogram} /><span><strong>{company?.name || job.company}</strong>{companyDescription ? <p>{companyDescription}</p> : null}</span></div></section>
+    {!available ? connections : null}
+    <section className="jobs-reading__section jobs-reading__company"><h2><Icon>business</Icon>Company</h2><div><CompanyMark company={job.company} large logoUrl={job.companyLogoUrl} monogram={job.companyMonogram} /><span><strong>{company?.name || job.company}</strong>{companyDescription ? <p>{companyDescription}</p> : null}</span></div><div className="job-detail-company-facts">{[['calendar_month','founded_year','Founded in '],['location_on','headquarters',''],['group','company_size',''],['language','website','']].map(([icon,key,prefix]) => { const value = companyProfileField(company?.profile,key,'').value; return value ? <span key={key}><Icon>{icon}</Icon>{key === 'website' && /^https?:/.test(value) ? <a href={value} target="_blank" rel="noopener noreferrer">{value}</a> : prefix + value}</span> : null; })}</div>{companyProfileField(company?.profile,'funding_stage','').value || companyProfileField(company?.profile,'total_funding','').value ? <div className="job-detail-funding"><h3>Funding</h3>{['funding_stage','total_funding','funding_year'].map(key => { const value = companyProfileField(company?.profile,key,'').value; return value ? <p key={key}>{key.replaceAll('_',' ')}: {value}</p> : null; })}</div> : null}</section>
   </article>;
 }
 
@@ -274,8 +278,26 @@ function FilterDrawer({ capabilities = {}, filters, onChange, onClear, onClose, 
 }
 
 function ReportDialog({ onClose, onSubmit }) {
-  const [reason, setReason] = useState("incorrect_location");
-  return <div className="jobs-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section aria-labelledby="report-job-title" aria-modal="true" className="jobs-report-modal" role="dialog"><header><div><p className="jobs-eyebrow">Catalog feedback</p><h2 id="report-job-title">Report incorrect filtering</h2></div><button aria-label="Close report dialog" className="jobs-modal-close" onClick={onClose} type="button"><Icon>close</Icon></button></header><p>Tell Runr what looks wrong. This report is recorded against the job and does not trigger acquisition.</p><label>Reason<select onChange={(event) => setReason(event.target.value)} value={reason}><option value="incorrect_location">Incorrect location</option><option value="incorrect_experience">Incorrect experience level</option><option value="incorrect_language">Incorrect language requirement</option><option value="incorrect_company">Incorrect employer</option><option value="other">Other</option></select></label><footer><button className="jobs-outline-button" onClick={onClose} type="button">Cancel</button><button className="jobs-primary-button" onClick={() => onSubmit(reason)} type="button">Send report</button></footer></section></div>;
+  const [reason, setReason] = useState('');
+  const dialogRef = useRef(null);
+  useEffect(() => {
+    const opener = document.activeElement;
+    dialogRef.current?.focus();
+    const keyboard = event => {
+      if (event.key === 'Escape') onClose();
+      if (event.key === 'Tab') {
+        const controls = [...dialogRef.current.querySelectorAll('button:not(:disabled),input')];
+        const first=controls[0],last=controls.at(-1);
+        if(event.shiftKey && (document.activeElement===first || document.activeElement===dialogRef.current)){event.preventDefault();last?.focus();}
+        else if(!event.shiftKey && document.activeElement===last){event.preventDefault();first?.focus();}
+      }
+    };
+    document.addEventListener('keydown',keyboard);
+    return () => { document.removeEventListener('keydown',keyboard); opener?.focus(); };
+  }, [onClose]);
+  return <div className="jobs-modal-backdrop" onMouseDown={event => { if(event.target===event.currentTarget)onClose(); }}><section ref={dialogRef} tabIndex={-1} aria-labelledby="report-job-title" aria-modal="true" className="jobs-report-modal job-reference-report" role="dialog"><header><h2 id="report-job-title">Tell us a little more</h2><button aria-label="Close report dialog" className="jobs-modal-close" onClick={onClose} type="button"><Icon>close</Icon></button></header><fieldset><legend className="sr-only">Reason for reporting this job</legend>{[
+    ['scam','I think it\u0027s a scam or a fake job'],['offensive','I think it\u0027s discriminatory or offensive'],['incorrect_company','Incorrect company info or job details'],['incorrect_posting_date','The posting date is incorrect'],['unavailable','This job is no longer available'],['incorrect_location','This job is not in the U.S'],
+  ].map(([value,label]) => <label key={value}><input type="radio" name="report-reason" value={value} checked={reason===value} onChange={() => setReason(value)}/><span>{label}</span></label>)}</fieldset><footer><button className="jobs-outline-button" onClick={onClose} type="button">Cancel</button><button className="jobs-primary-button" disabled={!reason} onClick={() => onSubmit(reason)} type="button">Submit</button></footer></section></div>;
 }
 
 function useIsMobile() {
@@ -779,11 +801,11 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
   }
 
   const detailContent = selectedJob ? <>
-    <div className="jobs-detail-toolbar"><div className="jobs-detail-tabs"><span>Job overview</span></div><div className="jobs-detail-toolbar__actions"><button className="jobs-back-link" onClick={() => navigate(jobsPath, { state: { jobFilters: filters } })} type="button"><Icon>arrow_back</Icon>{external ? "Back to external jobs" : "Back to jobs"}</button><button className="jobs-text-link" disabled={busyAction === "applied" || selectedJob.userState === "applied"} onClick={markApplied} type="button">{selectedJob.userState === "applied" ? "Already applied" : "Already applied?"}</button><button className={selectedJob.userState === "saved" ? "jobs-outline-button is-selected" : "jobs-outline-button"} disabled={busyAction === "save"} onClick={() => saveJob(selectedJob)} type="button"><Icon style={selectedJob.userState === "saved" ? { fontVariationSettings: "'FILL' 1" } : undefined}>bookmark</Icon>{selectedJob.userState === "saved" ? "Saved" : "Save"}</button>{selectedJob.viewJobUrl ? <a className="jobs-outline-button" href={selectedJob.viewJobUrl} rel="noopener noreferrer" target="_blank" title="Open original job posting"><Icon>open_in_new</Icon>View employer posting</a> : <button className="jobs-outline-button" disabled title="No source link available" type="button"><Icon>open_in_new</Icon>View employer posting</button>}{selectedJob.applicationEntryUrl ? <a className="jobs-primary-button" href={selectedJob.applicationEntryUrl} onClick={applyToJob} rel="noopener noreferrer" target="_blank" title={selectedJob.applicationEntryKind === "direct_apply" ? "Open employer application" : "Open original posting to apply"}><Icon>bolt</Icon>Apply</a> : <button className="jobs-primary-button" disabled title="No application or job link available" type="button"><Icon>bolt</Icon>Apply</button>}</div></div>
+    <div className="jobs-detail-toolbar"><div className="job-detail-back"><button className="job-detail-close" aria-label="Back to jobs" onClick={() => navigate(jobsPath, { state: { jobFilters: filters } })} type="button"><Icon>close</Icon></button>{selectedJob.applicantLabel && selectedJob.applicantLabel !== "Unknown" ? <span className="job-detail-applicants">{selectedJob.applicantLabel}</span> : null}</div><div className="jobs-detail-toolbar__actions"><button className="job-detail-round" aria-label={selectedJob.userState === 'hidden' ? 'Restore job' : 'Hide job'} onClick={toggleHide} type="button"><Icon>block</Icon></button><button className="job-detail-round" aria-label={selectedJob.userState === 'saved' ? 'Saved' : 'Save'} aria-pressed={selectedJob.userState === 'saved'} disabled={busyAction === 'save'} onClick={() => saveJob(selectedJob)} type="button"><Icon>{selectedJob.userState === 'saved' ? 'favorite' : 'favorite_border'}</Icon></button>{selectedJob.applicationEntryUrl ? <a className="jobs-primary-button" href={selectedJob.applicationEntryUrl} onClick={applyToJob} rel="noopener noreferrer" target="_blank">APPLY NOW <Icon>north_east</Icon></a> : <button className="jobs-primary-button" disabled type="button">APPLY NOW <Icon>north_east</Icon></button>}</div></div>
     <div className="jobs-detail-scroll">
       {detailJob?.external_job && detailJob.enrichment_state === "unavailable" ? <div className="jobs-feedback" role="status">Some job details could not be generated. The employer text is available.<button className="jobs-outline-button" disabled={busyAction === "enrich"} onClick={async () => { setBusyAction("enrich"); try { const result = await request("/personalized-jobs/import", { method: "POST", body: { url: detailJob.canonical_url, retry_enrichment: true }, timeoutMs: 120000 }); if (result.job) setDetailJob(result.job); } catch (error) { setFeedback(error?.message || "Unable to generate job details. Try again."); } finally { setBusyAction(""); } }} type="button">{busyAction === "enrich" ? "Loading?" : "Retry"}</button></div> : null}
-      <div className="jobs-cv-layout"><div className="jobs-cv-main"><ReadableJob confirmations={cvConfirmations[cvOwnerKey] || {}} onConfirmations={value => setCvConfirmations(current => ({ ...current, [cvOwnerKey]: value }))} company={{ name: selectedJob.company, profile: selectedJob.companyProfile }} detailsLoaded={detailsLoaded} detailError={detailError} job={selectedJob} onHide={toggleHide} onImprove={openImproveResume} onPrepare={() => {setPreparing(false);setCvOpen(true);}} onReport={() => setReportOpen(true)} />
-      {detailsLoaded ? <JobConnections job={selectedJob} request={request} /> : null}</div></div>
+      <div className="jobs-cv-layout"><div className="jobs-cv-main"><ReadableJob key={selectedJob.id} connections={detailsLoaded ? <JobConnections reference job={selectedJob} request={request} /> : null} confirmations={cvConfirmations[cvOwnerKey] || {}} onConfirmations={value => setCvConfirmations(current => ({ ...current, [cvOwnerKey]: value }))} company={{ name: selectedJob.company, profile: selectedJob.companyProfile }} detailsLoaded={detailsLoaded} detailError={detailError} job={selectedJob} onHide={toggleHide} onImprove={openImproveResume} onPrepare={() => {setPreparing(false);setCvOpen(true);}} onReport={() => setReportOpen(true)} />
+</div></div>
       {cvOpen ? <CvCustomization key={cvOwnerKey} job={selectedJob} userId={user?.user_id} request={request} initialConfirmations={cvConfirmations[cvOwnerKey] || {}} initialAssetId={cvAssetId} onClose={() => setCvOpen(false)} /> : null}
       {preparing ? <ApplicationPreparation key={cvOwnerKey} job={selectedJob} userId={user?.user_id} request={request} initialTask={preparationTask} onApply={applyToJob} onClose={() => setPreparing(false)} onCustomize={id => {setCvAssetId(id || ""); setPreparing(false); setCvOpen(true);}} /> : null}
       {confirmApply ? <ApplyConfirmation busy={busyAction === 'applied'} onClose={() => setConfirmApply(false)} onConfirm={markApplied}/> : null}
@@ -791,7 +813,7 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
     </div>
   </> : <div className="jobs-empty jobs-empty--detail"><Icon>work_off</Icon><strong>{detailError || (routeJobId ? "Loading job details" : "Select a job")}</strong><span>{detailError ? "Return to the job list and try again." : routeJobId ? "Runr is loading this job." : "Choose a role from the shortlist to see details."}</span></div>;
 
-  return <div className={external ? "jobs-experience jobs-experience--external" : `jobs-experience ${!routeJobId ? "jobs-experience--recommendations" : ""}`}>
+  return <div className={external ? `jobs-experience jobs-experience--external ${routeJobId ? "jobs-experience--reference-detail" : ""}` : `jobs-experience ${!routeJobId ? "jobs-experience--recommendations" : "jobs-experience--reference-detail"}`}>
     {external ? <><section className="jobs-search-heading"><div><h1>External jobs</h1><p>Add a job posting link to view and prepare it with Runr.</p></div><Link className="jobs-text-link" to="/jobs">Recommended jobs</Link></section>{!routeJobId ? <ExternalJobImport connected={isConnected} request={request} onImported={job => { setFeedAttempt(value => value + 1); selectJob(toPersonalizedJobView(job)); }} /> : null}</> : <>
     {headerSearchTarget ? createPortal(<CompanySearch connected={isConnected} onClear={() => {
       filtersTouchedRef.current = true;
@@ -803,7 +825,7 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
       filtersTouchedRef.current = true;
       setFilters({ ...INITIAL_PERSONALIZED_JOB_FILTERS, companyId: company.company_id, companyLabel: company.name });
     }} request={request} selected={Boolean(filters.companyId)} value={filters.companyLabel || filters.query} />, headerSearchTarget) : null}
-    <section className="jobs-search-bar" aria-label="Job search filters">
+    {!routeJobId ? <section className="jobs-search-bar" aria-label="Job search filters">
     <div className="jobs-search-bar__filters">
       <QuickJobFilter filters={filters} icon="location_on" label="Location" name="location" onApply={(next) => { filtersTouchedRef.current = true; setFilters(next); }} />
       <QuickJobFilter filters={filters} icon="badge" label="Job Function" name="role" onApply={(next) => { filtersTouchedRef.current = true; setFilters(next); }} />
@@ -815,7 +837,7 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
       {activeFilterCount ? <button className="jobs-search-link jobs-search-link--muted" onClick={clearFilters} type="button">Clear all filters</button> : null}
       <label className="jobs-sort-select"><span>Sort by</span><select aria-label="Sort jobs" onChange={(event) => updateFilter("sort", event.target.value)} value={filters.sort}>{JOB_SORT_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
     </div>
-    </section>
+    </section> : null}
     </>}
     {canSearch && feedError && !feed ? <div className="jobs-feedback" role="alert"><Icon>cloud_off</Icon><span>Jobs are temporarily unavailable. Runr could not read the published catalog.</span><button className="jobs-outline-button" onClick={retryFeed} type="button">Retry</button></div> : null}
     {feedback ? <div className="jobs-feedback" role="status"><Icon>check_circle</Icon>{feedback}<button aria-label="Dismiss" onClick={() => setFeedback("")} type="button"><Icon>close</Icon></button></div> : null}
@@ -823,7 +845,7 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
     {!routeJobId && !external ? <AccountSetupPanel>
       {!external && !routeJobId && showFilterSets ? <SavedFiltersPanel onAdd={() => { setEditingFilterSet(null); setSaveFilterOnOpen(true); setFilterSection("Basic Job Criteria"); setFiltersOpen(true); }} activeId={activeFilterSetId} busy={filterSetsBusy || !filtersReady} error={filterSetsError} items={savedFilterSets} modified={Boolean(activeFilterSetId && JSON.stringify(toPersonalizedJobsFilterPayload(filters)) !== JSON.stringify(toPersonalizedJobsFilterPayload(filtersFromSavedSearch(savedFilterSets.find((item) => item.filter_set_id === activeFilterSetId)))))} onActivate={activateFilterSet} onEdit={item => { setEditingFilterSet(item); setSaveFilterOnOpen(true); setFilterSection("Basic Job Criteria"); setFiltersOpen(true); }} /> : null}
     </AccountSetupPanel> : null}
-    {routeJobId && selectedJob ? <CvTools hasLetter={Boolean(readLetter(user?.user_id,selectedJob.id)?.text)} onCustomize={() => setCvOpen(true)} onAnalyze={openImproveResume} onLetter={() => {setPreparationTask("letter"); setPreparing(true);}} /> : null}
+    {routeJobId && selectedJob ? <CvTools key={selectedJob.id} hasLetter={Boolean(readLetter(user?.user_id,selectedJob.id)?.text)} onCustomize={() => setCvOpen(true)} onAnalyze={openImproveResume} onLetter={() => {setPreparationTask("letter"); setPreparing(true);}} /> : null}
     <div className={["jobs-workspace", routeJobId ? "jobs-workspace--detail-only" : "jobs-workspace--cards-only", showMobileList ? "jobs-workspace--mobile-list" : "", isMobile && routeJobId ? "jobs-workspace--mobile-detail" : ""].join(" ")}>
       {!routeJobId ? <aside className="jobs-list-panel"><div className="jobs-list-panel__body" ref={listBodyRef}>{!canSearch ? <div className="jobs-empty"><Icon>work</Icon><strong>Choose a Job Function</strong><span>Select at least one Job Function to find relevant jobs.</span><button className="jobs-primary-button" onClick={() => { setFilterSection("Basic Job Criteria"); setFiltersOpen(true); }} type="button">Choose Job Function</button></div> : loading && !feed ? <div className="jobs-empty"><Icon>progress_activity</Icon><strong>Loading jobs</strong></div> : jobs.length ? <>{jobs.map((job) => <JobListCard isSaved={job.userState === "saved"} job={job} key={job.id} onSave={saveJob} onSelect={() => selectJob(job)} onPrepare={() => navigate(`${jobsPath}/${encodeURIComponent(job.id)}?prepare=1`, {state:{jobFilters:filters}})} selected={selectedJob?.id === job.id} />)}{feed?.next_cursor ? <><div aria-label="More jobs available" className="jobs-load-more-sentinel" ref={loadMoreSentinelRef} role="status">{loadingMore ? <><Icon>progress_activity</Icon>Loading more jobs...</> : null}</div><button className="jobs-load-more jobs-load-more--fallback" disabled={loadingMore} onClick={loadMore} type="button">{loadingMore ? "Loading..." : "Load more jobs"}</button></> : null}</> : <div className="jobs-empty"><Icon>search_off</Icon><strong>{external ? "Add your first job" : "No jobs match"}</strong><span>{external ? "Paste a job posting URL above." : "Clear a filter to see more roles."}</span>{!external ? <button className="jobs-outline-button" onClick={clearFilters} type="button">Clear filters</button> : null}</div>}</div></aside> : null}
       {routeJobId ? <section className="jobs-detail-panel">{detailContent}</section> : null}
