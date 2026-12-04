@@ -85,3 +85,24 @@ The UI/delivery implementation must not be reported as a verified paid flow.
 Private source captures, measurements, provider receipts, screenshots and release
 evidence are retained beside the original capability mapping under
 `promotions-2026-12-04`. Raw account-bearing captures are not public assets.
+
+## Verified release
+
+Release `8df7b2533633ac7831e766d46378fef601ec0260` is live. Fourteen desktop/mobile
+browser journeys, 214 frontend unit tests, fifteen focused backend/plan tests,
+ESLint and the production build assertion pass. Staging and production smoke
+both pass, including disposable-account campaign delivery, duplicate popup
+claims, dismissal readback, existing documents and Applied history.
+
+Live browser verification used the same `runr_backend` Clerk JWT template as
+the frontend. The owner's actual app account has Sprint access and is excluded
+from this free-account campaign. Its read-only preview rendered the 560×480 CSS
+pixel popup at x=356/y=58 in a 1272×596 CSS viewport, matching the reference
+measurements. Screenshots are 2544×1192 physical pixels. Pricing review loaded,
+existing-paid checkout remained disabled, and zero profile or campaign delivery
+writes occurred. No real payment success is claimed.
+
+Final passive REA evidence:
+`ev_42286d7197830537effc8d3f3654d72a8715745a6b6b3ff04b6bf3a337c55704`.
+`rea-evidence.json` checkpoints ten records. `review.html`, live screenshots,
+provider readiness/403 receipts, logs and deployment receipts accompany it.
