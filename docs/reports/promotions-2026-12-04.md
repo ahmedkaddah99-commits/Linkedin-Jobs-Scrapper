@@ -106,3 +106,7 @@ Final passive REA evidence:
 `ev_42286d7197830537effc8d3f3654d72a8715745a6b6b3ff04b6bf3a337c55704`.
 `rea-evidence.json` checkpoints ten records. `review.html`, live screenshots,
 provider readiness/403 receipts, logs and deployment receipts accompany it.
+
+## Independent ribbon preview
+
+Added **? ? Preview promotion ribbon** alongside the popup preview. Paid accounts can inspect the identical top ribbon (gift, countdown, offer CTA and close control). Preview offsets the shell by 40px and opens pricing in preview mode without changing campaign delivery or creating checkout. Closing restores the original shell position. Desktop and mobile browser coverage verifies both preview paths.

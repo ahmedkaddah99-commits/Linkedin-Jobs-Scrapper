@@ -26,7 +26,7 @@ export function SalePopup({ campaign, onClose, onDetails }) {
   </dialog>, document.body);
 }
 
-export default function PromotionCenter({ overlayOpen, onPricing }) {
+export default function PromotionCenter({ overlayOpen, onPricing, previewCampaign, onClosePreview }) {
   const { request, user } = useSession();
   const { pathname } = useLocation();
   const [snapshot, setSnapshot] = useState(null), [open, setOpen] = useState(false), [intent, setIntent] = useState(null), [clock, setClock] = useState(Date.now);
@@ -36,6 +36,9 @@ export default function PromotionCenter({ overlayOpen, onPricing }) {
   const campaign = snapshot?.campaign;
   const id = campaign?.campaign_id;
   const active = campaign && Date.parse(campaign.ends_at) > clock;
+  const previewActive = previewCampaign && Date.parse(previewCampaign.ends_at) > clock;
+  const ribbonCampaign = previewActive ? previewCampaign : campaign;
+  const ribbonVisible = Boolean(previewActive || (active && snapshot?.show_banner));
   const send = useCallback(async (event, trigger = '', placement = '') => {
     if (!id) return null;
     const epoch = generation.current;
@@ -50,10 +53,10 @@ export default function PromotionCenter({ overlayOpen, onPricing }) {
   }, [request, user?.user_id, user?.plan_id]);
   useEffect(() => { const timer = setInterval(() => setClock(Date.now()), 1000); return () => clearInterval(timer); }, []);
   useEffect(() => {
-    const visible = Boolean(active && snapshot?.show_banner);
+    const visible = ribbonVisible;
     document.documentElement.style.setProperty('--runr-promotion-height', visible ? '40px' : '0px');
     return () => document.documentElement.style.removeProperty('--runr-promotion-height');
-  }, [active, snapshot?.show_banner]);
+  }, [ribbonVisible]);
   useEffect(() => {
     if (!active || !snapshot.show_banner || impressions.current.has(id)) return;
     impressions.current.add(id); send('banner_shown', '', 'banner');
@@ -85,5 +88,5 @@ export default function PromotionCenter({ overlayOpen, onPricing }) {
   }, [active, campaign, clock, intent, open, overlayOpen, send]);
   function close() { setOpen(false); setIntent(null); send('close_popup', '', 'popup'); }
   function details(event) { setOpen(false); setIntent(null); send(event, '', open ? 'popup' : 'banner'); onPricing(campaign); }
-  return <>{active && snapshot.show_banner ? createPortal(<div className="sales-banner"><button className="sales-banner-link" type="button" onClick={() => details('details_clicked')}><span className="sales-banner-badge"><img src="/promotion/gift.svg" width="25" height="25" alt=""/><span className="sales-banner-title">{campaign.banner_title}</span><Countdown endsAt={campaign.ends_at} boxes/></span><span className="sales-banner-copy">Get <strong>{campaign.discount_percent}% Off</strong> Your 3-Month Sprint Plan</span><span className="sales-banner-cta">Get {campaign.discount_percent}% Off</span></button><button type="button" className="sales-banner-close" aria-label="Dismiss Thanksgiving offer" onClick={() => send('dismiss_banner', '', 'banner')}>×</button></div>, document.body) : null}{active && open && !overlayOpen ? <SalePopup campaign={campaign} onClose={close} onDetails={details}/> : null}</>;
+  return <>{ribbonVisible ? createPortal(<div className="sales-banner"><button className="sales-banner-link" type="button" onClick={() => previewActive ? onPricing(previewCampaign, {preview:true}) : details('details_clicked')}><span className="sales-banner-badge"><img src="/promotion/gift.svg" width="25" height="25" alt=""/><span className="sales-banner-title">{ribbonCampaign.banner_title}</span><Countdown endsAt={ribbonCampaign.ends_at} boxes/></span><span className="sales-banner-copy">Get <strong>{ribbonCampaign.discount_percent}% Off</strong> Your 3-Month Sprint Plan</span><span className="sales-banner-cta">Get {ribbonCampaign.discount_percent}% Off</span></button><button type="button" className="sales-banner-close" aria-label="Dismiss Thanksgiving offer" onClick={() => previewActive ? onClosePreview() : send('dismiss_banner', '', 'banner')}>×</button></div>, document.body) : null}{active && open && !overlayOpen ? <SalePopup campaign={campaign} onClose={close} onDetails={details}/> : null}</>;
 }

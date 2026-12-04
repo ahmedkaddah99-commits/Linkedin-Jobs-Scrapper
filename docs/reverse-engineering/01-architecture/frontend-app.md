@@ -1024,3 +1024,5 @@ pricing review. PromotionCenter coordinates existing dialogs and authenticated
 campaign delivery; PromotionPricing reuses the billing catalog and checkout.
 Campaigns refresh on focus and periodically, expire automatically, and keep
 delivery state server-side. See [the reconstruction report](../../reports/promotions-2026-12-04.md).
+
+Help also offers an independent promotion ribbon preview. It reuses the active campaign presentation, offsets the shell by 40px, opens pricing without delivery events, and closes without persisting a campaign dismissal. Automatic free-account delivery remains separate.

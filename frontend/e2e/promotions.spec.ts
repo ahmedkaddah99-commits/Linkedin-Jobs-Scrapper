@@ -74,3 +74,16 @@ test('paid accounts can preview the campaign without delivery claims or checkout
  const pricing=page.getByRole('dialog',{name:'Runr Sprint promotion details'});await expect(pricing).toBeVisible();await expect(pricing.locator('article.is-featured button')).toBeDisabled();
  expect(state.events.filter(e=>e.event==='popup_shown'||e.event==='offer_clicked')).toHaveLength(0);expect(state.checkouts).toHaveLength(0);
 });
+
+test('paid accounts can preview and close the top ribbon independently of the popup',async({page})=>{
+ const state=await setup(page,{paid:true});await page.goto('/profile');
+ await page.getByRole('button',{name:'Help and walkthroughs'}).click();await page.getByRole('button',{name:'Preview promotion ribbon'}).click();
+ const ribbon=page.locator('.sales-banner');await expect(ribbon).toBeVisible();expect((await ribbon.boundingBox()).height).toBe(40);
+ expect(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--runr-promotion-height'))).toBe('40px');
+ await expect(ribbon.getByRole('timer')).toBeVisible();await expect(page.locator('.sales-popup')).toHaveCount(0);
+ await ribbon.locator('.sales-banner-link').click();const pricing=page.getByRole('dialog',{name:'Runr Sprint promotion details'});await expect(pricing).toBeVisible();await expect(pricing.locator('article.is-featured button')).toBeDisabled();
+ await pricing.getByRole('button',{name:'Close promotion details'}).click();await expect(ribbon).toBeVisible();
+ await ribbon.getByRole('button',{name:'Dismiss Thanksgiving offer'}).click();await expect(ribbon).toHaveCount(0);
+ expect(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--runr-promotion-height'))).toBe('0px');
+ expect(state.events).toHaveLength(0);expect(state.checkouts).toHaveLength(0);
+});
