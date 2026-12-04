@@ -10,7 +10,7 @@
 .reference-top-header .jobs-company-search__input input{min-width:0;min-height:0;height:30px;font-size:12px}
 .reference-top-header .jobs-company-search__hint{display:none}
 .reference-top-header .jobs-company-search__suggestions{z-index:50;min-width:240px}
-.reference-top-header .runr-upgrade-action{background:#bdff66;border-color:transparent;color:#102b27;height:32px;flex-shrink:0}
+.reference-top-header .runr-upgrade-action{background:#bdff66;border:0;color:#102b27;height:32px;box-sizing:border-box;flex-shrink:0;padding:8px 12px 8px 4px;gap:4px}
 .reference-top-header .runr-upgrade-action>.material-symbols-outlined{display:grid;place-items:center;border-radius:50%;background:#00a9b5;color:white;width:24px;height:24px;font-size:20px}
 @media(max-width:1300px){.reference-top-header .runr-upgrade-detail{display:none}}
 @media(max-width:767px){.reference-header-actions{flex-wrap:wrap;gap:8px}.reference-header-search{order:3;flex:1 0 100%}.reference-top-header .jobs-company-search__suggestions{left:0;right:0;min-width:0}}

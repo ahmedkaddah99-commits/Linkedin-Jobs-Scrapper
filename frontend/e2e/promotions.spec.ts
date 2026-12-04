@@ -79,6 +79,10 @@ test('paid accounts can preview and close the top ribbon independently of the po
  const state=await setup(page,{paid:true});await page.goto('/profile');
  await page.getByRole('button',{name:'Help and walkthroughs'}).click();await page.getByRole('button',{name:'Preview promotion ribbon'}).click();
  const ribbon=page.locator('.sales-banner');await expect(ribbon).toBeVisible();expect((await ribbon.boundingBox()).height).toBe(40);
+ const button=await ribbon.getByRole('button',{name:'Dismiss Thanksgiving offer'}).boundingBox(), icon=await ribbon.locator('.sales-banner-close svg').boundingBox();
+ expect(button.y+button.height/2).toBe(20);expect(icon.y+icon.height/2).toBe(20);expect(icon.x+icon.width/2).toBe(button.x+button.width/2);
+ const upgrade=await page.locator('.runr-upgrade-action').boundingBox(), lightning=await page.locator('.runr-upgrade-action>.runr-sprint-artwork').boundingBox();
+ expect(lightning.x-upgrade.x).toBe(4);expect(lightning.y+lightning.height/2).toBe(upgrade.y+upgrade.height/2);
  expect(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--runr-promotion-height'))).toBe('40px');
  await expect(ribbon.getByRole('timer')).toBeVisible();await expect(page.locator('.sales-popup')).toHaveCount(0);
  await ribbon.locator('.sales-banner-link').click();const pricing=page.getByRole('dialog',{name:'Runr Sprint promotion details'});await expect(pricing).toBeVisible();await expect(pricing.locator('article.is-featured button')).toBeDisabled();

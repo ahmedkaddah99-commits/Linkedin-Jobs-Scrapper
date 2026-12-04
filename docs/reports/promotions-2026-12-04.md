@@ -110,3 +110,5 @@ provider readiness/403 receipts, logs and deployment receipts accompany it.
 ## Independent ribbon preview
 
 Added **? ? Preview promotion ribbon** alongside the popup preview. Paid accounts can inspect the identical top ribbon (gift, countdown, offer CTA and close control). Preview offsets the shell by 40px and opens pricing in preview mode without changing campaign delivery or creating checkout. Closing restores the original shell position. Desktop and mobile browser coverage verifies both preview paths.
+
+Ribbon alignment correction: use the reference 16px close-mini SVG, centered in a 24px button at 50% banner height with zero padding. Header Sprint icon now follows the reference 4px leading inset and 4px gap, centered in the 32px neon button. Desktop/mobile browser assertions cover both centers and leading inset.
