@@ -1059,3 +1059,7 @@ Campaigns refresh on focus and periodically, expire automatically, and keep
 delivery state server-side. See [the reconstruction report](../../reports/promotions-2026-12-04.md).
 
 Help also offers an independent promotion ribbon preview. It reuses the active campaign presentation, offsets the shell by 40px, opens pricing without delivery events, and closes without persisting a campaign dismissal. Automatic free-account delivery remains separate.
+Live verification correction: keep the heading's right margin positive beside the
+floated match card. A negative margin expanded the reader beyond its scrollport
+and let section navigation move it sideways. Desktop/mobile browser checks now
+assert that the reader has no horizontal overflow after tab navigation.

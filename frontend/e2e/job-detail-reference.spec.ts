@@ -18,6 +18,7 @@ test('detail layout, tabs, sharing, shimmer and tools retain working actions',as
  await page.getByRole('navigation',{name:'Job details'}).getByRole('button',{name:'Overview',exact:true}).click();
  await expect(page.getByRole('heading',{name:job.title,exact:true})).toBeInViewport();
  const skill=page.locator('.cv-job-qualifications .cv-chips button').first();if(await skill.count()){await skill.click();await expect(skill).toHaveAttribute('aria-pressed','true');await skill.click();await expect(skill).toHaveAttribute('aria-pressed','false');}
+ const reader=page.locator('.jobs-detail-scroll');expect(await reader.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
  await page.getByRole('button',{name:'Share',exact:true}).click();await expect(page.getByRole('status')).toContainText('Link copied to clipboard.');
  await page.getByRole('button',{name:'Report Issue',exact:true}).click();await expect(page.getByRole('dialog',{name:'Tell us a little more'})).toBeVisible();await page.getByRole('button',{name:'Cancel',exact:true}).click();
  await page.getByRole('button',{name:'Report Issue',exact:true}).click();await page.getByRole('radio',{name:'The posting date is incorrect',exact:true}).check();const report=page.waitForRequest(r=>r.url().endsWith('/report'));await page.getByRole('button',{name:'Submit',exact:true}).click();expect((await report).postDataJSON().reason_code).toBe('incorrect_posting_date');
