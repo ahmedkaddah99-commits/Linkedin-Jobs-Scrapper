@@ -75,7 +75,7 @@ current worker-persisted profile is used for details, editor access and import.
 
 ## Verification and release
 
-- 22 focused Python tests and four subtests passed: storage header normalization,
+- 25 focused Python tests and four subtests passed: storage header normalization,
   metadata collisions, ownership/readiness validation, field limits and source
   preservation.
 - Eight browser cases passed across desktop and mobile: successful background
@@ -102,7 +102,10 @@ dialog, 80% black backdrop, no dialog shadow, reference close artwork and the
 upload-specific green animation. Deployment/version receipts are in the external
 evidence directory. The owner profile was not overwritten during live QA.
 
-Runr retains content-hash duplicate reuse: uploading an already ready identical
-PDF reuses that CV, whereas Jobright created another row during the reference
-test. The dialog treats that ready response as success even when the response's
-top-level status says queued. A late cancellation must preserve the existing CV.
+Resume-section uploads now create a distinct record/object for an already ready
+identical PDF, matching Jobright's separate row and independent cancellation.
+An identical failed upload is still reused for repair. Other upload entry points
+retain their content-hash reuse behavior. Deleting a pending resume also requests
+cancellation of its run only after checking both the run's user and asset IDs.
+The dialog tolerates older ready duplicate responses whose top-level status says
+queued; a late cancellation must preserve that already saved CV.

@@ -105,7 +105,7 @@ def deploy(archive):
         os.setgid(account.pw_gid)
         os.setuid(account.pw_uid)
     releases, overrides = {}, {}
-    for unit, label, files in ((API, 'api', ['backend/api/routes/documents.py']), (WORKER, 'worker', ['backend/storage/s3.py'])):
+    for unit, label, files in ((API, 'api', ['backend/api/routes/documents.py', 'backend/api/server.py']), (WORKER, 'worker', ['backend/storage/s3.py'])):
         baseline = Path(manifest['baselines'][unit]['root'])
         assert baseline.is_relative_to('/srv/runr/releases')
         release = Path('/srv/runr/releases') / f'resume-upload-{label}-{commit[:12]}'

@@ -4927,6 +4927,7 @@ def _store_candidate_asset_upload(
     tags: list[str] | None = None,
     metadata: dict[str, Any] | None = None,
     timings_ms: dict[str, float | None] | None = None,
+    reuse_ready_assets: bool = True,
 ) -> dict:
     def record_duration(stage: str, started: float) -> None:
         if timings_ms is None:
@@ -4942,6 +4943,8 @@ def _store_candidate_asset_upload(
             if str(existing.get("asset_kind") or "").strip() != asset_kind:
                 continue
             if _candidate_asset_stored_content_hash(existing) != content_hash:
+                continue
+            if not reuse_ready_assets and _candidate_asset_is_ready(existing):
                 continue
             return normalize_candidate_asset_descriptor(existing)
     finally:

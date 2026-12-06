@@ -80,3 +80,41 @@ def test_profile_import_uses_current_extraction_and_preserves_asset(monkeypatch)
     assert user.metadata["profile"]["name"] == "Candidate"
     assert persisted[0][0]["metadata"]["parsed_profile"] == original["metadata"]["parsed_profile"]
     assert not errors
+
+
+@pytest.mark.parametrize("job_owner,expected", [("owner", ["upload-job"]), ("other-user", [])])
+def test_cancel_removes_only_owned_pending_asset_and_cancels_only_its_run(monkeypatch, job_owner, expected):
+    ctx, original, other, persisted, _, _ = context(monkeypatch, {})
+    ctx.segments = ["documents", "assets", "mine"]
+    original["metadata"].update({"status": "queued", "cv_processing": {"job_id": "upload-job"}})
+    user = SimpleNamespace(user_id="owner")
+    ctx.handler._require_identity = lambda: (user, None)
+    ctx.handler._send_no_content = lambda **kwargs: None
+    ctx.application.object_storage = SimpleNamespace(delete=lambda key: None)
+    ctx.application.repositories.run_repository = SimpleNamespace(get=lambda job_id: SimpleNamespace(metadata={"user_id": job_owner, "asset_id": "mine"}))
+    cancelled = []
+    ctx.application.cancel_run = cancelled.append
+    assert documents._handle_delete(ctx) is True
+    assert cancelled == expected
+    assert persisted[0] == [other]
+
+
+def test_resume_upload_can_create_a_distinct_record_for_ready_identical_bytes(monkeypatch):
+    from hashlib import sha256
+    from backend.api import server
+    content = b"same source PDF bytes"
+    original = {"asset_id": "ready-cv", "asset_kind": "workspace_cv", "metadata": {"status": "ready", "source_text": "Source", "content_sha256": sha256(content).hexdigest()}}
+    monkeypatch.setattr(server, "_load_candidate_assets", lambda user: [deepcopy(original)])
+    class NewObjectRequired(Exception):
+        pass
+    def put(*args, **kwargs):
+        raise NewObjectRequired
+    app = SimpleNamespace(object_storage=SimpleNamespace(put=put))
+    user = SimpleNamespace(user_id="owner")
+    # Existing callers keep content-hash reuse; explicit resume uploads create
+    # their own record/object so cancelling the new copy cannot remove the old.
+    assert server._store_candidate_asset_upload(app, user, filename="CV.pdf", file_bytes=content, asset_kind="workspace_cv")["asset_id"] == "ready-cv"
+    with pytest.raises(NewObjectRequired):
+        server._store_candidate_asset_upload(app, user, filename="CV.pdf", file_bytes=content, asset_kind="workspace_cv", reuse_ready_assets=False)
+    original["metadata"]["status"] = "failed"
+    assert server._store_candidate_asset_upload(app, user, filename="CV.pdf", file_bytes=content, asset_kind="workspace_cv", reuse_ready_assets=False)["asset_id"] == "ready-cv"

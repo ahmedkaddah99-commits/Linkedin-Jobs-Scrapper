@@ -11,7 +11,7 @@ if (run('git', ['status', '--porcelain', '--untracked-files=no'], { encoding: 'u
 const commit = run('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 const probe = `import json,subprocess,hashlib,re
 from pathlib import Path
-units={'runr-api-candidate.service':['backend/api/routes/documents.py','backend/storage/s3.py'],'runr-worker-candidate.service':['backend/storage/s3.py']}
+units={'runr-api-candidate.service':['backend/api/routes/documents.py','backend/api/server.py','backend/storage/s3.py'],'runr-worker-candidate.service':['backend/storage/s3.py']}
 result={}
 for unit,files in units.items():
  root=Path(subprocess.check_output(['systemctl','show',unit,'-p','WorkingDirectory','--value'],text=True).strip())
@@ -35,7 +35,7 @@ const env = { ...process.env, VITE_CLERK_PUBLISHABLE_KEY: publicKey, VITE_API_BA
 const npmCli = path.join(path.dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
 run(process.execPath, [npmCli, '--prefix', 'frontend', 'run', 'test:production-build'], { env, stdio: 'inherit' });
 const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'resume-upload-package-'));
-for (const name of ['backend/api/routes/documents.py', 'backend/storage/s3.py', 'deploy/deploy-resume-upload.py']) {
+for (const name of ['backend/api/routes/documents.py', 'backend/api/server.py', 'backend/storage/s3.py', 'deploy/deploy-resume-upload.py']) {
   const target = path.join(stage, name); fs.mkdirSync(path.dirname(target), { recursive: true }); fs.writeFileSync(target, run('git', ['show', `${commit}:${name}`]));
 }
 fs.cpSync('frontend/dist', path.join(stage, 'frontend/dist'), { recursive: true });

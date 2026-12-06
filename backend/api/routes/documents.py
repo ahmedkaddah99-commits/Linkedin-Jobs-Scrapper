@@ -306,6 +306,7 @@ def _handle_post(context: ApiRouteContext) -> bool | None:
                             file_bytes=file_bytes,
                             asset_kind=asset_kind,
                             display_name=display_name,
+                            reuse_ready_assets=asset_kind != "workspace_cv",
                             workspace_id=workspace_id,
                             role=asset_kind,
                             tags=tags,
@@ -731,6 +732,14 @@ def _handle_delete(context: ApiRouteContext) -> bool | None:
     asset = _get_candidate_asset_by_id(user, asset_id)
     file_payload = dict(asset.get("file") or {})
     metadata = dict(asset.get("metadata") or {})
+    processing_job = str((metadata.get("cv_processing") or {}).get("job_id") or "")
+    if processing_job and metadata.get("status") in {"uploaded", "queued", "processing"}:
+        try:
+            run = application.repositories.run_repository.get(processing_job)
+        except KeyError:
+            run = None
+        if run and (run.metadata or {}).get("user_id") == user.user_id and (run.metadata or {}).get("asset_id") == asset_id:
+            application.cancel_run(processing_job)
     object_keys = {
         str(file_payload.get("object_key") or "").strip(),
         str(metadata.get("word_companion_object_key") or "").strip(),
