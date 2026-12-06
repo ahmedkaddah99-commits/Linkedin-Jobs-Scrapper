@@ -146,8 +146,10 @@ print('storage_roundtrip_passed')
             process.terminate()
             try: process.wait(timeout=15)
             except subprocess.TimeoutExpired: process.kill(); process.wait()
-    frontend = Path('/srv/runr/releases') / f'resume-upload-frontend-{commit[:12]}'
-    assert not frontend.exists()
+    frontend_release = Path('/srv/runr/releases') / f'resume-upload-frontend-{commit[:12]}'
+    assert not frontend_release.exists()
+    frontend = frontend_release / 'frontend/dist'
+    frontend.parent.mkdir(parents=True, mode=0o755)
     command('cp', '-a', str(dist), str(frontend))
     receipt = {'commit': commit, 'previous_api': manifest['baselines'][API]['root'], 'previous_worker': manifest['baselines'][WORKER]['root'], 'previous_frontend': current_frontend, 'api': str(releases[API]), 'worker': str(releases[WORKER]), 'frontend': str(frontend), 'state': 'staged'}
     atomic(stage / 'receipt.json', json.dumps(receipt, indent=2).encode())
