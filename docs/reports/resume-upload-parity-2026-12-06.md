@@ -78,9 +78,10 @@ current worker-persisted profile is used for details, editor access and import.
 - 22 focused Python tests and four subtests passed: storage header normalization,
   metadata collisions, ownership/readiness validation, field limits and source
   preservation.
-- Six browser cases passed across desktop and mobile: successful background
+- Eight browser cases passed across desktop and mobile: successful background
   completion and details save, cancellation without late success, invalid-file
-  validation, failed extraction recovery, reload recovery and profile import.
+  validation, failed extraction recovery, reload recovery, profile import and
+  a late cancel that must not delete an already ready identical upload.
 - Reference and reconstructed initial/processing/success screenshots were captured.
 - The release packager hashes committed files, retains live public auth/build
   configuration, and checks runtime baselines. The installer clones the current
@@ -91,3 +92,17 @@ Production acceptance requires a fresh upload of the owner's unchanged PDF,
 ready status, original-byte hash verification, persisted detail readback and
 editor access. The external evidence receipt records the actual deployed revision
 and the outcome; local/mock checks alone do not establish production completion.
+
+Live acceptance completed: the owner's PDF reached ready through the repaired
+worker, processing continued while navigating to Profile, the completion dialog
+opened automatically, details saved with HTTP 200, and the editor opened at
+revision 0. Downloading the stored original returned the same 187,298 bytes and
+SHA-256 as the local input. Final styling checks measured the 640x444px initial
+dialog, 80% black backdrop, no dialog shadow, reference close artwork and the
+upload-specific green animation. Deployment/version receipts are in the external
+evidence directory. The owner profile was not overwritten during live QA.
+
+Runr retains content-hash duplicate reuse: uploading an already ready identical
+PDF reuses that CV, whereas Jobright created another row during the reference
+test. The dialog treats that ready response as success even when the response's
+top-level status says queued. A late cancellation must preserve the existing CV.

@@ -102,7 +102,7 @@ export default function ResumeUploadProvider({ children }) {
     try {
       const body = new FormData(); body.append('document_file', file);
       const result = await request(`/documents/upload?${new URLSearchParams({ asset_kind: 'workspace_cv', display_name: file.name, purposes: 'extract_career_facts,include_in_applications' })}`, { method: 'POST', body, timeoutMs: 60000 });
-      const next = { phase: result.status === 'ready' ? 'success' : 'processing', assetId: result.asset?.asset_id || result.asset_id,
+      const next = { phase: result.status === 'ready' || result.asset?.metadata?.status === 'ready' ? 'success' : 'processing', assetId: result.asset?.asset_id || result.asset_id,
         statusUrl: result.status_url, filename: file.name, name: file.name.replace(/\.[^.]+$/, ''), target: '', job };
       if (token.cancelled) { await removePending(next); return; }
       if (!next.assetId || (next.phase === 'processing' && !next.statusUrl)) throw new Error('The upload could not be started. Please try again.');

@@ -65,6 +65,24 @@ test('cancel removes pending upload and never shows a late success', async ({ pa
   expect(await page.evaluate(() => sessionStorage.getItem('runr.resumeUpload'))).toBeNull();
 });
 
+test('late cancellation never deletes an existing ready copy of the same PDF', async ({ page }) => {
+  const state = await fixture(page);
+  let release;
+  const response = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/v1/documents/upload?*', async route => {
+    state.uploads++;
+    await response;
+    await route.fulfill({ json: { status: 'queued', status_url: '/cv-upload/upload-job', asset: { asset_id: 'uploaded', metadata: { status: 'ready' } } } });
+  });
+  await start(page);
+  await expect.poll(() => state.uploads).toBe(1);
+  await page.getByRole('button', { name: 'Cancel Upload' }).click();
+  release();
+  await page.waitForTimeout(300);
+  expect(state.deletes).toBe(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
 test('validation, failure recovery, reload recovery and profile action', async ({ page }) => {
   const state = await fixture(page);
   await page.goto('/documents');
