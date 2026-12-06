@@ -75,7 +75,7 @@ current worker-persisted profile is used for details, editor access and import.
 
 ## Verification and release
 
-- 25 focused Python tests and four subtests passed: storage header normalization,
+- 26 focused Python tests and four subtests passed: storage header normalization,
   metadata collisions, ownership/readiness validation, field limits and source
   preservation.
 - Eight browser cases passed across desktop and mobile: successful background
@@ -104,6 +104,8 @@ evidence directory. The owner profile was not overwritten during live QA.
 
 Resume-section uploads now create a distinct record/object for an already ready
 identical PDF, matching Jobright's separate row and independent cancellation.
+Its explicit independent-upload marker keeps that row visible rather than
+collapsing it through the older document-library duplicate display filter.
 An identical failed upload is still reused for repair. Other upload entry points
 retain their content-hash reuse behavior. Deleting a pending resume also requests
 cancellation of its run only after checking both the run's user and asset IDs.

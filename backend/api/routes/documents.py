@@ -293,6 +293,8 @@ def _handle_post(context: ApiRouteContext) -> bool | None:
                         asset_metadata = extraction_metadata(document_extraction)
                         asset_metadata["status"] = CV_STATUS_UPLOADED
                         asset_metadata["purposes"] = purposes
+                        if asset_kind == "workspace_cv":
+                            asset_metadata["independent_upload"] = True
                         if is_cv_asset:
                             tags = (
                                 ["cv", "workspace_cv"]

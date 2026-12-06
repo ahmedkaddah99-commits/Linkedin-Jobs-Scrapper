@@ -4843,6 +4843,8 @@ def _dedupe_workspace_cv_assets_for_display(
 ) -> list[dict]:
     grouped: dict[str, list[dict]] = {}
     for asset in assets:
+        if (asset.get("metadata") or {}).get("independent_upload") is True:
+            continue
         asset_id = str(asset.get("asset_id") or "").strip()
         asset_kind = str(asset.get("asset_kind") or "").strip()
         origin = str(asset.get("source", {}).get("origin") or "upload").strip()

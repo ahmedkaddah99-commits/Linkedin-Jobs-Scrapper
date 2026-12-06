@@ -118,3 +118,13 @@ def test_resume_upload_can_create_a_distinct_record_for_ready_identical_bytes(mo
         server._store_candidate_asset_upload(app, user, filename="CV.pdf", file_bytes=content, asset_kind="workspace_cv", reuse_ready_assets=False)
     original["metadata"]["status"] = "failed"
     assert server._store_candidate_asset_upload(app, user, filename="CV.pdf", file_bytes=content, asset_kind="workspace_cv", reuse_ready_assets=False)["asset_id"] == "ready-cv"
+
+
+def test_independent_resume_upload_is_not_hidden_by_legacy_duplicate_display_filter():
+    from backend.api import server
+    original = {"asset_id": "old", "asset_kind": "workspace_cv", "metadata": {"status": "ready", "source_text": "Source", "content_sha256": "a" * 64}}
+    separate = deepcopy(original)
+    separate["asset_id"] = "new"
+    separate["metadata"]["independent_upload"] = True
+    visible = server._dedupe_workspace_cv_assets_for_display([original, separate], referenced_asset_ids=set())
+    assert {asset["asset_id"] for asset in visible} == {"old", "new"}
