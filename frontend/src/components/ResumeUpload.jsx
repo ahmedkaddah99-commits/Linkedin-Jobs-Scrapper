@@ -137,7 +137,7 @@ export default function ResumeUploadProvider({ children }) {
         {phase === 'choose' || phase === 'failed' ? <button className="resume-upload-close" type="button" aria-label="Close" onClick={() => setVisible(false)}>×</button> : null}
         {phase === 'choose' ? <>
           <h2 id="resume-upload-title">Upload Resume to Get Started</h2>
-          <img className="resume-upload-art" src="/assets/resume-upload/upload.svg" alt="" width="88" height="88" />
+          <img className="resume-upload-art" src="/resume-upload/upload.svg" alt="" width="88" height="88" />
           <p className="resume-upload-file-tip">Files should be in PDF or Word format and must not exceed 10MB in size.</p>
           <button className="resume-upload-primary" type="button" onClick={() => input.current.click()}>Upload</button>
         </> : processing ? <>
@@ -146,7 +146,7 @@ export default function ResumeUploadProvider({ children }) {
           <p className="resume-upload-processing-tip">Tip: We'll notify you as soon as the upload is complete. Feel free to continue browsing Runr in the meantime!</p>
           <div className="resume-upload-actions"><button className="resume-upload-primary" type="button" onClick={() => setVisible(false)}>Continue Browsing</button><button className="resume-upload-secondary" type="button" disabled={busy} onClick={() => void cancel()}>{busy ? 'Cancelling…' : 'Cancel Upload'}</button></div>
         </> : phase === 'success' ? <>
-          <img className="resume-upload-success-art" src="/assets/resume-upload/success.svg" width="128" height="128" alt="" />
+          <img className="resume-upload-success-art" src="/resume-upload/success.svg" width="128" height="128" alt="" />
           <h2 id="resume-upload-title">Upload Success!</h2><p className="resume-upload-subtitle">Let's confirm a few details for future reference.</p>
           <form onSubmit={event => { event.preventDefault(); void finish(false); }}>
             <label><span>Resume Name</span><input aria-required="true" required maxLength={200} placeholder="Enter resume name" value={upload.name} onChange={event => setUpload(value => ({ ...value, name: event.target.value }))} /></label>
