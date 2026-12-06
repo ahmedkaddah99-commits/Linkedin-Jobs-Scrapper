@@ -61,11 +61,21 @@ offers upload/recovery actions. No artificial success or fake percentage is used
 requires a ready CV, validates the friendly name and target title, and preserves
 the original bytes, extracted text and parsed profile. View My Resume saves these
 details and opens the review editor. Update to Profile explicitly imports the
-parsed profile through the existing Settings API and opens Profile.
+parsed profile using the existing profile merge rules and opens Profile. This
+write uses the same fresh user snapshot as the resume-details write, preserving
+the worker's ready asset and other account metadata.
+
+Live acceptance also exposed stale authentication snapshots immediately after
+worker completion: upload polling saw ready while the details endpoint still
+saw the earlier failed asset. Document reads, editor writes, uploads and deletion
+now reload that authenticated user's current repository record before operating
+on assets. This is a scoped read; no global user/document scan is introduced.
+Regression coverage supplies an old authentication identity and asserts that the
+current worker-persisted profile is used for details, editor access and import.
 
 ## Verification and release
 
-- 20 focused Python tests and four subtests passed: storage header normalization,
+- 22 focused Python tests and four subtests passed: storage header normalization,
   metadata collisions, ownership/readiness validation, field limits and source
   preservation.
 - Six browser cases passed across desktop and mobile: successful background

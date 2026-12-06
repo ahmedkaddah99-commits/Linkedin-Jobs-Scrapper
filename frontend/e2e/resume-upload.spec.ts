@@ -8,10 +8,10 @@ async function fixture(page) {
     if (url.pathname === '/v1/documents/upload') { state.uploads++; return route.fulfill({ json: { status: 'queued', status_url: '/cv-upload/upload-job', asset: { asset_id: 'uploaded' } } }); }
     if (url.pathname === '/v1/cv-upload/upload-job') return route.fulfill({ json: { status: state.status, asset_id: 'uploaded' } });
     if (url.pathname === '/v1/documents/assets/uploaded' && method === 'DELETE') { state.deletes++; return route.fulfill({ status: 204 }); }
-    if (url.pathname.endsWith('/details')) { state.details = route.request().postDataJSON(); return route.fulfill({ json: { asset_id: 'uploaded', ...state.details } }); }
+    if (url.pathname.endsWith('/details')) { state.details = route.request().postDataJSON(); if (state.details.sync_profile) state.profile = { profile: { name: 'Candidate' } }; return route.fulfill({ json: { asset_id: 'uploaded', ...state.details } }); }
     if (url.pathname.endsWith('/editor')) return route.fulfill({ json: { document: { asset_id: 'uploaded', display_name: 'Same Baseline' }, editor: { revision: 0, profile: { name: 'Candidate', summary: 'Analyst', skills: ['SQL'], experience: [], projects: [], education: [], languages: [] } } } });
     if (url.pathname === '/v1/settings' && method === 'PUT') state.profile = route.request().postDataJSON();
-    return route.fulfill({ json: url.pathname === '/v1/documents' ? { documents: [] } : {} });
+    return route.fulfill({ json: url.pathname === '/v1/documents' ? { documents: [{ document_id: 'doc-uploaded', asset_id: 'uploaded', asset_kind: 'workspace_cv', source_origin: 'upload', display_name: 'Same-Baseline.pdf', status: 'failed' }] } : {} });
   });
   return state;
 }
@@ -29,6 +29,8 @@ test('upload continues across navigation and saves success details', async ({ pa
   const state = await fixture(page);
   await start(page);
   await expect(page.getByRole('progressbar', { name: 'Analyzing resume' })).toBeVisible();
+  await expect(page.locator('.documents-table__row').getByRole('button', { name: 'Edit', exact: true })).toBeDisabled();
+  await expect(page.locator('.documents-table__row')).toContainText('Uploading...');
   await page.getByRole('button', { name: 'Continue Browsing', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.evaluate(() => { history.pushState({}, '', '/profile'); window.dispatchEvent(new PopStateEvent('popstate')); });

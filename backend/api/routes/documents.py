@@ -96,6 +96,7 @@ def _handle_get(context: ApiRouteContext) -> bool | None:
     query = context.query
     if len(segments) == 4 and segments[:2] == ["documents", "assets"] and segments[3] == "editor":
                         user, _ = self._require_scope(TOKEN_SCOPE_ARTIFACTS_READ)
+                        user = application.repositories.auth_repository.get_user(user.user_id)
                         try:
                             asset = _get_candidate_asset_by_id(user, segments[2])
                         except ValueError as exc:
@@ -159,6 +160,7 @@ def _handle_get(context: ApiRouteContext) -> bool | None:
 
     if segments == ["documents"]:
                         user, _ = self._require_scope(TOKEN_SCOPE_ARTIFACTS_READ)
+                        user = application.repositories.auth_repository.get_user(user.user_id)
                         limit = _parse_int_param(query, "limit", default=100, maximum=1000)
                         offset = _parse_int_param(query, "offset", default=0, maximum=100000)
                         workspace_id = str((query.get("workspace_id") or [""])[0]).strip()
@@ -180,6 +182,10 @@ def _handle_get(context: ApiRouteContext) -> bool | None:
                             asset_kind=asset_kind,
                             include_preview_profile=include_preview_profile,
                         )
+                        target_titles = {asset.get("asset_id"): (asset.get("metadata") or {}).get("target_job_title", "") for asset in _load_candidate_assets(user)}
+                        for entry in entries:
+                            if target_titles.get(entry.get("asset_id")):
+                                entry["target_job_title"] = target_titles[entry["asset_id"]]
                         if group_id:
                             entries = [item for item in entries if str(item.get("group_id") or "").lower() == group_id]
                         paged_entries = entries[offset : offset + limit]
@@ -240,6 +246,7 @@ def _handle_post(context: ApiRouteContext) -> bool | None:
     query = context.query
     if segments == ["documents", "upload"]:
                         user, _ = self._require_identity()
+                        user = application.repositories.auth_repository.get_user(user.user_id)
                         content_type_header = str(self.headers.get("Content-Type") or "")
                         if "multipart/form-data" not in content_type_header:
                             raise ValueError("documents/upload requires multipart/form-data content type")
@@ -602,6 +609,9 @@ def _handle_put(context: ApiRouteContext) -> bool | None:
 
     if len(segments) == 4 and segments[:2] == ["documents", "assets"] and segments[3] == "details":
         user, _ = self._require_scope(TOKEN_SCOPE_ARTIFACTS_WRITE)
+        # Authentication snapshots can predate an asynchronous worker update.
+        # Never validate or persist resume details against that stale snapshot.
+        user = application.repositories.auth_repository.get_user(user.user_id)
         try:
             asset = _get_candidate_asset_by_id(user, segments[2])
         except ValueError:
@@ -617,6 +627,11 @@ def _handle_put(context: ApiRouteContext) -> bool | None:
             return True
         asset = {**asset, "display_name": name.strip(), "updated_at": utc_now_iso(),
                  "metadata": {**(asset.get("metadata") or {}), "target_job_title": title.strip()}}
+        if payload.get("sync_profile") is True:
+            parsed = dict((asset.get("metadata") or {}).get("parsed_profile") or {})
+            user_metadata = dict(user.metadata or {})
+            user_metadata["profile"] = _merge_profile_metadata(dict(user_metadata.get("profile") or {}), parsed, user)
+            user.metadata = user_metadata
         assets = [asset if item.get("asset_id") == segments[2] else item for item in _load_candidate_assets(user)]
         _persist_candidate_assets(application, user, assets)
         self._send_json({"asset_id": segments[2], "display_name": name.strip(), "target_job_title": title.strip()})
@@ -624,6 +639,7 @@ def _handle_put(context: ApiRouteContext) -> bool | None:
 
     if len(segments) == 4 and segments[:2] == ["documents", "assets"] and segments[3] == "editor":
                         user, _ = self._require_scope(TOKEN_SCOPE_ARTIFACTS_WRITE)
+                        user = application.repositories.auth_repository.get_user(user.user_id)
                         try:
                             asset = _get_candidate_asset_by_id(user, segments[2])
                         except ValueError as exc:
@@ -711,6 +727,7 @@ def _handle_delete(context: ApiRouteContext) -> bool | None:
     if not asset_id:
         raise ValueError("asset_id is required")
 
+    user = application.repositories.auth_repository.get_user(user.user_id)
     asset = _get_candidate_asset_by_id(user, asset_id)
     file_payload = dict(asset.get("file") or {})
     metadata = dict(asset.get("metadata") or {})

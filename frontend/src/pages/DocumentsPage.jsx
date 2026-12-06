@@ -452,23 +452,24 @@ export default function DocumentsPage() {
             </div>
             {loading ? <div className="documents-table-message">Loading documents…</div> : error ? <div className="documents-table-message documents-table-message--error">{error}</div> : visibleDocuments.length ? visibleDocuments.map((document) => {
               const selected = selectedIds.includes(document.document_id);
+              const pending = resumeUpload.uploading && resumeUpload.assetId === document.asset_id;
               return (
                 <div className={["documents-table__row", selected ? "is-selected" : ""].join(" ")} key={document.document_id}>
                   <div className="documents-name-cell">
-                    <input aria-label={`Select ${documentName(document)}`} checked={selected} onChange={() => toggleSelection(document.document_id)} type="checkbox" />
-                    <button className="documents-file-icon" onClick={() => setPreviewDocument(document)} title="Preview document" type="button"><Icon>{documentExtension(document) === "PDF" ? "picture_as_pdf" : "description"}</Icon></button>
-                    <button className="documents-name-button" onClick={() => setPreviewDocument(document)} type="button">
+                    <input aria-label={`Select ${documentName(document)}`} disabled={pending} checked={selected} onChange={() => toggleSelection(document.document_id)} type="checkbox" />
+                    <button className="documents-file-icon" disabled={pending} onClick={() => setPreviewDocument(document)} title="Preview document" type="button"><Icon>{documentExtension(document) === "PDF" ? "picture_as_pdf" : "description"}</Icon></button>
+                    <button className="documents-name-button" disabled={pending} onClick={() => setPreviewDocument(document)} type="button">
                       <strong>{documentName(document)}</strong>
-                      <span><em className={documentStatus(document) === "Ready" ? "is-ready" : ""}>{documentSource(document)}</em><em>{documentExtension(document)}</em>{document.asset_id && document.asset_id === primaryAssetId ? <em>Primary</em> : null}<em>{documentStatus(document)}</em>{document.target_job_title || document.job_title ? <em>{document.target_job_title || document.job_title}</em> : null}</span>
+                      <span><em className={documentStatus(document) === "Ready" ? "is-ready" : ""}>{documentSource(document)}</em><em>{documentExtension(document)}</em>{document.asset_id && document.asset_id === primaryAssetId ? <em>Primary</em> : null}<em>{pending ? 'Uploading...' : documentStatus(document)}</em>{document.target_job_title || document.job_title ? <em>{document.target_job_title || document.job_title}</em> : null}</span>
                     </button>
                   </div>
                   <span className="documents-date-cell">{formatDateTime(document.created_at)}</span>
                   <span className="documents-date-cell">{formatDateTime(documentDate(document))}</span>
                   <div className="documents-row-actions">
-                    <button className="documents-edit-button" onClick={() => editDocument(document)} type="button"><Icon>edit</Icon>Edit</button>
+                    <button className="documents-edit-button" disabled={pending} onClick={() => editDocument(document)} type="button"><Icon>edit</Icon>Edit</button>
                     <span className="documents-row-actions__divider" />
                     <div className="documents-row-menu">
-                      <button aria-expanded={openMenuId === document.document_id} className="documents-more-button" onClick={() => setOpenMenuId((current) => current === document.document_id ? "" : document.document_id)} type="button">More <Icon>expand_more</Icon></button>
+                      <button disabled={pending} aria-expanded={openMenuId === document.document_id} className="documents-more-button" onClick={() => setOpenMenuId((current) => current === document.document_id ? "" : document.document_id)} type="button">More <Icon>expand_more</Icon></button>
                       {openMenuId === document.document_id ? <div className="documents-row-menu__popup">{document.asset_kind === "workspace_cv" && document.asset_id !== primaryAssetId ? <button type="button" disabled={primaryBusy} onClick={() => void makePrimary(document)}>Set as primary resume</button> : null}<button onClick={() => setPreviewDocument(document)} type="button"><Icon>visibility</Icon>Preview</button><button onClick={() => void downloadDocument(document)} type="button"><Icon>download</Icon>Download</button><button onClick={() => void deleteDocument(document)} type="button"><Icon>delete_outline</Icon>Delete</button></div> : null}
                     </div>
                   </div>

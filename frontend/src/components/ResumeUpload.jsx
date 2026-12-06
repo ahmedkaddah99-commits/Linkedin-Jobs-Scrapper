@@ -116,10 +116,8 @@ export default function ResumeUploadProvider({ children }) {
     if (!upload.name.trim()) { setError('Please enter a resume name.'); return; }
     setBusy(true); setError('');
     try {
-      await request(`/documents/assets/${encodeURIComponent(upload.assetId)}/details`, { method: 'PUT', body: { display_name: upload.name.trim(), target_job_title: upload.target.trim() } });
+      await request(`/documents/assets/${encodeURIComponent(upload.assetId)}/details`, { method: 'PUT', body: { display_name: upload.name.trim(), target_job_title: upload.target.trim(), ...(syncProfile ? { sync_profile: true } : {}) } });
       if (syncProfile) {
-        const data = await request(`/documents/assets/${encodeURIComponent(upload.assetId)}/editor`);
-        await request('/settings', { method: 'PUT', body: { profile: data.editor.profile } });
         clearApiResourceCache('settings');
       }
       changed(); setVisible(false); setUpload(null);
