@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from http import HTTPStatus
+from backend.domain.models import utc_now_iso
 
 from backend.api.routes.registry import ApiRouteContext, RouteRegistry
 from backend.api.routes.route_support import bind_server_globals
@@ -598,6 +599,28 @@ def _handle_put(context: ApiRouteContext) -> bool | None:
     segments = list(context.segments)
     query = context.query
     payload = self._read_json_body()
+
+    if len(segments) == 4 and segments[:2] == ["documents", "assets"] and segments[3] == "details":
+        user, _ = self._require_scope(TOKEN_SCOPE_ARTIFACTS_WRITE)
+        try:
+            asset = _get_candidate_asset_by_id(user, segments[2])
+        except ValueError:
+            context.send_error(HTTPStatus.NOT_FOUND, "asset_not_found", "This resume is not available in your account.")
+            return True
+        if asset.get("asset_kind") != "workspace_cv" or not _candidate_asset_is_ready(asset):
+            context.send_error(HTTPStatus.UNPROCESSABLE_ENTITY, "resume_not_ready", "Wait until the resume has finished processing.")
+            return True
+        name = payload.get("display_name") if isinstance(payload, dict) else None
+        title = payload.get("target_job_title", "") if isinstance(payload, dict) else None
+        if not isinstance(name, str) or not name.strip() or len(name) > 200 or not isinstance(title, str) or len(title) > 200:
+            context.send_error(HTTPStatus.UNPROCESSABLE_ENTITY, "invalid_resume_details", "Enter a resume name and a target title of at most 200 characters.")
+            return True
+        asset = {**asset, "display_name": name.strip(), "updated_at": utc_now_iso(),
+                 "metadata": {**(asset.get("metadata") or {}), "target_job_title": title.strip()}}
+        assets = [asset if item.get("asset_id") == segments[2] else item for item in _load_candidate_assets(user)]
+        _persist_candidate_assets(application, user, assets)
+        self._send_json({"asset_id": segments[2], "display_name": name.strip(), "target_job_title": title.strip()})
+        return True
 
     if len(segments) == 4 and segments[:2] == ["documents", "assets"] and segments[3] == "editor":
                         user, _ = self._require_scope(TOKEN_SCOPE_ARTIFACTS_WRITE)

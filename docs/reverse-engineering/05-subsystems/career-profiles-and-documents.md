@@ -2,6 +2,11 @@
 
 # Career profiles, CV and documents (WS-4, secondary)
 
+Current resume-upload behavior and the API/worker storage-version repair are
+documented in [the 6 December upload report](../../reports/resume-upload-parity-2026-12-06.md).
+The customer upload dialog/poller is `frontend/src/components/ResumeUpload.jsx`;
+friendly names and target titles use `PUT /documents/assets/:id/details`.
+
 ## Explicit profile forms and extension projection (2026-12-02)
 
 `backend/profiles/profile_reference.py` preserves structured contact/address fields

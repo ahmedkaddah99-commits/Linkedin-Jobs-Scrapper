@@ -2,6 +2,7 @@ import { RedirectToSignIn, Show } from "@clerk/react";
 import { Component, Suspense, lazy, useEffect, useRef, useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import AppShell from "./components/AppShell";
+import ResumeUploadProvider from "./components/ResumeUpload";
 import ConnectionPanel from "./components/ConnectionPanel";
 import UpgradeModal from "./components/UpgradeModal";
 import { SessionProvider, useSession } from "./context/SessionContext";
@@ -219,7 +220,7 @@ function AuthenticatedApp() {
   }
 
   return (
-    <AppShell muteSidebar={!hasSession}>
+    <ResumeUploadProvider><AppShell muteSidebar={!hasSession}>
       <UpgradeModalHost />
       {hasSession ? (
         <RouteErrorBoundary key={/^\/external-jobs(?:\/[^/]+)?$/.test(location.pathname) ? "/external-jobs" : /^\/jobs(?:\/[^/]+)?$/.test(location.pathname) && location.pathname !== "/jobs/hidden" ? "/jobs" : location.pathname === "/profile" ? location.pathname : `${location.pathname}${location.search}`}>
@@ -273,7 +274,7 @@ function AuthenticatedApp() {
       ) : (
         <BackendConnectionPanel />
       )}
-    </AppShell>
+    </AppShell></ResumeUploadProvider>
   );
 }
 

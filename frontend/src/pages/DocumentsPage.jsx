@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useSession } from "../context/SessionContext";
 import { useApiResource } from "../hooks/useApiResource";
 import { formatDateTime, labelize } from "../lib/formatters";
+import { useResumeUpload } from "../components/ResumeUpload";
 
 const DOCUMENTS_REQUEST_TIMEOUT_MS = 60000;
 const RESUMES_TAB = "resumes";
@@ -80,9 +81,9 @@ function Icon({ children, className = "" }) {
   return <span aria-hidden="true" className={["material-symbols-outlined", className].join(" ")}>{children}</span>;
 }
 
-function ActionCard({ description, icon, label, onClick }) {
+function ActionCard({ description, icon, label, onClick, disabled = false }) {
   return (
-    <button className="documents-action-card" onClick={onClick} type="button">
+    <button className="documents-action-card" disabled={disabled} onClick={onClick} type="button">
       <span className="documents-action-card__icon"><Icon>{icon}</Icon></span>
       <span className="documents-action-card__copy">
         <strong>{label}</strong>
@@ -122,6 +123,7 @@ function EmptyState({ tab, onCreate }) {
 export default function DocumentsPage() {
   const { request, resolvePath } = useSession();
   const navigate = useNavigate();
+  const resumeUpload = useResumeUpload();
   const [searchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
   const uploadInputRef = useRef(null);
@@ -171,6 +173,11 @@ export default function DocumentsPage() {
   );
 
   const primaryPreference = useApiResource(() => request("/resume-preference"), [request], {cacheKey:"resume-preference",staleMs:30000});
+  useEffect(() => {
+    const reload = () => { void refresh({ showLoading: false }); };
+    window.addEventListener('runr:documents-changed', reload);
+    return () => window.removeEventListener('runr:documents-changed', reload);
+  }, [refresh]);
   const [primaryBusy,setPrimaryBusy] = useState(false);
   const primaryAssetId = primaryPreference.data?.asset_id || "";
   async function makePrimary(document) {
@@ -225,6 +232,7 @@ export default function DocumentsPage() {
   }, [previewDocument]);
 
   function openUpload(kind) {
+    if (kind === 'workspace_cv') { resumeUpload.open(searchParams.get('job') || ''); return; }
     setUploadKind(kind);
     uploadInputRef.current?.click();
   }
@@ -374,7 +382,7 @@ export default function DocumentsPage() {
       </header>
 
       <section aria-label="Document actions" className="documents-action-grid">
-        <ActionCard description="Add a PDF, DOCX or text resume" icon="upload" label="Upload resume" onClick={createResume} />
+        <ActionCard description="Add a PDF or Word resume" icon="upload" label="Upload resume" onClick={createResume} disabled={resumeUpload.uploading} />
         <details className="documents-secondary-tools"><summary>More tools</summary><div>
         <button type="button" onClick={createCoverLetter}>Create tailored cover letter — choose a job</button>
         <button type="button" onClick={answerQuestions}>Answer an application question — choose a job</button>
@@ -414,7 +422,7 @@ export default function DocumentsPage() {
             <button className="documents-delete-button" disabled={!selectedIds.length} onClick={() => void deleteSelected()} type="button"><Icon>delete_outline</Icon>Delete</button>
           </div>
           <div className="documents-toolbar__actions">
-            <button className="documents-upload-button" disabled={uploadState.uploading} onClick={() => openUpload(activeTab === COVER_LETTERS_TAB ? "cover_letter" : "workspace_cv")} type="button"><Icon>upload</Icon>{uploadState.uploading ? "Uploading" : "Upload"}</button>
+            <button className="documents-upload-button" disabled={uploadState.uploading || resumeUpload.uploading} onClick={() => openUpload(activeTab === COVER_LETTERS_TAB ? "cover_letter" : "workspace_cv")} type="button"><Icon>upload</Icon>{resumeUpload.uploading ? "Uploading..." : uploadState.uploading ? "Uploading" : "Upload"}</button>
             {activeTab === RESUMES_TAB ? (
               <select aria-label="Filter resumes" className="documents-filter-select" onChange={(event) => setSourceFilter(event.target.value)} value={sourceFilter}>
                 <option>All</option>
