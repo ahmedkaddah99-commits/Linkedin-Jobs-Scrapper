@@ -1067,3 +1067,5 @@ assert that the reader has no horizontal overflow after tab navigation.
 ## CV score help and change review (2026-12-06)
 
 CV help uses the browser popover top layer with viewport collision handling, matching the observed Jobright black tooltip presentation. The question glyph is symmetric within its centered SVG. Generated additions and removals participate in change review; added fields receive preview highlighting, and unchanged skills are compared by identity rather than array position. Pre-generation scoring remains absolute and cv-alignment-v1 is unchanged. See [scoring investigation and controlled trial](../../reports/cv-scoring-and-highlight-review-2026-12-06.md).
+
+Saved CV drafts retain validated scoring requirements alongside the job/CV revision key. Restoring a draft reuses those requirements; failed analysis without a snapshot hides scoring instead of substituting heuristic requirements.

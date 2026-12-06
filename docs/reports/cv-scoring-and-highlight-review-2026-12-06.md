@@ -6,6 +6,8 @@ Score help now uses a centered SVG question mark and a viewport-constrained, bla
 
 Generated additions, including new skills, now receive change highlighting. Unchanged skills keep their identity when reordered. Individual change review includes additions and removals, and rejection removes an addition or restores deleted content rather than leaving undefined array entries.
 
+Saved tailoring now persists the analyzed requirement snapshot with the draft, keyed by account, job content/version, CV and revision. Reopening reuses that snapshot, keeping its score basis stable. A failed analysis without a snapshot shows Assessment unavailable instead of a fallback score. Older drafts may require analysis once.
+
 Runr's pre-evaluation remains absolute. The scoring implementation and backend generation were not changed. Jobright's private score formula cannot be established from its frontend or these two controlled trials; substituting an invented relative formula would misrepresent the evidence.
 
 ## Controlled live trial
@@ -39,6 +41,6 @@ Runr changed summary punctuation, shortened 13 experience bullets per job, left 
 
 ## Verification
 
-13 existing scoring/normalization unit tests pass; lint passes for affected components; six focused desktop/mobile browser cases pass, including tooltip hit testing/centering, additions/rejection and the customize-edit-export-restore journey. An expanded run passed eight desktop cases but the old upload continuation test timed out because it assumes Upload opens the file chooser directly; the shipped upload flow now opens its upload dialog first. That unrelated test was not weakened.
+13 existing scoring/normalization unit tests pass; lint passes for affected components; ten focused desktop/mobile browser cases pass, including tooltip hit testing/centering, additions/rejection and the customize-edit-export-restore journey. An expanded run passed eight desktop cases but the old upload continuation test timed out because it assumes Upload opens the file chooser directly; the shipped upload flow now opens its upload dialog first. That unrelated test was not weakened.
 
 Evidence lives in the adjacent mapping directory, actual-cv-comparison-2026-12-06: raw baseline/overview/diff/generation responses, request ledger, source and rendered HTML, PDFs, screenshots, reproducible audits and the standalone comparison report. Deployment and live acceptance are recorded there after frontend activation.

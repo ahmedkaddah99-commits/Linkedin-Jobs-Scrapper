@@ -312,3 +312,22 @@ test('uploaded resume continues through extraction review into the same selected
   await page.getByRole('button',{name:'Continue to job',exact:true}).click();
   await expect(page.getByRole('dialog',{name:'Generate Your Custom Resume'}).getByRole('combobox',{name:'Select resume'})).toHaveValue('mine');
 });
+
+test('saved tailoring preserves its requirement snapshot without another AI analysis',async({page})=>{
+  await fixtures(page);await page.goto('/jobs/cv-job?prepare=1');
+  const drawer=page.getByRole('dialog',{name:'Generate Your Custom Resume'});
+  await drawer.getByRole('button',{name:'Improve My Resume for This Job'}).click();
+  await drawer.getByRole('button',{name:'Generate My New Resume'}).click();
+  const score=await drawer.locator('.cv-review-result p strong').innerText();
+  let analyses=0;await page.route('**/v1/cv-customization/analyze',route=>{analyses++;return route.fulfill({status:503,json:{error:{message:'Analysis unavailable'}}});});
+  await page.reload();await expect(drawer.locator('.cv-review-result p strong')).toHaveText(score);
+  await expect(drawer.getByRole('alert')).toHaveCount(0);expect(analyses).toBe(0);
+});
+
+test('failed analysis does not display a fallback score',async({page})=>{
+  await fixtures(page);await page.route('**/v1/cv-customization/analyze',route=>route.fulfill({status:503,json:{error:{message:'Analysis unavailable'}}}));
+  await page.goto('/jobs/cv-job?prepare=1');const drawer=page.getByRole('dialog',{name:'Generate Your Custom Resume'});
+  await expect(drawer.getByRole('heading',{name:'Assessment unavailable'})).toBeVisible();
+  await expect(drawer.locator('.cv-match-gauge')).toHaveCount(0);
+  await expect(drawer.getByRole('button',{name:'Improve My Resume for This Job'})).toHaveCount(0);
+});

@@ -139,7 +139,9 @@ export function readDraft(key, storage) {
     const data = JSON.parse((storage || globalThis.localStorage).getItem(key));
     const valid = cv => cv && typeof cv.name === 'string' && typeof cv.summary === 'string' && Array.isArray(cv.order) && cv.order.every(k => Object.hasOwn(SECTION_LABELS, k)) && ['skills', 'languages'].every(k => Array.isArray(cv[k]) && cv[k].every(v => typeof v === 'string')) && ['experience', 'projects', 'education'].every(k => Array.isArray(cv[k]) && cv[k].every(e => e && typeof e.title === 'string' && Array.isArray(e.bullets) && e.bullets.every(b => typeof b === 'string')));
     if (!valid(data?.draft) || !Array.isArray(data.options?.sections) || !Array.isArray(data.options?.keywords)) return null;
-    return { ...data, history: list(data.history).filter(valid).slice(-25) };
+    const r = data.requirements;
+    const requirements = r && ['keywords','industries','roleTerms','priorities'].every(k => Array.isArray(r[k])) && r.keywords.every(t => t && typeof t.label === 'string' && (!t.aliases || Array.isArray(t.aliases) && t.aliases.every(a => typeof a === 'string'))) && ['industries','roleTerms','priorities'].every(k => r[k].every(t => typeof t === 'string')) && (r.years == null || typeof r.years === 'number') ? r : undefined;
+    return { ...data, requirements, history: list(data.history).filter(valid).slice(-25) };
   } catch { return null; }
 }
 export function saveDraft(key, value, storage) {
