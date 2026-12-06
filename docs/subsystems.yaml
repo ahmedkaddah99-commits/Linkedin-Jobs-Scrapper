@@ -279,6 +279,7 @@ subsystems:
       - Local checkpoint pruning removes only generations with a verified off-host receipt and keeps at least two verified generations (RC-024/T44).
 
   - id: frontend
+    # 2026-12-06: top-layer CV score help; complete addition/removal review; scoring formula unchanged.
     # 2026-12-04: server-owned promotion campaigns, durable delivery, attributed events and campaign checkout.
     # 2026-12-03: auto compact laptop sidebar; sorting within filters; draft count previews only in selectors.
     # 2026-12-03: temporary reference guidance artwork with replacement manifest; two-row desktop filters.

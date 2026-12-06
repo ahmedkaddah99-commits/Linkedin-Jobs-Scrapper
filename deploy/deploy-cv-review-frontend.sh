@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Frontend-only immutable release; does not restart customer workers or acquisition.
+# Frontend-only immutable release; archive frontend plus docs/legal (raw UI imports).
+# Does not restart customer workers or acquisition.
 set -euo pipefail
 commit="${1:?full commit required}"
 archive="${2:?git archive path required}"
@@ -24,6 +25,7 @@ import json,pathlib,sys
 assert json.loads(pathlib.Path(sys.argv[1]).read_text())['commit']==sys.argv[2], 'Frontend baseline changed'
 PY
 tar -xzf "$archive" -C "$release"
+[[ -f "$release/docs/legal/RUNR_USER_AGREEMENT.md" ]] || { echo "Missing frontend legal imports" >&2; exit 1; }
 publishable_key=$("$python_bin" - "$current_dist" <<'PY'
 import pathlib,re,sys
 for path in pathlib.Path(sys.argv[1], 'assets').glob('*.js'):
