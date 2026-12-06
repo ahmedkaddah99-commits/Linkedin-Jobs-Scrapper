@@ -166,8 +166,13 @@ print('storage_roundtrip_passed')
         atomic(CONFIG, nginx_before.replace(current_frontend.encode(), str(frontend).encode()))
         command('nginx', '-t')
         command('systemctl', 'reload', 'nginx')
-        with urlopen('https://app.userunr.com/runr-release.json', timeout=15) as response:
-            assert json.load(response)['commit'] == commit
+        for attempt in range(20):
+            with urlopen(f'https://app.userunr.com/runr-release.json?verify={commit}-{attempt}', timeout=10) as response:
+                if json.load(response)['commit'] == commit:
+                    break
+            time.sleep(1)
+        else:
+            raise RuntimeError('Public frontend did not converge to the selected revision')
         receipt['state'] = 'deployed-awaiting-browser-upload-verification'
         atomic(stage / 'receipt.json', json.dumps(receipt, indent=2).encode())
         print(json.dumps({**receipt, 'receipt': str(stage / 'receipt.json')}))
