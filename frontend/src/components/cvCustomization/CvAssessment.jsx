@@ -1,10 +1,44 @@
-﻿import { useId, useState } from 'react';
+﻿import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { cvText, termsIn } from '../../lib/cvCustomization.js';
 import CvIcon from './CvIcon.jsx';
 
 export function Help({ label, children }) {
-  const [open, setOpen] = useState(false), id = useId();
-  return <span className="cv-help"><button type="button" aria-label={`${label} help`} aria-expanded={open} aria-describedby={open ? id : undefined} onClick={() => setOpen(!open)} onBlur={() => setOpen(false)}><CvIcon name="help" size={12}/></button>{open && <span id={id} role="tooltip">{children}</span>}</span>;
+  const [open, setOpen] = useState(false), id = useId(), trigger = useRef(null), tip = useRef(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const node = tip.current;
+    // The top layer escapes the drawer's scroll clipping and stacking contexts.
+    node.showPopover();
+    function position() {
+      const box = trigger.current.getBoundingClientRect(), bounds = node.getBoundingClientRect();
+      const left = Math.max(8, Math.min(box.x + box.width / 2 - bounds.width / 2, innerWidth - bounds.width - 8));
+      const below = box.bottom + 10 + bounds.height <= innerHeight - 8;
+      node.style.left = `${left}px`;
+      node.style.top = `${Math.max(8, below ? box.bottom + 10 : box.top - bounds.height - 10)}px`;
+      node.dataset.placement = below ? 'bottom' : 'top';
+      node.style.setProperty('--cv-tooltip-arrow', `${Math.max(12, Math.min(bounds.width - 12, box.x + box.width / 2 - left))}px`);
+    }
+    function dismiss(event) {
+      if (event.type === 'keydown') {
+        if (event.key !== 'Escape') return;
+        event.preventDefault(); event.stopImmediatePropagation();
+      } else if (trigger.current.contains(event.target) || node.contains(event.target)) return;
+      setOpen(false);
+    }
+    position();
+    window.addEventListener('resize', position);
+    document.addEventListener('scroll', position, true);
+    document.addEventListener('pointerdown', dismiss, true);
+    document.addEventListener('keydown', dismiss, true);
+    return () => {
+      if (node.matches(':popover-open')) node.hidePopover();
+      window.removeEventListener('resize', position);
+      document.removeEventListener('scroll', position, true);
+      document.removeEventListener('pointerdown', dismiss, true);
+      document.removeEventListener('keydown', dismiss, true);
+    };
+  }, [open]);
+  return <span className="cv-help" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}><button ref={trigger} type="button" aria-label={`${label} help`} aria-expanded={open} aria-describedby={open ? id : undefined} onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={() => setOpen(false)}><CvIcon name="help" size={12}/></button>{open && <span ref={tip} id={id} role="tooltip" popover="manual">{children}</span>}</span>;
 }
 export function Score({ assessment }) {
   const id = useId().replaceAll(':', '');

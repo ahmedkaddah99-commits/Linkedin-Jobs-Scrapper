@@ -1063,3 +1063,7 @@ Live verification correction: keep the heading's right margin positive beside th
 floated match card. A negative margin expanded the reader beyond its scrollport
 and let section navigation move it sideways. Desktop/mobile browser checks now
 assert that the reader has no horizontal overflow after tab navigation.
+
+## CV score help and change review (2026-12-06)
+
+CV help uses the browser popover top layer with viewport collision handling, matching the observed Jobright black tooltip presentation. The question glyph is symmetric within its centered SVG. Generated additions and removals participate in change review; added fields receive preview highlighting, and unchanged skills are compared by identity rather than array position. Pre-generation scoring remains absolute and cv-alignment-v1 is unchanged. See [scoring investigation and controlled trial](../../reports/cv-scoring-and-highlight-review-2026-12-06.md).

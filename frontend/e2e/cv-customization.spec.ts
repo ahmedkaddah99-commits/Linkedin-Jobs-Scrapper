@@ -29,6 +29,42 @@ async function fixtures(page){
   return {versions,generated,exports};
 }
 async function shot(page,name){await page.screenshot({path:`test-results/reconstruction-${name}-${test.info().project.name}.png`});}
+
+test('score help stays above the drawer, inside the viewport, and Escape preserves the resume',async({page})=>{
+  await fixtures(page);await page.goto('/jobs/cv-job?prepare=1');
+  const drawer=page.getByRole('dialog',{name:'Generate Your Custom Resume'});
+  const help=drawer.getByRole('button',{name:'CV alignment help'});
+  await help.hover();
+  const tip=page.getByRole('tooltip');
+  await expect(tip).toBeVisible();
+  expect(await tip.evaluate(node=>node.matches(':popover-open'))).toBe(true);
+  const bounds=await tip.boundingBox(),viewport=page.viewportSize()!;
+  expect(bounds!.x).toBeGreaterThanOrEqual(8);
+  expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(viewport.width-7);
+  expect(bounds!.y+bounds!.height).toBeLessThanOrEqual(viewport.height-7);
+  expect(await tip.evaluate(node=>{const r=node.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===node;})).toBe(true);
+  const geometry=await help.evaluate(node=>{const r=node.getBoundingClientRect(),s=node.querySelector('svg')!.getBoundingClientRect();return {x:r.x+r.width/2-s.x-s.width/2,y:r.y+r.height/2-s.y-s.height/2};});
+  expect(Math.abs(geometry.x)).toBeLessThan(.6);expect(Math.abs(geometry.y)).toBeLessThan(.6);
+  await page.keyboard.press('Escape');await expect(tip).toHaveCount(0);await expect(drawer).toBeVisible();
+  await help.focus();await expect(tip).toBeVisible();
+  await drawer.getByRole('heading',{name:/Your Resume is a/}).click();await expect(tip).toHaveCount(0);
+});
+
+test('all generated additions are highlighted and unchanged skills are not',async({page})=>{
+  await fixtures(page);await page.goto('/jobs/cv-job?prepare=1');
+  const drawer=page.getByRole('dialog',{name:'Generate Your Custom Resume'});
+  await drawer.getByRole('button',{name:'Improve My Resume for This Job'}).click();
+  await drawer.getByRole('button',{name:'Generate My New Resume'}).click();
+  const preview=drawer.getByTitle('Final CV export preview');
+  for(const name of ['Professional summary','skills 2','skills 3','skills 4'])await expect(preview.getByRole('button',{name:`Edit ${name}`,exact:true})).toHaveClass(/is-changed/);
+  for(const name of ['skills 1','Full name','experience 1 title'])await expect(preview.getByRole('button',{name:`Edit ${name}`,exact:true})).not.toHaveClass(/is-changed/);
+  await drawer.getByText('Review changes',{exact:true}).click();
+  const addition=drawer.locator('.cv-individual-changes article').filter({has:page.locator('ins',{hasText:/^Excel$/})});
+  await expect(addition.locator('del')).toHaveText('Not provided');
+  await addition.getByRole('button',{name:'Reject this change'}).click();
+  await expect(preview.locator('[data-preview-anchor^="skills."]').filter({hasText:/^Excel$/})).toHaveCount(0);
+  await expect(preview.getByRole('button',{name:'Edit skills 1',exact:true})).toHaveText('SQL');
+});
 test.beforeEach(async({page})=>{if(test.info().project.name.startsWith('desktop'))await page.setViewportSize({width:1920,height:956});});
 
 test('reference tailoring journey: compact selection, rewrite, edit, export and account restore',async({page})=>{
