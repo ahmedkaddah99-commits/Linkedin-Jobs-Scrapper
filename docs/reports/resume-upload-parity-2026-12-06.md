@@ -12,7 +12,7 @@ Jobright's Add Resume opens a centered 640px white dialog with 24px corners,
 Inter typography, an 88px upload illustration, PDF/Word/10MB guidance and a black
 240x40px Upload button. Selecting a file starts upload immediately. File picker
 cancellation leaves the dialog intact. Processing replaces it with Analyzing Your
-Resume, a 360x2px two-segment indeterminate bar (2.1s animation, second segment
+Resume, a 480x4px green two-segment indeterminate bar (2.1s animation, second segment
 delayed 1.15s), a browsing tip and Continue Browsing / Cancel Upload buttons.
 Continue Browsing hides the dialog; the pending row remains disabled and another
 upload is disabled. Completion automatically opens Upload Success with a 128px

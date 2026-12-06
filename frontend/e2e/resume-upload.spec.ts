@@ -29,6 +29,10 @@ test('upload continues across navigation and saves success details', async ({ pa
   const state = await fixture(page);
   await start(page);
   await expect(page.getByRole('progressbar', { name: 'Analyzing resume' })).toBeVisible();
+  await expect(page.getByRole('progressbar')).toHaveCSS('height', '4px');
+  await expect(page.locator('.resume-upload-progress span').first()).toHaveCSS('background-color', 'rgba(0, 240, 160, 0.8)');
+  await expect(page.locator('.resume-upload-backdrop')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0.8)');
+  if (test.info().project.name.startsWith('desktop')) await expect(page.getByRole('progressbar')).toHaveCSS('width', '480px');
   await expect(page.locator('.documents-table__row').getByRole('button', { name: 'Edit', exact: true })).toBeDisabled();
   await expect(page.locator('.documents-table__row')).toContainText('Uploading...');
   await page.getByRole('button', { name: 'Continue Browsing', exact: true }).click();

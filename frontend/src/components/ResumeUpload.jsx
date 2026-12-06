@@ -132,7 +132,7 @@ export default function ResumeUploadProvider({ children }) {
     <input aria-label="Resume file" ref={input} hidden type="file" accept=".pdf,.doc,.docx" onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; void start(file); }} />
     {visible ? <div className="resume-upload-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && phase === 'choose') setVisible(false); }}>
       <section ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="resume-upload-title" className={`resume-upload-dialog resume-upload-dialog--${phase}`}>
-        {phase === 'choose' || phase === 'failed' ? <button className="resume-upload-close" type="button" aria-label="Close" onClick={() => setVisible(false)}>×</button> : null}
+        {phase === 'choose' || phase === 'failed' ? <button className="resume-upload-close" type="button" aria-label="Close" onClick={() => setVisible(false)}><img src="/resume-upload/close.svg" width="24" height="24" alt="" /></button> : null}
         {phase === 'choose' ? <>
           <h2 id="resume-upload-title">Upload Resume to Get Started</h2>
           <img className="resume-upload-art" src="/resume-upload/upload.svg" alt="" width="88" height="88" />
