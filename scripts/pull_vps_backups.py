@@ -24,7 +24,15 @@ def main():
     args=parser.parse_args();args.destination.mkdir(parents=True,exist_ok=True)
     command='sudo -n /opt/runr/.venv/bin/python /opt/runr-ops/storage_backup.py '
     receipts=json.loads(subprocess.check_output(['ssh',args.host,command+'describe --all'],text=True))['backups']
-    for receipt in receipts:pull(args,command,receipt)
+    # A catalog evidence failure must not starve the three independent stores.
+    failed=[]
+    for receipt in sorted(receipts, key=lambda item: item.get('role','app') == 'app'):
+        try:
+            pull(args,command,receipt)
+        except Exception as exc:
+            failed.append((receipt.get('role','app'),type(exc).__name__))
+    if failed:
+        raise RuntimeError(f'backup verification failed: {failed}')
 
 
 def pull(args,command,receipt):
@@ -32,7 +40,7 @@ def pull(args,command,receipt):
     if role not in {'app','linkedin','employer','registry'}:raise ValueError('invalid backup role')
     destination=args.destination/role;destination.mkdir(exist_ok=True)
     name=receipt['generation']
-    if not name or any(c not in '0123456789TZ' for c in name):raise ValueError('invalid backup generation')
+    if not re.fullmatch(r'[0-9]{8}T[0-9]{6}Z',name):raise ValueError('invalid backup generation')
     folder=destination/name;folder.mkdir(exist_ok=True)
     archive=folder/'database.sqlite3.gz'
     verified=folder/'offhost-verified.json'
@@ -63,14 +71,28 @@ def pull(args,command,receipt):
         with closing(sqlite3.connect('file:'+restored.resolve().as_posix()+'?mode=ro',uri=True)) as db:
             if db.execute('PRAGMA integrity_check').fetchall()!=[('ok',)]:raise RuntimeError('restore integrity check failed')
             if db.execute('PRAGMA foreign_key_check').fetchone() is not None:raise RuntimeError('restore foreign keys invalid')
+            if role=='app':
+                if __package__:
+                    from scripts.astra_generation_evidence import build, required
+                else:
+                    from astra_generation_evidence import build, required
+                keys=required(db)
+        if role=='app':
+            receipt['evidence']=build(folder,keys,args.host)
         receipt.update(integrity_check='ok',foreign_key_violations=0,full_offhost_readback_verified=True)
-        verified.write_text(json.dumps(receipt,indent=2))
+        temporary=verified.with_suffix('.pending')
+        temporary.write_text(json.dumps(receipt,indent=2))
+        temporary.replace(verified)
         restored.unlink()
     else:
         saved=json.loads(verified.read_text())
         if not archive.is_file() or archive.stat().st_size!=receipt['compressed_bytes'] or any(
                 saved[k]!=receipt[k] for k in ('generation','database_sha256','compressed_sha256','database_bytes','compressed_bytes')):
             raise RuntimeError('existing verified generation changed')
+        if 'evidence' in saved:
+            pack=folder/'evidence.pack'
+            if not pack.is_file() or pack.stat().st_size!=saved['evidence']['bytes']:
+                raise RuntimeError('verified evidence missing')
         receipt=saved
     # ACK only after expired copies have actually left this receiver.
     oldest,count=rotate_verified(destination)

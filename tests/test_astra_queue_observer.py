@@ -27,4 +27,3 @@ def test_age_uses_version_creation_and_only_current_active_unfinished_work():
     assert sum(p['value'] for p in before if p['name'].endswith('_jobs')) == 3
     db.execute("UPDATE canonical_jobs SET lifecycle_state='expired'")
     assert not active_queue(db)
-
