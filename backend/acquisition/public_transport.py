@@ -65,7 +65,7 @@ def send_once(method, url, payload, proxy, timeout, byte_limit, deadline, header
                     raise requests.Timeout("response_budget_exhausted")
             response._content = bytes(content)
             response._content_consumed = True
-            response.wire_bytes = response.raw.tell()
+            response.wire_bytes = response.raw.tell() or len(content)
             return response
     finally:
         adapter.close()

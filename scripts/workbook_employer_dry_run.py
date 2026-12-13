@@ -152,7 +152,9 @@ def canonical(v, base=""):
     p = urlsplit(urljoin(base, text(v).strip()))
     if p.scheme not in ("http", "https") or not p.hostname or p.username or p.password:
         return ""
-    if any(p.hostname == h or p.hostname.endswith("." + h) for h in EXCLUDED_HOSTS):
+    stepstone_detail = p.scheme == "https" and p.netloc == "www.stepstone.de" and re.fullmatch(
+        r"/stellenangebote--x--[0-9]+-inline[.]html", p.path)
+    if not stepstone_detail and any(p.hostname == h or p.hostname.endswith("." + h) for h in EXCLUDED_HOSTS):
         return ""
     if re.search(r"\.(pdf|png|jpg|svg|zip|docx|xlsx|css|js)$", p.path, re.I):
         return ""
@@ -836,7 +838,7 @@ def normalized(row, job, raw, method, page, out, *, keep_raw=True):
         employer_match="exact_name" if employer.casefold() == row["company_name"].casefold() else "not_verified",
         country_scope="supplied_listing_scope",
     )
-    if job.get("source_ats") in {"lever", "greenhouse", "ashby"}:
+    if job.get("source_ats") in {"lever", "greenhouse", "ashby", "xing", "stepstone"}:
         result.update(source_platform=job["source_ats"], source_tenant=job["source_token"],
                       application_url=job.get("application_url") or job.get("apply_link"))
         for flag, key in (("is_listed", "isListed"), ("is_remote", "isRemote")):
@@ -1060,7 +1062,8 @@ def collect(row, t, out, probe=False, browser=False, exclude_blue_collar=False):
 
     try:
         endpoint = row["api_endpoint"]
-        if '/wday/cxs/' in endpoint or 'jobs.feed.json' in endpoint or detect_ats(row['career_url']) in ('personio', 'greenhouse', 'lever', 'ashby'):
+        portal = row["source_platform"] in ("stepstone", "xing")
+        if portal or '/wday/cxs/' in endpoint or 'jobs.feed.json' in endpoint or detect_ats(row['career_url']) in ('personio', 'greenhouse', 'lever', 'ashby'):
             # Known public APIs/XML do not depend on a marketing page being reachable.
             # This response carries URL context only; source records still come
             # exclusively from the real API/XML requests in the branches below.
@@ -1087,7 +1090,10 @@ def collect(row, t, out, probe=False, browser=False, exclude_blue_collar=False):
             except Exception:
                 pass
         from backend.acquisition import successfactors_public as sf_public
-        if sf_public.is_search(landing.text, landing.url):
+        if portal:
+            from backend.acquisition import employer_portals
+            employer_portals.collect(row, get, excluded, add, result, maxpages)
+        elif sf_public.is_search(landing.text, landing.url):
             ui_params = sf_public.app_params(landing.text)
             result['method'] = 'successfactors_public_search_api' if ui_params is not None else 'successfactors_public_search_html'
             listings = {};total = None;page_number = 0
