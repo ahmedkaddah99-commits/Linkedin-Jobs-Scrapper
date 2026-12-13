@@ -9,6 +9,8 @@ from pathlib import Path
 TAXONOMY = json.loads((Path(__file__).parents[1] / 'domain' / 'job_function_taxonomy.json').read_text(encoding='utf-8'))
 ROLES = tuple(dict.fromkeys(role for group in TAXONOMY.values() for roles in group.values() for role in roles))
 FUNCTION_SELECTION_RULES = (
+    'Business Analyst belongs to IT Consulting: choose it only for actual IT/business-system requirements work; '
+    'use Operations Analyst or Business Operations Specialist for operational process work when supported. '
     'First identify the main duties of THIS job, then select functions that fit those duties; '
     'never start from a function and stretch the job to fit it. '
     'Order roles from strongest to weakest suitability. roles[0] is the primary function: '
@@ -17,7 +19,7 @@ FUNCTION_SELECTION_RULES = (
     'collaboration with another team, employer industry, or broad parent categories already '
     'covered by a specific function. One function is sufficient when it accurately describes the job. '
 )
-PROMPT_VERSION = 'runr_catalog_filters_nemo_v3'
+PROMPT_VERSION = 'runr_catalog_filters_v4'
 METADATA_FIELDS = frozenset(('required_experience_years','experience_alternatives','experience_evidence',
     'experience_level','level_evidence','work_arrangement','work_arrangement_evidence',
     'employment_type','employment_evidence','skills','role_type','role_type_evidence'))
@@ -45,6 +47,8 @@ def profession_override(title, source):
     """Only explicit occupational titles/duties override ambiguous model functions."""
     title = normalized(title)
     source = normalized(source)
+    if re.search(r'\bpartner(?:ship)?\s+manager\b',title) and re.search(r'partnerschaften|partnerships|partner management',source):
+        return 'white',['Partnership']
     manual_title = re.search(r'triebfahrzeugführer|lokführer|busfahrer|berufskraftfahrer|lkw.?fahrer|lieferfahrer|train driver|truck driver|delivery driver|'
         r'elektriker|elektroniker|mechatroniker|mechaniker|monteur|schlosser|schweißer|dachdecker|zimmerer|tischler|maler|lackierer|'
         r'anlagenbediener|maschinenbediener|maschinenführer|anlagenführer|produktionsmitarbeiter|lagerhelfer|lagerarbeiter|lagerist|'
@@ -233,13 +237,39 @@ def validate_classification(raw, source, title='', *, reviewed=False):
         role_type = None
     if role_type == 'manager' and not re.search(r'direct reports|(?:manage|managing|lead|leading|supervise|supervising|führung|fuehrung|leitung|entwicklung|führst|leiten).{0,60}(?:people|employees|staff|team|mitarbeiter|mitarbeitende|personal)|(?:team|mitarbeiter|personal).{0,40}(?:führung|leitung)', role_evidence):
         role_type = None
-    return {'collar': raw['collar'], 'roles': roles, 'role': roles[0] if roles else None,
+    from backend.application.job_metadata_rules import apply_metadata
+    return apply_metadata({'collar': raw['collar'], 'roles': roles, 'role': roles[0] if roles else None,
             'required_experience_years': years, 'experience_level': levels,
             'work_arrangement': arrangement, 'employment_type': employment,
             'employment_defaulted': not employment_supported,
             'experience_alternatives': alternatives, 'experience_requirements': requirements,
             'skills': skills, 'role_type': role_type, 'evidence': raw['evidence'],
-            'source_evidence': {key: value for key, value in raw.items() if key.endswith('_evidence')}}
+            'source_evidence': {key: value for key, value in raw.items() if key.endswith('_evidence')}}, title, source)
+
+
+def title_classification(title,source):
+    """Resolve supported specific title phrases; ambiguous functions still use AI."""
+    override=profession_override(title,source)
+    if override:
+        collar,roles=override
+    else:
+        value=normalized(title)
+        matches=[r for r in ROLES if re.search(r'(?<!\w)'+re.escape(normalized(r))+r'(?!\w)',value)]
+        matches=[r for r in matches if not any(r!=other and normalized(r) in normalized(other) for other in matches)]
+        if len(matches)!=1:return None
+        if matches==['Business Analyst'] and not re.search(r'\bit\b|\berp\b|\bsap\b',value) and not re.search(r'requirements engineering|software requirements|erp systems?',normalized(source)):
+            return None  # Business-process, data and IT analyst duties need disambiguation.
+        collar,roles='white',matches
+    result=validate_classification({'collar':collar,'roles':roles,'evidence':title},title+' '+source,title)
+    if result:result['classification_method']='rules'
+    return result
+
+
+def function_response_format():
+    return {'type':'json_schema','json_schema':{'name':'runr_specific_function','strict':True,'schema':{
+      'type':'object','properties':{'collar':{'type':'string','enum':['white','blue']},
+        'roles':{'type':'array','items':{'type':'string','enum':list(ROLES)},'maxItems':2},
+        'evidence':{'type':'string','maxLength':150}},'required':['collar','roles','evidence'],'additionalProperties':False}}}
 
 
 def classification_prompt(rows):
@@ -286,7 +316,7 @@ def function_prompt(row):
             'legal, qualified healthcare, professional or managerial work. Blue: manual trade, assembly, driving, '
             'cleaning, warehouse picking, cooking or waiting tables. Reception/office administration is white. '
             'Industrial engineering/planning is white even in a factory. A scaffolder crew leader still does manual work. '
-            'Use 1 to 5 accurate functions ONLY from the allowed list. NEVER copy the function list. Blue jobs have roles []. '
+            'Use one or two specific functions ONLY from the allowed list. Never add a broad parent function already covered by a specific role. NEVER copy the function list. Blue jobs have roles []. '
             'Qualified nurses/pflegefachkraft/krankenpfleger are Nursing Professional, NOT Healthcare Data Analyst. '
             'Doctors are Medical Professional. Retail merchandise sales is white Retail Sales. '
             'Restaurant hosts seating diners are blue. Backend/Frontend/Full Stack Engineer means software only. '

@@ -11,6 +11,7 @@ from pathlib import Path
 
 OUT = Path('/var/lib/runr/observability')
 DB = Path('/var/lib/runr/customer-candidate-db/backend.sqlite3')
+PRIORITY_DB = Path('/srv/runr/state/priority-employers.sqlite3')
 COMPONENTS = {
     'linkedin': 'runr-acquisition-linkedin', 'employer': 'runr-acquisition-employer',
     'publisher': 'runr-acquisition-publisher', 'backfill': 'runr-publish-recent-once-20261012',
@@ -19,6 +20,7 @@ COMPONENTS = {
     'matching': 'runr-profile-job-facts', 'api': 'runr-api-candidate', 'worker': 'runr-worker-candidate',
     'observer': 'runr-e2e-observer',
     'storage_maintenance': 'runr-catalog-storage-maintenance',
+    'priority_employer': 'runr-priority-employer',
 }
 
 
@@ -158,6 +160,39 @@ def collection():
     return result
 
 
+def employer_rounds():
+    with connect(PRIORITY_DB) as db:
+        result=[point('priority_employers',db.execute('SELECT count(*) FROM priority_employers WHERE enabled=1').fetchone()[0])]
+        result.append(point('employer_rounds_completed_total',db.execute('SELECT count(*) FROM employer_collection_rounds WHERE finished_at IS NOT NULL').fetchone()[0]))
+        current=db.execute('SELECT round_id,started_at,finished_at,employers_total FROM employer_collection_rounds ORDER BY round_id DESC LIMIT 1').fetchone()
+        if current:
+            round_id,start,end,total=current
+            result.extend([point('employer_round_id',round_id),point('employer_round_employers_total',total),
+              point('employer_round_elapsed_seconds',(datetime.fromisoformat(end).timestamp() if end else time.time())-datetime.fromisoformat(start).timestamp())])
+            counts=dict(db.execute('SELECT state,count(*) FROM employer_collection_round_members WHERE round_id=? GROUP BY state',(round_id,)))
+            result.extend(point('employer_round_employers',counts.get(state,0),state=state) for state in ('pending','running','completed','failed'))
+            for measure,sql in [('with_jobs','sum(CASE WHEN usable_jobs>0 THEN 1 ELSE 0 END)'),('usable_job_observations','sum(usable_jobs)'),('focus_candidates','sum(focus_jobs)')]:
+                count=db.execute(f'SELECT COALESCE({sql},0) FROM employer_collection_round_members WHERE round_id=?',(round_id,)).fetchone()[0]
+                result.append(point('employer_round_yield',count,measure=measure))
+        last=db.execute('SELECT started_at,finished_at FROM employer_collection_rounds WHERE finished_at IS NOT NULL ORDER BY round_id DESC LIMIT 1').fetchone()
+        if last:result.append(point('employer_round_last_duration_seconds',datetime.fromisoformat(last[1]).timestamp()-datetime.fromisoformat(last[0]).timestamp()))
+        for state,count in db.execute("SELECT outcome,count(*) FROM employer_collection_round_members WHERE round_id=(SELECT max(round_id) FROM employer_collection_rounds) AND state IN ('completed','failed') GROUP BY outcome"):
+            # Bound exported labels to known states; exception names are folded into error.
+            label=state if state in ('complete','partial','confirmed_complete','no_jobs','zero_unproven','complete_zero_confirmed','focus_import_failed') else 'other'
+            result.append(point('employer_round_outcomes',count,state=label))
+        return result
+
+
+def availability():
+    with connect(DB) as db:
+        rows=dict(db.execute('''SELECT COALESCE(a.state,'unverified'),count(*) FROM (
+          SELECT canonical_job_id FROM acquisition_publication_jobs
+          WHERE publication_id=(SELECT publication_id FROM acquisition_publication_head WHERE head_id=1)
+          UNION SELECT canonical_job_id FROM job_availability WHERE state='deleted' AND was_published=1
+        ) visible LEFT JOIN job_availability a USING(canonical_job_id) GROUP BY COALESCE(a.state,'unverified')'''))
+        return [point('job_availability_jobs',rows.get(state,0),state=state) for state in ('active','deleted','unverified')]
+
+
 def storage():
     import shutil
     disk=shutil.disk_usage('/srv/runr')
@@ -212,16 +247,17 @@ def resources(previous):
         result.append(point('service_failed', int(values.get('Result') not in (None,'','success') or values.get('ActiveState')=='failed'), component=component))
         for key, metric in [('MemoryCurrent','memory_bytes'),('MemoryPeak','memory_peak_bytes'),('MemoryMax','memory_limit_bytes'),('MemoryHigh','memory_high_bytes'),('TasksCurrent','tasks'),('TasksMax','task_limit'),('ExecMainStatus','last_exit_code')]:
             if values.get(key,'').isdigit():result.append(point('service_'+metric,int(values[key]),component=component))
-        cpu = int(values.get('CPUUsageNSec','0')) / 1e9
+        cpu_raw=values.get('CPUUsageNSec','')
+        cpu=int(cpu_raw)/1e9 if cpu_raw.isdigit() else None
         quota = values.get('CPUQuotaPerSecUSec','')
         if quota.endswith('s') and quota[:-1].replace('.','',1).isdigit():
             result.append(point('service_cpu_limit_cores',float(quota[:-1]),component=component))
         elif quota.endswith('ms') and quota[:-2].replace('.','',1).isdigit():
             result.append(point('service_cpu_limit_cores',float(quota[:-2])/1000,component=component))
         prior = previous.get(component,{})
-        if prior and cpu>=prior['cpu']:
+        if prior and cpu is not None and cpu>=prior['cpu']:
             result.append(point('service_cpu_used_cores',(cpu-prior['cpu'])/max(1,time.time()-prior['time']),component=component))
-        states[component]={'cpu':cpu,'time':time.time()}
+        if cpu is not None:states[component]={'cpu':cpu,'time':time.time()}
     mainpid=subprocess.check_output(['systemctl','show',COMPONENTS['backfill']+'.service','-p','MainPID','--value'],text=True,timeout=5).strip()
     processes=subprocess.check_output(['ps','-eo','pid=,ppid=,args='],text=True,timeout=5)
     rows=[line.split(None,2) for line in processes.splitlines() if len(line.split(None,2))==3]
@@ -294,7 +330,7 @@ def main():
     sections=state.get('sections',{})
     now=time.time()
     logs=[]
-    for name,fn in [('eligibility',eligibility),('collection',collection),('collector_limits',collector_limits),('sources',sources),('catalog',catalog),('gate',gate),('enrichment',enrichment),('visibility',visibility),('budget',budget),('storage',storage)]:
+    for name,fn in [('eligibility',eligibility),('collection',collection),('employer_rounds',employer_rounds),('availability',availability),('collector_limits',collector_limits),('sources',sources),('catalog',catalog),('gate',gate),('enrichment',enrichment),('visibility',visibility),('budget',budget),('storage',storage)]:
         start=time.monotonic()
         try:
             metrics=fn();sections[name]={'up':1,'timestamp':time.time(),'metrics':metrics}

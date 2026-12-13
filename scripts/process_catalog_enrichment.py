@@ -30,6 +30,17 @@ from backend.acquisition.job_lifecycle import exclusion_reason
 
 # AI requests remain concurrent; bound the separate remote persistence lane.
 DATABASE_SLOTS = threading.BoundedSemaphore(4)
+FOCUS_ONLY = False
+
+
+def queue_scope_sql() -> str:
+    if FOCUS_ONLY:
+        return """EXISTS(SELECT 1 FROM job_posting_versions fv WHERE fv.version_id=q.version_id
+            AND json_valid(fv.payload_json)
+            AND json_extract(fv.payload_json,'$.employer_focus.scope_version')='verified_employers_germany_business_v1')"""
+    return """EXISTS(SELECT 1 FROM acquisition_publication_jobs pj
+            WHERE pj.publication_id=(SELECT publication_id FROM acquisition_publication_head WHERE head_id=1)
+            AND pj.canonical_job_id=q.canonical_job_id)"""
 
 
 FILTER_ACCEPTABLE_SQL = """CASE WHEN json_valid(f.filters_json) THEN
@@ -39,7 +50,7 @@ FILTER_ACCEPTABLE_SQL = """CASE WHEN json_valid(f.filters_json) THEN
             AND r.content_hash=f.content_hash)) ELSE 0 END"""
 
 
-DESCRIPTION_ACCEPTABLE_SQL = """d.prompt_version IN ('runr_description_v1','runr_description_nemo_v2','runr_description_nemo_v3')
+DESCRIPTION_ACCEPTABLE_SQL = """d.prompt_version IN ('runr_description_v1','runr_description_nemo_v2','runr_description_nemo_v3','runr_description_nemo_v4')
     AND CASE WHEN json_valid(d.summary_json) AND json_valid(d.structured_json) THEN
         json_type(d.summary_json)='object' AND json_type(d.structured_json)='object' AND (
             COALESCE(json_array_length(d.summary_json,'$.responsibilities'),0)>0
@@ -104,6 +115,7 @@ class NemoClient:
     """Bound daily cost before calls and retain a durable local usage ledger."""
     def __init__(self, ledger: Path, budget: float):
         self.lock = threading.Lock()
+        self.local = threading.local()
         self.budget = budget
         ledger.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(ledger, check_same_thread=False)
@@ -112,15 +124,21 @@ class NemoClient:
         self.db.execute('CREATE TABLE IF NOT EXISTS translations(key TEXT PRIMARY KEY, passages_json TEXT NOT NULL)')
         self.db.execute('CREATE TABLE IF NOT EXISTS version_requests(version_id TEXT,content_hash TEXT,state TEXT,response_json TEXT,PRIMARY KEY(version_id,content_hash))')
         self.db.execute('CREATE TABLE IF NOT EXISTS stage_requests(version_id TEXT,content_hash TEXT,stage TEXT,state TEXT,response_json TEXT,PRIMARY KEY(version_id,content_hash,stage))')
+        self.db.execute('CREATE TABLE IF NOT EXISTS repair_requeues(version_id TEXT,content_hash TEXT,error_code TEXT,policy TEXT,PRIMARY KEY(version_id,content_hash,error_code,policy))')
         self.db.commit()
 
     def for_version(self, version_id: str, content_hash: str, prompt: str) -> dict:
         """Persist responses before catalog writes; never replay uncertain spend."""
+        self.local.response_format=None
+        self.local.model_override=None
+        self.local.experience_receipt=False
         with self.lock:
             prior = self.db.execute('SELECT state,response_json FROM version_requests WHERE version_id=? AND content_hash=?',
                                     (version_id, content_hash)).fetchone()
             if prior:
                 if prior[0] == 'received':
+                    self.local.model_override=None
+                    self.local.response_format=None
                     return json.loads(prior[1])
                 raise ValueError('provider_request_already_attempted')
             self.db.execute("INSERT INTO version_requests VALUES(?,?,'attempted',NULL)", (version_id, content_hash))
@@ -141,6 +159,33 @@ class NemoClient:
 
     def for_stage(self, version_id, content_hash, stage, prompt):
         """One bounded repair per stage, replaying paid output after interruptions."""
+        self.local.response_format=None
+        self.local.model_override=None
+        self.local.experience_receipt=stage=='focus_experience_review_v3'
+        title=getattr(self.local,'focus_title',None)
+        if title and 'classification' in stage:
+            from backend.acquisition.employer_focus import classification_repair_format
+            self.local.response_format=classification_repair_format(title)
+        elif stage=='focus_experience_v1':
+            from backend.application.employer_focus_experience import response_format
+            self.local.response_format=response_format()
+        elif stage.startswith('language_'):
+            from backend.application.job_metadata_rules import language_response_format
+            self.local.response_format=language_response_format()
+        elif stage in ('specific_function_v2','specific_function_v3'):
+            from backend.application.catalog_job_filters import function_response_format
+            self.local.response_format=function_response_format()
+        elif stage=='focus_experience_v2':
+            from backend.application.employer_focus_experience import indexed_response_format
+            self.local.response_format=indexed_response_format()
+        elif stage=='focus_experience_review_v3':
+            from backend.application.employer_focus_experience import indexed_response_format
+            self.local.response_format=indexed_response_format()
+            self.local.model_override=('openai/gpt-4.1-mini',0.40,1.60)
+        if stage.startswith('focus_schema_review_v3'):
+            self.local.model_override=('openai/gpt-4.1-mini',0.40,1.60)
+        if stage in ('classification_v2','focus_classification_v3','specific_function_v2','specific_function_v3') or stage.startswith(('language_v3','language_v4')):
+            self.local.model_override=('openai/gpt-4.1-mini',0.40,1.60)
         with self.lock:
             prior = self.db.execute('SELECT state,response_json FROM stage_requests WHERE version_id=? AND content_hash=? AND stage=?',
                                     (version_id, content_hash, stage)).fetchone()
@@ -164,6 +209,14 @@ class NemoClient:
             self.db.commit()
         return result
 
+    def cached_stage(self, version_id, content_hash, stage):
+        """Read a received repair without reserving or replaying provider spend."""
+        with self.lock:
+            row = self.db.execute(
+                "SELECT response_json FROM stage_requests WHERE version_id=? AND content_hash=? AND stage=? AND state='received'",
+                (version_id, content_hash, stage)).fetchone()
+        return json.loads(row[0]) if row and row[0] else None
+
     def translation_cache_get(self, key):
         with self.lock:
             row = self.db.execute('SELECT passages_json FROM translations WHERE key=?', (key,)).fetchone()
@@ -180,10 +233,14 @@ class NemoClient:
             used = self.db.execute("SELECT COALESCE(SUM(COALESCE(cost,reserved)),0) FROM calls WHERE day=?", (day,)).fetchone()[0]
         return self.budget - used
 
-    def __call__(self, prompt: str) -> dict:
+    def __call__(self, prompt: str, *, response_format: dict | None = None, max_tokens: int = 8192) -> dict:
         day = datetime.now(timezone.utc).date().isoformat()
         # UTF-8 bytes upper-bound input tokens; reserve the entire output cap.
-        reserve = (len(prompt.encode()) + 8192) * 0.03 / 1_000_000
+        selected_model,prompt_price,completion_price=getattr(self.local,'model_override',None) or (NEMO_MODEL,0.03,0.03)
+        format=response_format or getattr(self.local,'response_format',None) or {"type":"json_object"}
+        self.local.model_override=None
+        self.local.response_format=None
+        reserve = ((len(prompt.encode())+len(json.dumps(format).encode())+256)*prompt_price+max_tokens*completion_price)/1_000_000 if selected_model!=NEMO_MODEL else (len(prompt.encode())+8192)*0.03/1_000_000
         identity = uuid4().hex
         with self.lock:
             used = self.db.execute("SELECT COALESCE(SUM(COALESCE(cost,reserved)),0) FROM calls WHERE day=?", (day,)).fetchone()[0]
@@ -191,10 +248,10 @@ class NemoClient:
                 raise RuntimeError("daily_budget_exhausted")
             self.db.execute("INSERT INTO calls VALUES (?,?,?,NULL,'reserved')", (identity, day, reserve))
             self.db.commit()
-        body = {"model": NEMO_MODEL, "messages": [{"role": "user", "content": prompt}],
-                "temperature": 0, "max_tokens": 8192, "response_format": {"type": "json_object"},
+        body = {"model": selected_model, "messages": [{"role": "user", "content": prompt}],
+                "temperature": 0, "max_tokens": max_tokens, "response_format": format,
                 "provider": {"sort": "throughput", "require_parameters": True,
-                             "max_price": {"prompt": 0.03, "completion": 0.03}}}
+                             "max_price": {"prompt": prompt_price, "completion": completion_price}}}
         request = Request("https://openrouter.ai/api/v1/chat/completions", data=json.dumps(body).encode(),
                           headers={"Authorization": "Bearer " + os.environ["OPENROUTER_API_KEY"], "Content-Type": "application/json"})
         with urlopen(request, timeout=120) as response:
@@ -206,10 +263,12 @@ class NemoClient:
         with self.lock:
             self.db.execute("UPDATE calls SET cost=?,state='received' WHERE id=?", (cost, identity))
             self.db.commit()
-        if payload.get("model") != NEMO_MODEL:
+        if payload.get("model") != selected_model:
             raise ValueError("unexpected_model")
         result = json.loads(payload["choices"][0]["message"]["content"])
-        result["_runr_model"] = NEMO_MODEL
+        result["_runr_model"] = selected_model
+        if selected_model!=NEMO_MODEL and getattr(self.local,'experience_receipt',False):
+            result['_runr_source_passages']=getattr(self.local,'focus_experience_passages',{})
         return result
 
 
@@ -239,9 +298,7 @@ def claim(limit: int, *, maintain: bool = True) -> tuple[str, list[dict]]:
         AND EXISTS(SELECT 1 FROM canonical_jobs j
             WHERE j.canonical_job_id=q.canonical_job_id AND j.current_version_id=q.version_id
             AND j.lifecycle_state<>'expired')
-        AND EXISTS(SELECT 1 FROM acquisition_publication_jobs pj
-            WHERE pj.publication_id=(SELECT publication_id FROM acquisition_publication_head WHERE head_id=1)
-            AND pj.canonical_job_id=q.canonical_job_id)
+        AND """ + queue_scope_sql() + """
         ORDER BY q.next_attempt_at,q.version_id LIMIT ?)
         AND state='pending' RETURNING version_id""", (token, lease, timestamp, timestamp, limit))
     if not rows:
@@ -292,14 +349,14 @@ def save_stage(row: dict, token: str, output: dict) -> None:
     if "filters" in output:
         raw = row.get("version_payload_json") or "{}"
         payload = json.loads(raw) if isinstance(raw, str) else raw
-        filters = attach_source_metadata(output["filters"], payload)
+        filters = attach_source_metadata(output["filters"], {**payload,'title':row['title']})
         execute("""INSERT INTO job_filter_intelligence
             SELECT ?,?,?,?,?,?,? WHERE EXISTS(""" + guard + """)
             ON CONFLICT(version_id) DO UPDATE SET content_hash=excluded.content_hash,
             filters_json=excluded.filters_json,model=excluded.model,prompt_version=excluded.prompt_version,
             generated_at=excluded.generated_at RETURNING version_id""",
             (row["current_version_id"], row["canonical_job_id"], row["content_hash"], json.dumps(filters, ensure_ascii=False),
-             'runr_rules' if filters.get('classification_method') == 'rules' else NEMO_MODEL, FILTER_PROMPT, timestamp, *ownership))
+             'runr_rules' if filters.get('classification_method') == 'rules' else output.get('filter_model') or NEMO_MODEL, FILTER_PROMPT, timestamp, *ownership))
     if "description" in output:
         d = output["description"]
         cached = execute('SELECT structured_json FROM job_description_intelligence WHERE version_id=? AND content_hash=?',
@@ -317,7 +374,7 @@ def save_stage(row: dict, token: str, output: dict) -> None:
             generated_at=excluded.generated_at,updated_at=excluded.updated_at RETURNING version_id""",
             (d["version_id"], d["canonical_job_id"], d["content_hash"], json.dumps(d["summary"], ensure_ascii=False),
              json.dumps(d["structured_description"], ensure_ascii=False), json.dumps(d["original_posting"], ensure_ascii=False),
-             "openrouter", NEMO_MODEL, d["prompt_version"], timestamp, timestamp, timestamp, *ownership))
+             "openrouter", d.get('model') if d.get('model') in {NEMO_MODEL,'openai/gpt-4.1-mini'} else NEMO_MODEL, d["prompt_version"], timestamp, timestamp, timestamp, *ownership))
 
 
 def run_gap_pass(row, token, generate):
@@ -375,6 +432,13 @@ def process(row: dict, token: str, generate) -> str:
                     (now(), row["current_version_id"], token))
             return "superseded"
         payload = json.loads(row.get('version_payload_json') or '{}')
+        if FOCUS_ONLY:
+            from backend.acquisition.employer_focus import scope_reason
+            reason = scope_reason(row)
+            if reason:
+                execute("UPDATE job_enrichment_queue SET state='superseded',error_code=?,lease_token='',lease_expires_at='',updated_at=? WHERE version_id=? AND lease_token=?",
+                        (reason, now(), row['current_version_id'], token))
+                return reason
         reason = exclusion_reason({**payload, 'first_seen_at': row.get('first_seen_at', '')})
         if reason:
             execute("UPDATE job_enrichment_queue SET state='superseded',error_code=?,lease_token='',lease_expires_at='',updated_at=? WHERE version_id=? AND lease_token=?",
@@ -382,13 +446,35 @@ def process(row: dict, token: str, generate) -> str:
             return reason
         request = (lambda prompt: generate.for_version(row['current_version_id'], row['content_hash'], prompt)) if isinstance(generate, NemoClient) else generate
         if isinstance(generate, NemoClient):
+            generate.local.focus_title=row['title'] if FOCUS_ONLY else None
             request.for_stage = lambda stage, prompt: generate.for_stage(row['current_version_id'], row['content_hash'], stage, prompt)
+            request.cached_stage = lambda stage: generate.cached_stage(row['current_version_id'], row['content_hash'], stage)
+        if row.get('filters_ready'):
+            existing=execute('SELECT filters_json FROM job_filter_intelligence WHERE version_id=? AND content_hash=?',(row['current_version_id'],row['content_hash']))
+            if existing:
+                row['_saved_filters']=json.loads(existing[0]['filters_json'])
+                if FOCUS_ONLY:row['_focus_saved_filters']=row['_saved_filters']
         output = {} if row.get('saved_collar') == 'blue' else enrich_version(row, request)
         save_stage(row, token, output)
         if output.get('filters', {}).get('collar') == 'blue' or row.get('saved_collar') == 'blue':
             execute("UPDATE job_enrichment_queue SET state='completed',error_code='blue_collar_excluded',gap_pass_attempted=2,lease_token='',lease_expires_at='',updated_at=? WHERE version_id=? AND lease_token=?",
                     (now(), row['current_version_id'], token))
             return 'blue_collar_excluded'
+        if FOCUS_ONLY:
+            from backend.application.employer_focus_experience import needs_review,merge_review,indexed_input,bind_indexed_response
+            saved=execute('SELECT filters_json FROM job_filter_intelligence WHERE version_id=? AND content_hash=?',
+                (row['current_version_id'],row['content_hash']))
+            if saved:
+                filters=json.loads(saved[0]['filters_json'])
+                from backend.acquisition.employer_focus import business_classification_confirmed
+                if not business_classification_confirmed(filters):
+                    execute("UPDATE job_enrichment_queue SET state='completed',error_code='business_function_not_selected',lease_token='',lease_expires_at='',updated_at=? WHERE version_id=? AND lease_token=?",(now(),row['current_version_id'],token))
+                    return 'business_function_not_selected'
+                if needs_review(filters,row['description']):
+                    audit_prompt,passages=indexed_input(row['title'],row['description'])
+                    generate.local.focus_experience_passages=passages
+                    answer=request.for_stage('focus_experience_review_v3',audit_prompt)
+                    save_stage(row,token,{'filters':merge_review(filters,bind_indexed_response(answer,passages),row['description'])})
         execute("UPDATE job_enrichment_queue SET gap_pass_attempted=2 WHERE version_id=? AND lease_token=?", (row['current_version_id'], token))
         return "completed" if complete_if_ready(row,token) else "superseded"
     except Exception as exc:
@@ -401,6 +487,7 @@ def process(row: dict, token: str, generate) -> str:
             "filter_response_identity_mismatch", "filter_validation_failed", "unexpected_model",
             "description_has_no_supported_facts", "function_missing"}:
             code = str(exc)
+        if isinstance(exc,ValueError) and str(exc).startswith('language_'):code=str(exc)
         state = code if code in {"source_missing", "source_incomplete"} else "pending"
         if isinstance(exc, ValueError) and code not in {'source_missing','source_incomplete'}:
             state = 'review_required'
@@ -439,22 +526,28 @@ def requeue_repairable(generate, limit):
         JOIN canonical_jobs j ON j.canonical_job_id=q.canonical_job_id AND j.current_version_id=q.version_id
         JOIN job_posting_versions v ON v.version_id=q.version_id
         LEFT JOIN job_filter_intelligence f ON f.version_id=q.version_id
-        WHERE q.state='review_required' AND q.error_code IN
+        WHERE q.state='review_required' AND (q.error_code IN
             ('filter_validation_failed','filter_response_identity_mismatch','description_output_not_english','description_has_no_supported_facts')
+            OR q.error_code LIKE 'language_%')
         AND j.lifecycle_state<>'expired'
-        AND EXISTS(SELECT 1 FROM acquisition_publication_jobs pj
-            WHERE pj.publication_id=(SELECT publication_id FROM acquisition_publication_head WHERE head_id=1)
-            AND pj.canonical_job_id=j.canonical_job_id)
+        AND ''' + queue_scope_sql() + '''
         ORDER BY q.updated_at LIMIT ?''', (limit,))
     selected=[]
     with generate.lock:
         for row in rows:
             key=(row['version_id'],row['content_hash'])
             prior=generate.db.execute('SELECT state FROM version_requests WHERE version_id=? AND content_hash=?',key).fetchone()
-            stage='classification_v1' if row['error_code'] in ('filter_validation_failed','filter_response_identity_mismatch') else 'description_v1'
+            stage='classification_v2' if row['error_code'] in ('filter_validation_failed','filter_response_identity_mismatch') else 'description_v1'
+            if row['error_code'].startswith('language_'):stage='language_v3'
             repaired=generate.db.execute('SELECT state,response_json FROM stage_requests WHERE version_id=? AND content_hash=? AND stage=?', (*key,stage)).fetchone()
             if (not prior or prior[0]=='received') and not repaired:
                 selected.append(row['version_id'])
+            elif (repaired and repaired[0]=='received' and FOCUS_ONLY and not stage.startswith('language_')):
+                from backend.acquisition.employer_focus import scope_reason
+                focus_stage='focus_classification_v3' if stage=='classification_v2' else 'focus_description_v2'
+                final=generate.db.execute('SELECT state FROM stage_requests WHERE version_id=? AND content_hash=? AND stage=?',(*key,focus_stage)).fetchone()
+                if not scope_reason(row) and not final:
+                    selected.append(row['version_id'])
             elif (repaired and repaired[0]=='received' and repaired[1]
                   and row['error_code']=='description_has_no_supported_facts' and row['filters_ready']):
                 # A corrected evidence validator can reuse a paid repair. This
@@ -466,6 +559,17 @@ def requeue_repairable(generate, limit):
                         selected.append(row['version_id'])
                 except (ValueError,TypeError,KeyError):
                     pass
+    with generate.lock:
+        fresh = []
+        by_id = {row['version_id']: row for row in rows}
+        for version_id in selected:
+            row = by_id[version_id]
+            inserted = generate.db.execute('INSERT OR IGNORE INTO repair_requeues VALUES(?,?,?,?)',
+                (version_id, row['content_hash'], row['error_code'], 'python-first-metadata-v3'))
+            if inserted.rowcount:
+                fresh.append(version_id)
+        generate.db.commit()
+        selected = fresh
     if selected:
         execute("UPDATE job_enrichment_queue SET state='pending',next_attempt_at='',updated_at=? "
                 "WHERE state='review_required' AND version_id IN (SELECT value FROM json_each(?))",
@@ -476,9 +580,7 @@ def requeue_repairable(generate, limit):
         JOIN job_description_intelligence d ON d.version_id=q.version_id AND d.content_hash=q.content_hash
         WHERE q.state='completed' AND d.provider IN ('rules','runr_rules')
         AND q.error_code<>'blue_collar_excluded' AND j.lifecycle_state<>'expired'
-        AND EXISTS(SELECT 1 FROM acquisition_publication_jobs pj
-            WHERE pj.publication_id=(SELECT publication_id FROM acquisition_publication_head WHERE head_id=1)
-            AND pj.canonical_job_id=j.canonical_job_id)
+        AND ''' + queue_scope_sql() + '''
         LIMIT ?''', (limit,))
     needs_translation=[row['version_id'] for row in native if not usable_rule_summary(row['summary_json'])]
     if needs_translation:
@@ -488,14 +590,18 @@ def requeue_repairable(generate, limit):
 
 
 def main() -> int:
+    global FOCUS_ONLY
     load_project_dotenv()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workers", type=int, default=16)
     parser.add_argument("--max-jobs", type=int, default=512)
     parser.add_argument("--runtime-seconds", type=int, default=900)
     parser.add_argument("--daily-budget", type=float, default=10)
+    parser.add_argument('--focus-only', action='store_true',
+                        help='Only verified German business candidates, including unpublished staging versions.')
     parser.add_argument("--ledger", type=Path, default=Path("/srv/runr/state/nemo-enrichment-usage.sqlite3"))
     args = parser.parse_args()
+    FOCUS_ONLY = args.focus_only
     if not 1 <= args.workers <= 32 or not 1 <= args.max_jobs <= 10000 or args.daily_budget <= 0:
         parser.error("invalid worker, job or budget limit")
     for key in ("OPENROUTER_API_KEY",):

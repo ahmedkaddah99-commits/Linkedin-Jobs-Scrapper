@@ -1,0 +1,23 @@
+[Unit]
+Description=Runr exact vacancy URL availability checks (retain all job records)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=runr-acquisition
+SupplementaryGroups=runr-database
+WorkingDirectory=/srv/runr/releases/employer-focus-20261113
+EnvironmentFile=/opt/runr/.env.acquisition
+EnvironmentFile=-/opt/runr/.env.acquisition.provider
+ExecStart=/usr/bin/flock -E 75 -n /srv/runr/state/job-availability.lock /opt/runr/.venv/bin/python scripts/check_job_availability.py --db /var/lib/runr/customer-candidate-db/backend.sqlite3 --output /srv/runr/ops/job-quality-20261113/availability-rounds --fresh --discard-response-cache --apply --passes 1 --workers 3
+SuccessExitStatus=75
+TimeoutStartSec=30min
+MemoryMax=1536M
+CPUQuota=100%
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/srv/runr/state /var/lib/runr/customer-candidate-db /srv/runr/ops/job-quality-20261113/availability-rounds
+

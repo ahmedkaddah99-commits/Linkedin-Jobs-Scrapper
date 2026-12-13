@@ -17,7 +17,7 @@ from backend.application.personalized_jobs_intelligence import build_preserved_o
 
 PROMPT_VERSION = "runr_description_v1"
 PILOT_PROMPT_VERSION = "runr_description_nemo_v2"
-GROUNDED_PROMPT_VERSION = "runr_description_nemo_v3"
+GROUNDED_PROMPT_VERSION = "runr_description_nemo_v4"
 NEMO_MODEL = "mistralai/mistral-nemo"
 OUTPUT_LANGUAGE = "en"
 DEFAULT_MODEL = "nvidia/nemotron-3-super-120b-a12b:free"
@@ -31,7 +31,7 @@ SECTIONS = (
 )
 
 PILOT_ARRANGEMENTS = {"onsite", "hybrid", "remote"}
-PILOT_EMPLOYMENT = {"full_time", "part_time", "contract", "temporary", "internship", "apprenticeship"}
+PILOT_EMPLOYMENT = {"full_time", "part_time", "contract", "temporary", "internship", "working_student", "apprenticeship"}
 PILOT_SENIORITY = {"entry", "mid", "senior", "lead", "director", "executive"}
 
 PILOT_HEADINGS = {
@@ -318,9 +318,11 @@ def build_pilot_description(
         "Qualifications in a profile/requirements section without preference wording are required. "
         "Preferred, ideally, nice to have, advantage, and 'we would like' make the associated item or following list preferred until context changes. "
         "Separate mixed required and preferred qualifications. Preserve numbers, licences, languages, conditions, and salary units. "
+        "Write concrete duties and qualifications, not broad labels such as communication skills or diverse tasks. "
+        "One responsibility or qualification per bullet. Preserve tools, deliverables, scope, alternatives and exceptions. "
         "header_candidates has keys location, work_arrangement, employment_type, seniority, experience_years_min, experience_years_max, salary. "
         "Each candidate is null when absent, otherwise an object with value and source_ids. "
-        "work_arrangement value is onsite, hybrid, or remote. employment_type value is full_time, part_time, contract, temporary, internship, or apprenticeship. "
+        "work_arrangement value is onsite, hybrid, or remote. employment_type value is full_time, part_time, contract, temporary, internship, working_student, or apprenticeship. "
         "seniority value is entry, mid, senior, lead, director, or executive. Do not infer seniority from years or title alone. "
         "experience_years_min and experience_years_max values must be JSON numbers, never strings. An unstated bound is null. "
         "For experience_years_min use the highest minimum across separate mandatory experience requirements, including different bullet points. "

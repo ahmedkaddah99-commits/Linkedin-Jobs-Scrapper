@@ -1,0 +1,12 @@
+[Unit]
+Description=Runr hourly exact vacancy URL rechecks
+
+[Timer]
+OnBootSec=10min
+OnUnitInactiveSec=1h
+AccuracySec=1min
+Persistent=true
+Unit=runr-job-availability.service
+
+[Install]
+WantedBy=timers.target
