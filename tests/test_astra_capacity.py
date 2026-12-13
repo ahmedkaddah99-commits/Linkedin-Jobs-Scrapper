@@ -20,4 +20,3 @@ def test_capacity_reserves_largest_database_operation(monkeypatch):
     assert guard.main()==1
     del receipt['bytes']['objects']
     assert guard.main()==1
-

@@ -65,9 +65,9 @@ class NemoWorkerPersistenceTests(unittest.TestCase):
   def finish(*args):
    handler[0](None,None)
    return 'completed'
-  client=Mock();client.remaining.return_value=10
+  client=Mock();client.remaining.return_value=10;client.payment_required.is_set.return_value=False
   with tempfile.TemporaryDirectory() as directory:
-   with patch.object(worker,'requeue_repairable',return_value=0),patch.object(worker,'execute',return_value=[]),patch.object(worker,'load_project_dotenv'),patch.object(worker,'validate_release_provenance'),patch.object(worker,'NemoClient',return_value=client),patch.object(worker.signal,'signal',side_effect=signal_set),patch.object(worker,'process_isolated',side_effect=finish),patch.object(worker,'claim',return_value=('lease',[{},{}])) as claims,patch.dict(worker.os.environ,{'OPENROUTER_API_KEY':'test'}),patch('sys.argv',['worker','--workers','2','--ledger',str(Path(directory)/'ledger.db')]),patch('builtins.print') as log:
+   with patch.object(worker,'credits_available',return_value=True),patch.object(worker,'requeue_repairable',return_value=0),patch.object(worker,'execute',return_value=[]),patch.object(worker,'load_project_dotenv'),patch.object(worker,'validate_release_provenance'),patch.object(worker,'NemoClient',return_value=client),patch.object(worker.signal,'signal',side_effect=signal_set),patch.object(worker,'process_isolated',side_effect=finish),patch.object(worker,'claim',return_value=('lease',[{},{}])) as claims,patch.dict(worker.os.environ,{'OPENROUTER_API_KEY':'test'}),patch('sys.argv',['worker','--workers','2','--ledger',str(Path(directory)/'ledger.db')]),patch('builtins.print') as log:
     self.assertEqual(worker.main(),0)
     self.assertEqual(claims.call_count,1)
     receipt=json.loads(log.call_args.args[0])
@@ -138,9 +138,9 @@ class NemoWorkerPersistenceTests(unittest.TestCase):
  def test_claim_timeout_recovers_without_terminating_worker(self):
   import tempfile
   from unittest.mock import Mock
-  client=Mock();client.remaining.return_value=10
+  client=Mock();client.remaining.return_value=10;client.payment_required.is_set.return_value=False
   with tempfile.TemporaryDirectory() as directory:
-   with patch.object(worker,'requeue_repairable',return_value=0),patch.object(worker,'execute',return_value=[]),patch.object(worker,'load_project_dotenv'),patch.object(worker,'validate_release_provenance'),patch.object(worker,'NemoClient',return_value=client),patch.object(worker,'claim',side_effect=[TimeoutError('private detail'),('lease',[])] ) as claim,patch.object(worker.time,'sleep'),patch.object(worker.time,'monotonic',side_effect=range(0,1000,10)),patch.dict(worker.os.environ,{'OPENROUTER_API_KEY':'test','TURSO_DATABASE_URL':'test','TURSO_AUTH_TOKEN':'test'}),patch('sys.argv',['worker','--ledger',str(Path(directory)/'ledger.sqlite3')]),patch('builtins.print') as log:
+   with patch.object(worker,'credits_available',return_value=True),patch.object(worker,'requeue_repairable',return_value=0),patch.object(worker,'execute',return_value=[]),patch.object(worker,'load_project_dotenv'),patch.object(worker,'validate_release_provenance'),patch.object(worker,'NemoClient',return_value=client),patch.object(worker,'claim',side_effect=[TimeoutError('private detail'),('lease',[])] ) as claim,patch.object(worker.time,'sleep'),patch.object(worker.time,'monotonic',side_effect=range(0,1000,10)),patch.dict(worker.os.environ,{'OPENROUTER_API_KEY':'test','TURSO_DATABASE_URL':'test','TURSO_AUTH_TOKEN':'test'}),patch('sys.argv',['worker','--ledger',str(Path(directory)/'ledger.sqlite3')]),patch('builtins.print') as log:
     self.assertEqual(worker.main(),0)
     self.assertEqual(claim.call_count,2)
     messages=[json.loads(call.args[0]) for call in log.call_args_list]

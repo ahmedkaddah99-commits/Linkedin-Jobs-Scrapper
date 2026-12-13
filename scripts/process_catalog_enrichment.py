@@ -644,7 +644,14 @@ def main() -> int:
             parser.error("missing " + key)
     validate_release_provenance()
     execute('SELECT 1')  # Fail before reserving provider spend on a bad binding.
-    # Never claim work or create uncertain spend records during a billing hold.
+    if FOCUS_ONLY and os.environ.get('DATABASE_BACKEND')=='sqlite' and os.environ.get('SQLITE_DATABASE_PATH'):
+        from backend.acquisition.reuse_enrichment import migrate
+        from backend.acquisition.storage_evidence import create_catalog_evidence_storage
+        receipt=migrate(Path(os.environ['SQLITE_DATABASE_PATH']),create_catalog_evidence_storage(),
+            filter_sql=FILTER_ACCEPTABLE_SQL,description_sql=DESCRIPTION_ACCEPTABLE_SQL,
+            filter_prompt=FILTER_PROMPT,limit=min(args.max_jobs,50),apply=True)
+        print(json.dumps({'event':'visibility_hash_reuse',**receipt}),flush=True)
+    # Never reserve provider work during a billing hold.
     marker=args.ledger.with_name('enrichment-credit.json')
     if marker.is_file():
         last=json.loads(marker.read_text())
