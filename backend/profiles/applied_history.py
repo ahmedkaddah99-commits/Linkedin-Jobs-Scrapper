@@ -1,30 +1,40 @@
-"""Project catalog application dispositions into the existing application history."""
+"""Project authorized, frozen vacancies into the existing tracker."""
 from __future__ import annotations
+
 from hashlib import sha256
-from urllib.parse import quote
+import json
 
 
-def application_records(application, user, records: list[dict]) -> list[dict]:
-    result = list(records)
-    loader = getattr(getattr(application.repositories, 'personalized_jobs_store', None), 'list_dispositions', None)
-    if not callable(loader): return result
-    known = {item.get('canonical_job_id') for item in records}
-    for job_id, disposition in loader(user.user_id, states=('applied',)).items():
-        if job_id in known: continue
-        job = application.get_personalized_job_detail(user.user_id, job_id)
-        if not job: continue
-        identifier = 'external_personalized_' + sha256(f'{user.user_id}:{job_id}'.encode()).hexdigest()[:24]
-        company = job.get('company')
-        if isinstance(company, dict): company = company.get('name') or company.get('canonical_name') or ''
-        location = job.get('location') or job.get('location_text') or ''
-        if not isinstance(location, str): location = ''
-        profile = (job.get('company_detail') or {}).get('profile') or {}
-        result.append({'application_id':identifier, 'review_id':identifier, 'canonical_job_id':job_id,
-                       'title':job.get('title') or 'Applied role', 'company':company or '', 'location':location,
-                       'tracker_status':'applied', 'application_status':'Applied',
-                       'application_date':disposition.get('applied_at') or disposition.get('updated_at') or '',
-                       'placed_in_tracker_at':disposition.get('applied_at') or disposition.get('updated_at') or '',
-                       'source':'personalized_jobs', 'job_workspace_url':f'/jobs/{quote(str(job_id), safe="")}',
-                       'company_logo_url':profile.get('logo_url') or '', 'work_arrangement':job.get('work_arrangement') or '', 'salary':job.get('salary'),
-                       'apply_link':job.get('apply_url') or job.get('source_url') or ''})
+def load_snapshots(application, user, *, details=False):
+    store = getattr(application.repositories, "personalized_jobs_store", None)
+    loader = getattr(store, "application_history", None)
+    if not callable(loader):
+        return {}
+    result = {}
+    for row in loader(user.user_id, include_description=details):
+        job = json.loads(row["details"])
+        job["source_status"] = row["lifecycle_state"] or "unknown"
+        job["source_closed_at"] = row["closed_at"] or ""
+        job["application_date"] = row["applied_at"]
+        result[row["kind"], row["application_id"]] = job
+    return result
+
+
+def application_records(application, user, records: list[dict], *, snapshots=None) -> list[dict]:
+    if snapshots is None:
+        snapshots = load_snapshots(application, user)
+    result = [dict(record) for record in records]
+    known = {item.get("canonical_job_id"): item for item in result if item.get("source") == "personalized_jobs"}
+    for (kind, job_id), job in snapshots.items():
+        if kind != "catalog":
+            continue
+        item = known.get(job_id)
+        if item is None:
+            identifier = "external_personalized_" + sha256(f"{user.user_id}:{job_id}".encode()).hexdigest()[:24]
+            item = {"application_id": identifier, "review_id": identifier, "canonical_job_id": job_id,
+                    "tracker_status": "applied", "application_status": "Applied",
+                    "placed_in_tracker_at": job["application_date"], "source": "personalized_jobs"}
+            result.append(item)
+        item.update(job)
+        item["job_workspace_url"] = ""
     return result

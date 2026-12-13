@@ -3548,6 +3548,8 @@ def _collect_tracker_entries(
         # indexes here makes the first paint wait on data that is invisible
         # until a user opens a card.
         application_documents, standard_documents = {}, []
+    from backend.profiles.applied_history import application_records, load_snapshots
+    frozen = load_snapshots(application, user, details=include_full_details)
     entries: list[dict] = []
     entries_by_posting_url: dict[str, int] = {}
     for run in tracker_runs:
@@ -3580,7 +3582,8 @@ def _collect_tracker_entries(
             job = jobs_by_id.get(review.job_id)
             job_extra = dict(job.extra_fields or {}) if job else {}
             posting_url = canonical_posting_url(job.to_dict() if job else {})
-            if posting_url and posting_url in entries_by_posting_url:
+            preserved = frozen.get(("review", review.review_id))
+            if posting_url and posting_url in entries_by_posting_url and not preserved:
                 existing_index = entries_by_posting_url[posting_url]
                 existing_entry = entries[existing_index]
                 existing_entry["duplicate_sighting_count"] = int(existing_entry.get("duplicate_sighting_count") or 0) + 1
@@ -3662,11 +3665,13 @@ def _collect_tracker_entries(
             )
             if include_full_details:
                 entry["full_description"] = description_text
+            if preserved:
+                entry.update(preserved)
+                entry["has_description"] = bool(preserved.get("full_description")) or not include_full_details
             if posting_url:
                 entries_by_posting_url[posting_url] = len(entries)
             entries.append(entry)
-    from backend.profiles.applied_history import application_records
-    for external in application_records(application, user, _load_external_tracker_applications(user)):
+    for external in application_records(application, user, _load_external_tracker_applications(user), snapshots=frozen):
         if selected_review_id and str(external.get('review_id') or external.get('application_id')) != selected_review_id:
             continue
         if external.get('applied_history_hidden'):
@@ -3727,6 +3732,10 @@ def _collect_tracker_entries(
                 else "Manual"
             ),
             "external_application": True,
+            "source_status": external.get("source_status", "unknown"),
+            "source_closed_at": external.get("source_closed_at", ""),
+            "source_url": external.get("source_url", ""),
+            "version_date": external.get("version_date", ""),
             "job_workspace_url": str(external.get('job_workspace_url') or ''),
             "company_logo_url": str(external.get('company_logo_url') or ''),
             "work_arrangement": str(external.get('work_arrangement') or ''),
@@ -4134,7 +4143,13 @@ def _load_external_tracker_applications(user) -> list[dict]:
 
 def _persist_external_tracker_applications(application, user, applications: list[dict]) -> object:
     metadata = dict(user.metadata or {})
-    metadata[_EXTERNAL_TRACKER_APPLICATIONS_METADATA_KEY] = [dict(item) for item in applications]
+    # Do not duplicate vacancy content into the mutable user profile.
+    projection = {"title", "company", "location", "full_description", "source_status",
+                  "source_closed_at", "source_url", "apply_link", "version_date", "first_seen_at"}
+    metadata[_EXTERNAL_TRACKER_APPLICATIONS_METADATA_KEY] = [
+        {key: value for key, value in item.items() if key not in projection}
+        if item.get("source") == "personalized_jobs" else dict(item) for item in applications
+    ]
     user.metadata = metadata
     user.updated_at = datetime.now(timezone.utc).isoformat()
     application.repositories.auth_repository.upsert_user(user)
@@ -4226,12 +4241,16 @@ def _update_external_tracker_application(application, user, application_id: str,
 
 
 def _delete_external_tracker_application(application, user, application_id: str) -> tuple[object, dict]:
-    applications = _load_external_tracker_applications(user)
+    from backend.profiles.applied_history import application_records
+    applications = application_records(application, user, _load_external_tracker_applications(user))
     for index, item in enumerate(applications):
         if str(item.get("application_id") or "") != application_id:
             continue
         deleted = dict(item)
-        del applications[index]
+        if item.get("source") == "personalized_jobs":
+            item["applied_history_hidden"] = True
+        else:
+            del applications[index]
         refreshed_user = _persist_external_tracker_applications(application, user, applications)
         return refreshed_user, deleted
     raise KeyError(f"External tracker application '{application_id}' not found.")

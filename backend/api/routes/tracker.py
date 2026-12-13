@@ -252,6 +252,13 @@ def _handle_get(context: ApiRouteContext) -> bool | None:
                         )
                         if entry is None:
                             raise KeyError(f"Tracker review '{review_id}' not found.")
+                        history = application.repositories.review_store.list_application_status_history(
+                            user_id=user.user_id, review_id=review_id, limit=500,
+                        )
+                        entry["status_history"] = [
+                            {key: event[key] for key in ("changed_at", "from_status", "to_status")}
+                            for event in history
+                        ]
                         self._send_json(entry, status=HTTPStatus.OK)
                         return
 
@@ -1033,10 +1040,11 @@ def _handle_put(context: ApiRouteContext) -> bool | None:
                         # PUT /tracker/:review_id — update tracker_status, email_confirmed, rejection_note
                         user, _ = self._require_identity()
                         if segments[1].startswith("external_"):
+                            from backend.profiles.applied_history import application_records
                             existing_external = next(
                                 (
                                     item
-                                    for item in _load_external_tracker_applications(user)
+                                    for item in application_records(application, user, _load_external_tracker_applications(user))
                                     if str(item.get("application_id") or "") == segments[1]
                                 ),
                                 None,

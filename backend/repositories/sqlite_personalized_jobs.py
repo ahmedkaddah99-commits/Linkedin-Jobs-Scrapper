@@ -17,18 +17,8 @@ from backend.repositories.sqlite_core import _SqliteStore
 from backend.acquisition.storage_evidence import archive_catalog_evidence
 
 
-_RETAINED_MEMBERSHIP = '''(SELECT publication_id,canonical_job_id FROM acquisition_publication_jobs
-    WHERE publication_id=(SELECT publication_id FROM acquisition_publication_head WHERE head_id=1)
-    UNION SELECT (SELECT publication_id FROM acquisition_publication_head WHERE head_id=1),canonical_job_id
-    FROM job_availability WHERE state='deleted' AND was_published=1)'''
-
-
-def _retain_deleted(sql):
-    return sql.replace('acquisition_publication_jobs pj',_RETAINED_MEMBERSHIP+' pj')
-
-
 def _pin_catalog_read(connection):
-    # Keep the head lookup and archived/current membership in one WAL snapshot.
+    # Keep the head lookup and current membership in one WAL snapshot.
     if getattr(connection,'backend',None)=='sqlite' and not connection._connection.in_transaction:
         connection.execute('BEGIN')
 
@@ -354,6 +344,19 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
 
         return self._run_transaction(write)
 
+    def application_history(self, user_id: str, *, include_description: bool = False):
+        # The board projection never reads descriptions into the Python process.
+        projection = "s.details" if include_description else "json_remove(s.details,'$.full_description')"
+        with self._connect() as connection:
+            rows = connection.execute(
+                f"""SELECT r.kind,r.application_id,r.applied_at,r.canonical_job_id,
+                           {projection} AS details, j.lifecycle_state, j.closed_at
+                    FROM application_job_refs r JOIN application_job_snapshots s USING(digest)
+                    LEFT JOIN canonical_jobs j ON j.canonical_job_id=r.canonical_job_id
+                    WHERE r.user_id=?""", (user_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def list_dispositions(self, user_id: str, *, states: Iterable[str] = ()) -> dict[str, dict[str, Any]]:
         state_values = tuple(str(state) for state in states if str(state).strip())
         sql = "SELECT * FROM personalized_job_dispositions WHERE user_id = ?"
@@ -400,6 +403,9 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
             ).fetchone()
             created_at = str(existing["created_at"] or now) if existing is not None else now
             applied_at = now if state == "applied" else ""
+            if state == "applied":
+                from backend.repositories.application_history import pin_catalog
+                pin_catalog(connection, user_id, canonical_job_id, now)
             connection.execute(
                 """
                 INSERT INTO personalized_job_dispositions (
@@ -410,7 +416,7 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
                     state=excluded.state,
                     source_of_change=excluded.source_of_change,
                     reason_code=excluded.reason_code,
-                    applied_at=CASE WHEN excluded.state='applied' THEN excluded.applied_at ELSE personalized_job_dispositions.applied_at END,
+                    applied_at=COALESCE(NULLIF(personalized_job_dispositions.applied_at,''),excluded.applied_at),
                     updated_at=excluded.updated_at
                 """,
                 (user_id, canonical_job_id, str(state), str(source_of_change or "user"), str(reason_code or ""), applied_at, created_at, now),
@@ -1206,7 +1212,7 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
             _pin_catalog_read(connection)
             publication = connection.execute(
                 """
-                SELECT p.publication_id, p.cycle_id, p.status, p.published_at, p.valid_until
+                SELECT p.publication_id, p.cycle_id, p.status, p.published_at, p.valid_until, h.updated_at AS head_updated_at
                 FROM acquisition_publications p
                 JOIN acquisition_publication_head h ON h.publication_id = p.publication_id
                 WHERE h.head_id = 1 AND p.status = 'valid'
@@ -1222,7 +1228,7 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
         with self._connect() as connection:
             row = connection.execute(
                 """
-                SELECT p.publication_id, p.cycle_id, p.status, p.published_at, p.valid_until
+                SELECT p.publication_id, p.cycle_id, p.status, p.published_at, p.valid_until, h.updated_at AS head_updated_at
                 FROM acquisition_publications p
                 JOIN acquisition_publication_head h ON h.publication_id = p.publication_id
                 WHERE h.head_id = 1 AND p.status = 'valid' LIMIT 1
@@ -1237,14 +1243,14 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
         escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         with self._connect() as connection:
             rows = connection.execute(
-                _retain_deleted("SELECT c.company_id, c.canonical_name AS name, p.logo_object_key AS company_logo_object_key "
+                ("SELECT c.company_id, c.canonical_name AS name, p.logo_object_key AS company_logo_object_key "
                 "FROM canonical_companies c LEFT JOIN canonical_company_profiles p ON p.company_id=c.company_id "
                 "WHERE c.entity_kind='employer' AND lower(c.canonical_name) LIKE ? ESCAPE '\\' "
                 "AND EXISTS (SELECT 1 FROM canonical_jobs j "
                 "JOIN acquisition_publication_jobs pj ON pj.canonical_job_id=j.canonical_job_id "
                 "JOIN acquisition_publication_head h ON h.publication_id=pj.publication_id AND h.head_id=1 "
                 "JOIN acquisition_publications pub ON pub.publication_id=h.publication_id AND pub.status='valid' "
-                "WHERE j.company_id=c.company_id) "
+                "WHERE j.company_id=c.company_id AND j.lifecycle_state!='closed') "
                 "ORDER BY CASE WHEN lower(c.canonical_name)=? THEN 0 "
                 "WHEN lower(c.canonical_name) LIKE ? ESCAPE '\\' THEN 1 ELSE 2 END, c.canonical_name, c.company_id LIMIT ?"),
                 (f"%{escaped}%", term, f"{escaped}%", max(1, min(20, int(limit)))),
@@ -1426,11 +1432,10 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
 
     @staticmethod
     def _scope_sql_to_roles(sql: str, roles: list[str] | None) -> str:
-        sql = sql.replace(_RETAINED_MEMBERSHIP, 'acquisition_publication_jobs')
         if roles is None:
-            return _retain_deleted(sql)
+            return sql
         placeholders = ','.join('?' for _ in roles)
-        return _retain_deleted(sql.replace(
+        return (sql.replace(
             'FROM acquisition_publication_jobs pj\n            JOIN canonical_jobs j ON j.canonical_job_id = pj.canonical_job_id',
             f'''FROM (SELECT DISTINCT canonical_job_id, version_id, content_hash
                 FROM job_filter_roles INDEXED BY idx_job_filter_roles_role
@@ -1440,8 +1445,7 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
             JOIN acquisition_publication_head pj ON pj.head_id=1 AND (
                 EXISTS(SELECT 1 FROM acquisition_publication_jobs membership
                     WHERE membership.publication_id=pj.publication_id AND membership.canonical_job_id=j.canonical_job_id)
-                OR EXISTS(SELECT 1 FROM job_availability retained WHERE retained.canonical_job_id=j.canonical_job_id
-                    AND retained.state='deleted' AND retained.was_published=1))''',
+                )''',
         ) + ' AND v.content_hash = selected_roles.content_hash')
 
     @staticmethod
@@ -1465,7 +1469,7 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
             LEFT JOIN job_filter_intelligence fi ON fi.version_id = v.version_id
             LEFT JOIN personalized_job_dispositions d
               ON d.canonical_job_id = j.canonical_job_id AND d.user_id = ?
-            WHERE pj.publication_id = ? AND c.entity_kind = 'employer'
+            WHERE pj.publication_id = ? AND j.lifecycle_state != 'closed' AND c.entity_kind = 'employer'
               AND COALESCE(CASE WHEN fi.content_hash = v.content_hash THEN json_extract(fi.filters_json, '$.collar') END, '') != 'blue'
         """
         return SqlitePersonalizedJobsStore._scope_sql_to_roles(sql, roles)
@@ -1474,7 +1478,7 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
     def _feed_index_sql() -> str:
         """Return only fields required by the unfiltered newest feed."""
 
-        return _retain_deleted("""
+        return ("""
             SELECT j.canonical_job_id, j.first_seen_at, j.last_verified_at,
                    COALESCE(d.state, 'none') AS user_state
             FROM acquisition_publication_jobs pj
@@ -1483,7 +1487,7 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
             LEFT JOIN job_filter_intelligence fi ON fi.version_id = j.current_version_id
             LEFT JOIN personalized_job_dispositions d
               ON d.canonical_job_id = j.canonical_job_id AND d.user_id = ?
-            WHERE pj.publication_id = ? AND c.entity_kind = 'employer'
+            WHERE pj.publication_id = ? AND j.lifecycle_state != 'closed' AND c.entity_kind = 'employer'
               AND (
                   COALESCE(json_extract(fi.filters_json, '$.collar'), '') != 'blue'
                   OR NOT EXISTS (
@@ -1506,7 +1510,7 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
             LEFT JOIN job_posting_versions v ON v.version_id = j.current_version_id
             LEFT JOIN job_filter_intelligence fi ON fi.version_id = v.version_id
             LEFT JOIN canonical_company_profiles p ON p.company_id = c.company_id
-            WHERE pj.publication_id = ? AND c.entity_kind = 'employer'
+            WHERE pj.publication_id = ? AND j.lifecycle_state != 'closed' AND c.entity_kind = 'employer'
               AND COALESCE(CASE WHEN fi.content_hash = v.content_hash THEN json_extract(fi.filters_json, '$.collar') END, '') != 'blue'
         """
 
@@ -1605,7 +1609,7 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
             _pin_catalog_read(connection)
             publication = connection.execute(
                 """
-                SELECT p.publication_id, p.cycle_id, p.status, p.published_at, p.valid_until
+                SELECT p.publication_id, p.cycle_id, p.status, p.published_at, p.valid_until, h.updated_at AS head_updated_at
                 FROM acquisition_publications p
                 JOIN acquisition_publication_head h ON h.publication_id = p.publication_id
                 WHERE h.head_id = 1 AND p.status = 'valid' LIMIT 1
@@ -1614,7 +1618,7 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
             if publication is None:
                 return {"publication": None, "rows": [], "total": 0}
             publication_payload = _row_payload(publication)
-            count_key = _json([str(publication['publication_id']), str(user_id), roles,
+            count_key = _json([str(publication['publication_id']), publication['head_updated_at'], str(user_id), roles,
                                {k: v for k, v in (filters or {}).items() if k != 'sort'},
                                include_hidden, hidden_only])
             cached_total = self._cached_feed_count(count_key) if role_scoped else None
@@ -1843,7 +1847,7 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
                     FROM acquisition_publication_jobs pj
                     JOIN canonical_jobs j ON j.canonical_job_id = pj.canonical_job_id
                     JOIN canonical_companies c ON c.company_id = j.company_id
-                    WHERE pj.publication_id = ? AND c.entity_kind = 'employer'
+                    WHERE pj.publication_id = ? AND j.lifecycle_state != 'closed' AND c.entity_kind = 'employer'
                     """,
                     (publication_id,),
                 ).fetchone()["total"]
@@ -2107,7 +2111,7 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
                   ORDER BY latest.observed_at DESC, latest.snapshot_id DESC
                   LIMIT 1
               )
-            WHERE pj.publication_id = ?
+            WHERE pj.publication_id = ? AND j.lifecycle_state != 'closed'
               AND c.entity_kind = 'employer'
               AND COALESCE(CASE WHEN fi.content_hash = v.content_hash THEN json_extract(fi.filters_json, '$.collar') END, '') != 'blue'
         """
@@ -2120,7 +2124,7 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
                 "'$.field_provenance', '$.normalized_source_metadata', '$.content_fingerprint') "
                 "AS version_payload_json",
             )
-        return _retain_deleted(sql)
+        return sql
 
     def enqueue_customer_task(
         self,

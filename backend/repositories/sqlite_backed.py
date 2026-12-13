@@ -1178,6 +1178,9 @@ class SqliteReviewStore(_SqliteStore):
             )
             if history_entry is not None:
                 _insert_application_status_history_row(connection, history_entry)
+            if (review.metadata or {}).get("tracker_status") or (review.metadata or {}).get("email_confirmed"):
+                from backend.repositories.application_history import pin_review
+                pin_review(connection, review.review_id)
 
     def append_application_status_history(
         self,
