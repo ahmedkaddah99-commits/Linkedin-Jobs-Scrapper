@@ -84,7 +84,11 @@ def test_object_gc_keeps_referenced_young_and_other_namespace_objects(tmp_path):
     cursor=tmp_path/'cursor.json'
     result=collect_evidence_garbage(path,client,'bucket',apply=True,now=now,cursor_path=cursor)
     assert result['deleted_objects']==0
-    result=collect_evidence_garbage(path,client,'bucket',apply=True,now=now+timedelta(days=8),cursor_path=cursor)
+    # A missed device transfer leaves an older database generation pinned.
+    held=collect_evidence_garbage(path,client,'bucket',apply=True,now=now+timedelta(days=8),
+        cursor_path=cursor,recovery_floor=(now-timedelta(days=1)).timestamp())
+    assert held['deleted_objects']==0
+    result=collect_evidence_garbage(path,client,'bucket',apply=True,now=now+timedelta(days=8),cursor_path=cursor,recovery_floor=(now+timedelta(hours=1)).timestamp())
     assert result['deleted_objects']==1
     assert client.delete_objects.call_args.kwargs['Delete']['Objects']==[{'Key':'private/catalog/evidence/garbage.json.gz'}]
 

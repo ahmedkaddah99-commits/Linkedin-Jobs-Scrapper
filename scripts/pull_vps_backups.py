@@ -8,6 +8,7 @@ import argparse
 import gzip
 import hashlib
 import json
+import re
 from pathlib import Path
 import shutil
 import sqlite3
@@ -65,14 +66,31 @@ def pull(args,command,receipt):
         receipt.update(integrity_check='ok',foreign_key_violations=0,full_offhost_readback_verified=True)
         verified.write_text(json.dumps(receipt,indent=2))
         restored.unlink()
-    else:receipt=json.loads(verified.read_text())
+    else:
+        saved=json.loads(verified.read_text())
+        if not archive.is_file() or archive.stat().st_size!=receipt['compressed_bytes'] or any(
+                saved[k]!=receipt[k] for k in ('generation','database_sha256','compressed_sha256','database_bytes','compressed_bytes')):
+            raise RuntimeError('existing verified generation changed')
+        receipt=saved
+    # ACK only after expired copies have actually left this receiver.
+    oldest,count=rotate_verified(destination)
+    receipt['oldest_retained_generation']=oldest
     subprocess.run(['ssh',args.host,command+'ack'],input=json.dumps(receipt),text=True,check=True)
+    print(json.dumps({'role':role,'verified_generation':name,'retained_offhost_copies':count}),flush=True)
+
+
+def rotate_verified(destination):
     # Only generations with a verified receipt are eligible for seven-copy retention.
-    copies=sorted(p for p in destination.iterdir() if p.is_dir() and (p/'offhost-verified.json').exists())
+    copies=sorted(p for p in destination.iterdir() if re.fullmatch(r'[0-9]{8}T[0-9]{6}Z',p.name) and p.is_dir() and (p/'offhost-verified.json').exists())
     for old in copies[:-7]:
-        if old.parent.resolve()!=destination.resolve() or old.is_symlink():raise RuntimeError('unsafe backup path')
+        if old.resolve().parent!=destination.resolve() or old.is_symlink() or old.is_junction():
+            raise RuntimeError('unsafe backup path')
+        proof=json.loads((old/'offhost-verified.json').read_text())
+        if not proof.get('full_offhost_readback_verified') or proof.get('generation')!=old.name:
+            raise RuntimeError('invalid old backup receipt')
         shutil.rmtree(old)
-    print(json.dumps({'role':role,'verified_generation':name,'retained_offhost_copies':min(len(copies),7)}),flush=True)
+    return copies[-7:][0].name,min(len(copies),7)
+
 
 
 if __name__=='__main__':main()

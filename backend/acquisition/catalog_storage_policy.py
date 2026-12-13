@@ -255,7 +255,7 @@ def prune_cycle_history(path, *, apply=False, now=None, batch_size=1000):
 
 
 def collect_evidence_garbage(path, storage, bucket, *, apply=False, max_seconds=120,
-                             now=None, cursor_path=None):
+                             now=None, cursor_path=None, recovery_floor=None):
     """Only private/catalog/evidence, seven-day grace, live reference pins.
 
     Resume listing across bounded runs. The exclusive ingestion lock covers
@@ -263,6 +263,7 @@ def collect_evidence_garbage(path, storage, bucket, *, apply=False, max_seconds=
     """
     current = now or datetime.now(timezone.utc)
     cutoff = current-timedelta(days=7)
+    delete_before=min(cutoff.timestamp(),recovery_floor) if recovery_floor is not None else cutoff.timestamp()
     prefix = 'private/catalog/evidence/'
     receipt = {'deleted_objects': 0, 'deleted_bytes': 0, 'apply': apply}
     orphan_path=Path(cursor_path).with_suffix('.orphans.sqlite3') if apply and cursor_path else ':memory:'
@@ -296,7 +297,7 @@ def collect_evidence_garbage(path, storage, bucket, *, apply=False, max_seconds=
                     ((o['Key'],current.timestamp()) for o in candidates))
                 orphans.commit()
                 candidates=[o for o in candidates if orphans.execute(
-                    'SELECT first_unreferenced_at FROM orphans WHERE key=?',(o['Key'],)).fetchone()[0]<=cutoff.timestamp()]
+                    'SELECT first_unreferenced_at FROM orphans WHERE key=?',(o['Key'],)).fetchone()[0]<delete_before]
             if apply and candidates:
                 response = storage.delete_objects(Bucket=bucket, Delete={
                     'Objects': [{'Key': o['Key']} for o in candidates], 'Quiet': True})

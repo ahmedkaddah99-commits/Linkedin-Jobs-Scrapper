@@ -132,6 +132,15 @@ def main():
                 receipt=json.loads((folder/'offhost-verified.json').read_text())
             else:
                 receipt.update(verified_at=time.time(),full_offhost_readback_verified=True)
+            # The oldest surviving snapshot, not the last successful ACK,
+            # bounds evidence retirement when a receiver misses a day.
+            oldest=received.get('oldest_retained_generation')
+            if oldest:
+                time.strptime(oldest,'%Y%m%dT%H%M%SZ')
+                if oldest>name:raise ValueError('invalid receiver generation floor')
+                receipt['oldest_retained_generation']=min(oldest,*(p.name for p in (args.root/role).glob('20*') if p.is_dir()))
+            else:
+                receipt.pop('oldest_retained_generation',None)
             atomic(folder/'offhost-verified.json',receipt)
             if role=='app' and json.loads((args.root/role/'latest.json').read_text())['generation']==name:atomic(args.root.parent/'recovery-verified.json',receipt)
     print(json.dumps(receipt),flush=True)

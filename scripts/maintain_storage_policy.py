@@ -82,7 +82,11 @@ def main():
     elif args.mode=='objects':
         import boto3
         from botocore.config import Config
+        floor=None
         if args.apply:
+            import calendar
+            floor=calendar.timegm(time.strptime(recovery['oldest_retained_generation'],'%Y%m%dT%H%M%SZ'))
+            if not 0<floor<=recovery['created_at']:raise RuntimeError('invalid backup floor')
             evidence=json.loads((args.state_dir/'evidence-recovery-verified.json').read_text())
             if not evidence.get('full_offhost_readback_verified'):raise RuntimeError('evidence recovery archive required')
         env=effective_service_environment('runr-api-candidate.service')
@@ -92,7 +96,8 @@ def main():
                 signature_version='s3v4',s3={'addressing_style':'path'},
                 connect_timeout=5,read_timeout=30,retries={'max_attempts':2}))
         receipt=collect_evidence_garbage(args.db,client,env['S3_BUCKET'],
-            apply=args.apply,max_seconds=args.max_seconds,cursor_path=args.state_dir/'object-cursor.json')
+            apply=args.apply,max_seconds=args.max_seconds,cursor_path=args.state_dir/'object-cursor.json',recovery_floor=floor)
+        receipt['oldest_backup_start']=floor
     else:
         receipt=prune_operational_files(apply=args.apply)
     if args.apply:
