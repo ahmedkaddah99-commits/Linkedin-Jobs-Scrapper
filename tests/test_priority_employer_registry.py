@@ -146,6 +146,20 @@ def test_real_import_replay_after_commit_before_ack(tmp_path):
         assert db.execute('SELECT count(*) FROM job_posting_versions').fetchone()[0] == 1
         assert db.execute('SELECT count(*) FROM job_enrichment_queue').fetchone()[0] == 1
         assert db.execute('SELECT count(*) FROM acquisition_publication_jobs').fetchone()[0] == 0
+        assert db.execute('SELECT jobs_observed,jobs_new FROM acquisition_cycles').fetchone()==(1,1)
+    jobs = [dict(job,job_id=str(i),url=f'https://employer.example/jobs/{i}',
+                 title=f'Business Development Analyst {i}') for i in range(22)]
+    payload = b'\n'.join(json.dumps(row).encode() for row in [jobs[0],*jobs])
+    subprocess.run(args,input=payload,check=True,capture_output=True,timeout=60)
+    with sqlite3.connect(path) as db:
+        assert db.execute('SELECT jobs_observed,jobs_duplicates FROM acquisition_cycles WHERE jobs_observed>1').fetchone()==(22,1)
+        # Reproduce a pending lease with chunks present but no cycle completion.
+        db.execute("""UPDATE acquisition_cycles SET status='running',lease_owner='employer-focus',
+            lease_token='fixture',lease_expires_at='2099-01-01T00:00:00+00:00',jobs_observed=0
+            WHERE jobs_observed=22""")
+    subprocess.run(args,input=payload,check=True,capture_output=True,timeout=60)
+    with sqlite3.connect(path) as db:
+        assert db.execute('SELECT jobs_observed,jobs_new FROM acquisition_cycles WHERE jobs_observed>1').fetchone()==(22,0)
 
 
 def test_interrupted_source_gets_one_slot_alongside_fresh_work(tmp_path):

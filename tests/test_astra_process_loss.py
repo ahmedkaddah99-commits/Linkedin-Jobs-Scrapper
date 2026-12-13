@@ -67,3 +67,5 @@ def test_process_loss_replays_one_import(tmp_path,mode,code,monkeypatch):
         for table in ['job_posting_versions','job_source_observations','job_enrichment_queue']:
             assert c.execute('select count(*) from '+table).fetchone()[0]==1
         assert c.execute('pragma foreign_key_check').fetchone() is None
+        assert c.execute('SELECT jobs_observed FROM acquisition_cycles').fetchone()==(1,)
+        assert c.execute('SELECT valid_snapshot,complete_snapshot,jobs_observed FROM acquisition_tasks').fetchone()==(1,0,1)

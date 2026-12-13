@@ -33,7 +33,8 @@ def main():
         if committed:
             print(json.dumps({'status':'already_imported'}));return
     cycle=store.claim_due_cycle(window_key='employer-focus-'+digest+'-'+str(a.limit),lease_owner='employer-focus',scheduled_at=stamp,lease_seconds=3600,force=True,scope_key='employer-focus-'+digest+'-'+str(a.limit))
-    if cycle is None:
+    recovering=cycle is None
+    if recovering:
         with store._connect() as conn:
             previous=conn.execute('SELECT * FROM acquisition_cycles WHERE window_key=?',('employer-focus-'+digest+'-'+str(a.limit),)).fetchone()
         if previous and previous['status']=='running' and previous['lease_owner']=='employer-focus':
@@ -55,14 +56,27 @@ def main():
             'enabled':True,'publication_enabled':True,'config':{'canonical_company_name':legal,'employer_focus':{'scope_version':SCOPE_VERSION,'registry_rank':rank},'absence_grace_attempts':3}})
     store.ensure_targets(targets);store.ensure_cycle_tasks(cycle_id,targets)
     task_ids=store.list_cycle_task_ids(cycle_id)
-    counts=collections.Counter()
     for target,((rank,legal),jobs) in zip(targets,groups.items()):
+        counts=collections.Counter()
         for start in range(0,len(jobs),20):
             result=store.ingest_snapshots_bulk([{'cycle_id':cycle_id,'task_id':task_ids[target['target_id']],
                 'target_id':target['target_id'],'observed_at':stamp,'complete_snapshot':False,
                 'valid_snapshot':True,'closure_safe':False,'jobs':jobs[start:start+20]}])
+            summary=result['targets'][target['target_id']]
+            counts.update({field:summary[field] for field in
+                           ('observed','new','updated','unchanged','closed','rejected','duplicates')})
             print(json.dumps({'event':'focus_import_batch','rank':rank,'jobs':len(jobs[start:start+20]),'result':result},default=str),flush=True)
-        store.complete_task(task_ids[target['target_id']],status='partial',result={'jobs_observed':len(jobs),'closure_safe':False},error_code='filtered_scope_not_complete_employer_snapshot')
+        task_id=task_ids[target['target_id']]
+        if recovering:
+            # Previously committed chunks replay as no-ops. Count their durable
+            # presence once without claiming their original changes as new.
+            with store._connect() as conn:
+                counts['observed']=conn.execute(
+                    'SELECT count(*) FROM job_source_cycle_observations WHERE cycle_id=? AND task_id=?',
+                    (cycle_id,task_id)).fetchone()[0]
+        store.complete_task(task_id,status='partial',
+            result=dict(counts,valid_snapshot=True,complete_snapshot=False,closure_safe=False),
+            error_code='filtered_scope_not_complete_employer_snapshot')
     def queue(conn):
         conn.execute("""INSERT OR IGNORE INTO job_enrichment_queue(version_id,canonical_job_id,content_hash,state,updated_at)
             SELECT v.version_id,j.canonical_job_id,v.content_hash,'pending',?
