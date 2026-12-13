@@ -1,4 +1,5 @@
 import json
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -6,7 +7,7 @@ from backend.repositories.sqlite_acquisition import SqliteAcquisitionStore
 from backend.database.connection import is_transient_database_error
 
 
-def ingest(store, cycle='failed-old-cycle', jobs=None):
+def ingest(store, cycle='failed-old-cycle', jobs=None, observed=None):
     store.ensure_targets([{
         'target_id':'producer-fixture','target_kind':'employer_career_site',
         'display_name':'Employer','canonical_target_url':'https://employer.example',
@@ -15,9 +16,9 @@ def ingest(store, cycle='failed-old-cycle', jobs=None):
     }])
     return store.ingest_snapshots_bulk([{
         'cycle_id':cycle,'task_id':'task-'+cycle,'target_id':'producer-fixture',
-        'observed_at':'2026-10-08T12:00:00Z','complete_snapshot':True,
+        'observed_at':observed or (datetime.now(timezone.utc)-timedelta(days=1)).isoformat(),'complete_snapshot':True,
         'valid_snapshot':True,'closure_safe':False,
-        'jobs':jobs or [{'job_id':'job','title':'Engineer','company':'Employer',
+        'jobs':jobs or [{'job_id':'job','title':'Business Development Associate','company':'Employer',
                         'location':'Berlin','url':'https://employer.example/jobs/1',
                         'description':'Responsibilities and qualifications for this engineering position. '*3}],
     }])
@@ -38,7 +39,7 @@ def test_recovery_survives_commit_failure_and_preserves_existing_feed(tmp_path,m
     store=SqliteAcquisitionStore(tmp_path/'catalog.db')
     ingest(store)
     first=store.publish_pending_catalog_jobs(batch_size=1)
-    ingest(store,cycle='second',jobs=[{'job_id':'job-2','title':'Another Engineer','company':'Employer',
+    ingest(store,cycle='second',jobs=[{'job_id':'job-2','title':'Business Development Analyst','company':'Employer',
             'url':'https://employer.example/jobs/2','location':'Berlin','description':'A detailed engineering role. '*8}])
     original=store._record_publication_audit
     def fail(*args,**kwargs):raise RuntimeError('interrupted')
@@ -68,7 +69,7 @@ def test_navigation_page_is_explicitly_rejected_even_under_v1(tmp_path):
     with store._connect() as conn:
         row=conn.execute('SELECT status,reason_codes_json FROM acquisition_publication_queue').fetchone()
         assert row['status']=='rejected'
-        assert 'generic_navigation_title' in json.loads(row['reason_codes_json'])
+        assert 'owner_role_policy_excluded' in json.loads(row['reason_codes_json'])
 
 
 def test_hrana_connection_close_is_retryable():
@@ -96,7 +97,7 @@ def test_collector_round_changes_do_not_abandon_capped_delivery_cycle(tmp_path,m
     from tests.test_producer_state_delivery import _manifest,_seed_producer_states
     import scripts.publish_producer_states as publisher
     manifest=_manifest(tmp_path)
-    linkedin,employer=_seed_producer_states(tmp_path)
+    linkedin,employer=_seed_producer_states(tmp_path,employer_title="Business Development Analyst")
     args=dict(manifest_path=manifest,linkedin_state=linkedin,employer_state=employer,
               data_dir=tmp_path/'backend',source_version='same-release')
     first=publisher.run_delivery(**args,controls=publisher.BackfillControls(batch_size=250,max_companies=1))
@@ -130,7 +131,7 @@ def test_rejected_job_requeues_after_content_changes(tmp_path):
     ingest(store,jobs=[{'job_id':'job','title':'Privacy policy','company':'Employer','url':'https://employer.example/privacy'}])
     assert store.publish_pending_catalog_jobs(batch_size=10)['rejected']==1
     with store._connect() as conn:
-        conn.execute("UPDATE canonical_jobs SET title='Engineer',last_seen_at='2026-10-09T12:00:00Z'")
+        conn.execute("UPDATE canonical_jobs SET title='Business Development Associate',last_seen_at='2026-10-09T12:00:00Z'")
         assert conn.execute('SELECT status FROM acquisition_publication_queue').fetchone()[0]=='pending'
 
 
@@ -155,7 +156,7 @@ def test_active_job_removed_by_head_change_is_requeued(tmp_path):
 
 def test_recovery_transaction_does_not_stream_candidate_rows(tmp_path,monkeypatch):
     store=SqliteAcquisitionStore(tmp_path/'catalog.db')
-    ingest(store,jobs=[{'job_id':str(i),'title':'Engineer','company':'Employer',
+    ingest(store,jobs=[{'job_id':str(i),'title':'Business Development Associate','company':'Employer',
         'url':f'https://employer.example/jobs/{i}','description':'Engineering responsibilities. '*8}
         for i in range(3)])
     original=store._run_transaction
@@ -200,7 +201,7 @@ def test_http_batch_preserves_atomic_outcomes_and_rejects_stale_inputs(tmp_path,
     monkeypatch.setattr(batches,'execute_atomic_batch',execute)
     assert store.publish_pending_catalog_jobs(batch_size=10)['published']==1
     assert store.publish_pending_catalog_jobs(batch_size=10)['processed']==0
-    ingest(store,cycle='next',jobs=[{'job_id':'second','title':'Engineer','company':'Employer',
+    ingest(store,cycle='next',jobs=[{'job_id':'second','title':'Business Development Associate','company':'Employer',
         'url':'https://employer.example/jobs/second','description':'Engineering responsibilities. '*8}])
     def stale(statements):
         with store._connect() as conn:
@@ -211,3 +212,50 @@ def test_http_batch_preserves_atomic_outcomes_and_rejects_stale_inputs(tmp_path,
     with pytest.raises(sqlite3.IntegrityError):store.publish_pending_catalog_jobs(batch_size=10)
     with store._connect() as conn:
         assert conn.execute('SELECT COUNT(*) FROM acquisition_publication_jobs').fetchone()[0]==1
+
+
+def test_publication_edits_hidden_replay_closure_reopening(tmp_path):
+    import sqlite3
+    from backend.repositories.catalog_publication_recovery import apply_availability
+    path = tmp_path / 'catalog.db'
+    store = SqliteAcquisitionStore(path)
+    stamp = datetime.now(timezone.utc) - timedelta(hours=1)
+    def at(n):
+        return (stamp + timedelta(seconds=n)).isoformat()
+
+    def poll(n, flag, title='Business Development Associate'):
+        job = {'job_id':'job','title':title,'company':'Employer','location':'Berlin',
+               'source_ats':'ashby','is_listed':flag,'url':'https://employer.example/jobs/1',
+               'description':'Responsibilities and qualifications for this business position. '*3}
+        ingest(store,cycle=f'poll-{n}',jobs=[job],observed=at(n))
+        store.publish_pending_catalog_jobs(batch_size=10)
+
+    def members():
+        with store._connect() as conn:
+            rows = json.loads(conn.execute("SELECT snapshot_json FROM acquisition_publications").fetchone()[0])
+            assert len(rows) == conn.execute("SELECT count(*) FROM acquisition_publication_jobs").fetchone()[0]
+            return rows
+
+    poll(1, True)
+    assert len(members()) == 1
+    poll(2, True, 'Business Development Analyst')
+    assert members()[0]['title']=='Business Development Analyst'
+    poll(3, False)
+    assert members() == []
+    poll(4, None)
+    assert members() == []
+    poll(6, True)
+    assert members()[0]['title']=='Business Development Associate'
+    poll(5, False)
+    assert len(members()) == 1
+    with sqlite3.connect(path) as conn:
+        key,version=conn.execute('SELECT canonical_job_id,current_version_id FROM canonical_jobs').fetchone()
+        result=dict(canonical_job_id=key, state='deleted', url='https://employer.example/jobs/1',
+                    reason='http_gone', missing_checks=2)
+        assert apply_availability(conn,result,expected_version=version,observed_at=at(8))
+        assert not apply_availability(conn,dict(result,state='active'),expected_version=version,observed_at=at(7))
+    assert members() == []
+    poll(7, True)
+    assert members() == []
+    poll(9, True)
+    assert len(members()) == 1

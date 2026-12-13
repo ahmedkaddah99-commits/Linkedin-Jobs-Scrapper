@@ -1090,7 +1090,7 @@ def _manifest(tmp_path):
     return path
 
 
-def _seed_producer_states(tmp_path):
+def _seed_producer_states(tmp_path, *, employer_title="Employer Platform Engineer"):
     linkedin_path = tmp_path / "linkedin" / "master_linkedin_jobs_state.db"
     linkedin = StateStore(linkedin_path)
     linkedin.start_run("li-run-1", mode="daily", input_sha256="fixture")
@@ -1148,7 +1148,7 @@ def _seed_producer_states(tmp_path):
                     "source_job_id": "em-job-1",
                     "source_job_url": "https://alpha.example/jobs/em-job-1",
                     "application_url": "https://alpha.example/jobs/em-job-1/apply",
-                    "job_title": "Employer Platform Engineer",
+                    "job_title": employer_title,
                     "description_text": "Build resilient platform services with a collaborative engineering team and clear ownership across the product.",
                     "location_raw": "Berlin, Germany",
                     "employment_type": "full_time",

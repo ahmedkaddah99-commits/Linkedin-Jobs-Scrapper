@@ -1399,7 +1399,7 @@ def _run_delivery_legacy(
                 if _text(row.get("linkedin_company_id"))
             }
             status_values.update(linkedin_statuses_by_canonical.get(company_id, set()))
-            closure_safe = bool(status_values) and status_values.issubset(COMPLETE_LINKEDIN_SCAN_STATUSES)
+            closure_safe = False  # A list scan is not exact vacancy removal evidence.
             valid_snapshot = True
         else:
             observations = [
@@ -1407,7 +1407,7 @@ def _run_delivery_legacy(
                 for row in raw_rows
             ]
             status, classification = employer_statuses.get(company_id, ("", ""))
-            closure_safe = classification == "confirmed_complete"
+            closure_safe = False  # A list scan is not exact vacancy removal evidence.
             failed = status.casefold() in FAILED_EMPLOYER_STATUSES
             valid_snapshot = not failed
         deliverable = [item for item in observations if item.canonical_company_id not in {"", UNKNOWN, "//"}]
@@ -1911,12 +1911,12 @@ def run_delivery(
                 for source_id, canonical_id in linkedin_org_to_canonical.items()
                 if canonical_id == company_id and li_statuses.get(source_id)
             )
-            closure_safe = bool(next_linkedin_checkpoint.get("bootstrap_complete")) and bool(status_values) and status_values.issubset(COMPLETE_LINKEDIN_SCAN_STATUSES)
+            closure_safe = False  # A list scan is not exact vacancy removal evidence.
             valid_snapshot = True
         else:
             observations = [adapt_employer_job(row, cycle_id=cycle_id) for row in raw_rows]
             status, classification = employer_statuses.get(company_id, ("", ""))
-            closure_safe = classification == "confirmed_complete"
+            closure_safe = False  # A list scan is not exact vacancy removal evidence.
             valid_snapshot = status.casefold() not in FAILED_EMPLOYER_STATUSES
         deliverable = [item for item in observations if item.canonical_company_id not in {"", UNKNOWN, "//"}]
         if not deliverable and not closure_safe and valid_snapshot:
@@ -1989,12 +1989,12 @@ def run_delivery(
                 for source_id, canonical_id in linkedin_org_to_canonical.items()
                 if canonical_id == company_id and li_statuses.get(source_id)
             )
-            closure_safe = bool(next_linkedin_checkpoint.get("bootstrap_complete")) and bool(status_values) and status_values.issubset(COMPLETE_LINKEDIN_SCAN_STATUSES)
+            closure_safe = False  # A list scan is not exact vacancy removal evidence.
             valid_snapshot = True
         else:
             observations = [adapt_employer_job(row, cycle_id=cycle_id) for row in raw_rows]
             status, classification = employer_statuses.get(company_id, ("", ""))
-            closure_safe = classification == "confirmed_complete"
+            closure_safe = False  # A list scan is not exact vacancy removal evidence.
             valid_snapshot = status.casefold() not in FAILED_EMPLOYER_STATUSES
         deliverable = [item for item in observations if item.canonical_company_id not in {"", UNKNOWN, "//"}]
         observed_at = next(
@@ -2097,11 +2097,11 @@ def run_delivery(
                             for source_id, canonical_id in linkedin_org_to_canonical.items()
                             if canonical_id == company_id and li_statuses.get(source_id)
                         }
-                        closure_safe = bool(next_linkedin_checkpoint.get("bootstrap_complete")) and bool(status_values) and status_values.issubset(COMPLETE_LINKEDIN_SCAN_STATUSES)
+                        closure_safe = False  # A list scan is not exact vacancy removal evidence.
                         valid_snapshot = True
                     else:
                         status, classification = employer_statuses.get(company_id, ("", ""))
-                        closure_safe = classification == "confirmed_complete"
+                        closure_safe = False  # A list scan is not exact vacancy removal evidence.
                         valid_snapshot = status.casefold() not in FAILED_EMPLOYER_STATUSES
                     if (not closure_safe and valid_snapshot) or target_id not in source_state_target_ids:
                         task_id = _text(cycle_task_ids.get(target_id)) or f"producer_task:{target_id}"

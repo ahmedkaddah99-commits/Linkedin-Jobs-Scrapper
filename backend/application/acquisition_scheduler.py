@@ -1182,8 +1182,8 @@ class PhaseAAcquisitionScheduler:
                 and stop_reason == "pagination_complete"
             )
             credible_evidence = bool(fetched.get("credible_evidence"))
-            closure_safe = bool(complete_snapshot and stop_reason == "pagination_complete")
-            valid_snapshot = complete_snapshot and credible_evidence and closure_safe
+            valid_snapshot = complete_snapshot and credible_evidence
+            closure_safe = valid_snapshot and fetched.get("closure_safe") is True and not rejections
             collection = collection_metadata(
                 scope=scope,
                 capability=capability,

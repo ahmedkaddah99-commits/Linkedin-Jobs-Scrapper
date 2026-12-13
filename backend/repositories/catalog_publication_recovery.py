@@ -44,14 +44,18 @@ def publish_pending(store, *, batch_size, policy_version):
                 WHERE latest.canonical_job_id=j.canonical_job_id
                 ORDER BY latest.observed_at DESC,latest.observation_id DESC LIMIT 1)
             LEFT JOIN acquisition_publication_jobs a ON a.canonical_job_id=j.canonical_job_id AND a.publication_id=?
-            WHERE q.status='pending' ORDER BY q.canonical_job_id LIMIT ?
+            WHERE q.status='pending'
+            {"AND json_valid(v.payload_json) AND json_extract(v.payload_json,'$.employer_focus.scope_version')='verified_employers_germany_business_v1' AND (a.canonical_job_id IS NOT NULL OR j.lifecycle_state='closed' OR json_extract(v.payload_json,'$.listing_visibility') IN ('hidden','unverified') OR EXISTS(SELECT 1 FROM job_enrichment_queue eq WHERE eq.version_id=v.version_id AND eq.content_hash=v.content_hash AND eq.state='completed'))" if os.getenv('RUNR_EMPLOYER_FOCUS_ONLY') == '1' else ''}
+            ORDER BY (j.lifecycle_state='closed') DESC, q.canonical_job_id LIMIT ?
         """, (head.get('publication_id',''),max(1,min(500,int(batch_size)))))
     trace('prepare_complete')
     if not candidates:
         return {'processed':0,'published':0,'rejected':0,'publication_id':head.get('publication_id','')}
     candidates = [dict(r) for r in candidates]
-    active = [r for r in candidates if r['lifecycle_state']=='active' and not r['already_published']]
-    snapshot, rejections = store._publication_rows_with_completeness(active,policy=policy)
+    deferred = {r['canonical_job_id'] for r in candidates if r['lifecycle_state']=='unknown' and r['already_published']}
+    active = [r for r in candidates if r['lifecycle_state']=='active']
+    snapshot, rejections = store._publication_rows_with_completeness(active,policy=policy,
+        focus_intelligence=store._focus_publication_intelligence(active))
     accepted = {r['canonical_job_id'] for r in snapshot}
     reasons = {r['canonical_job_id']:[reason['code'] for reason in r['reasons']] for r in rejections}
     now = utc_now_iso()
@@ -78,29 +82,34 @@ def publish_pending(store, *, batch_size, policy_version):
         if matched != len(candidates):
             raise StalePublicationHeadError('Job changed during recovery preparation; retry its queued revision.')
         trace('fences_checked')
-        if snapshot:
+        if snapshot or head:
             if not head:
                 conn.execute("""INSERT INTO acquisition_publications(publication_id,cycle_id,status,snapshot_json,
                     published_at,valid_until,previous_publication_id,origin,created_by,scheduled_run_id,preflight_json,policy_version)
                     VALUES(?,?,'valid','[]',?,'','','system','catalog_recovery','','{}',?)""",
                     (publication_id,'recovery_'+uuid4().hex,now,policy.version))
                 conn.execute('INSERT INTO acquisition_publication_head(head_id,publication_id,updated_at) VALUES(1,?,?)',(publication_id,now))
+            # Replace every evaluated member atomically, including rejected edits and closures.
+            evaluated = json.dumps([r['canonical_job_id'] for r in candidates if r['canonical_job_id'] not in deferred])
+            conn.execute("""DELETE FROM acquisition_publication_jobs WHERE publication_id=?
+                AND canonical_job_id IN (SELECT value FROM json_each(?))""", (publication_id,evaluated))
             _insert_publication_jobs_batched(conn,publication_id=publication_id,canonical_job_ids=sorted(accepted))
             trace('membership_written')
-            # Append on the server. Do not download/re-upload the entire 36k-job
+            # Reconcile on the server. Do not download/re-upload the entire 36k-job
             # snapshot for each bounded batch. Old membership is preserved.
             conn.execute("""UPDATE acquisition_publications SET snapshot_json=(
                 SELECT json_group_array(json(value)) FROM (
                     SELECT value FROM json_each(acquisition_publications.snapshot_json)
+                    WHERE json_extract(value,'$.canonical_job_id') NOT IN (SELECT value FROM json_each(?))
                     UNION ALL SELECT value FROM json_each(?))),published_at=?
-                WHERE publication_id=?""",(json.dumps(snapshot,separators=(',',':')),now,publication_id))
+                WHERE publication_id=?""",(evaluated,json.dumps(snapshot,separators=(',',':')),now,publication_id))
             trace('snapshot_written')
             conn.execute('UPDATE acquisition_publication_head SET updated_at=? WHERE head_id=1 AND publication_id=?',(now,publication_id))
             conn.execute("""UPDATE acquisition_cycles SET jobs_published=(SELECT COUNT(*) FROM acquisition_publication_jobs WHERE publication_id=?),
                 updated_at=? WHERE cycle_id=(SELECT cycle_id FROM acquisition_publications WHERE publication_id=?)""",(publication_id,now,publication_id))
             store._record_publication_audit(conn,publication_id=publication_id,event_type='publication_recovered',
                 actor_user_id='catalog_recovery',previous_publication_id=head.get('publication_id',''),
-                payload={'added':len(snapshot),'policy_version':policy.version},created_at=now)
+                payload={'added':sum(r['canonical_job_id'] in accepted and not r['already_published'] for r in candidates),'reconciled':len(candidates),'policy_version':policy.version},created_at=now)
             trace('head_and_audit_written')
         if rejections:
             trace('gate_records_start')
@@ -109,7 +118,7 @@ def publish_pending(store, *, batch_size, policy_version):
         outcomes = []
         for r in candidates:
             key = r['canonical_job_id']
-            status = 'published' if key in accepted or r['already_published'] else ('inactive' if r['lifecycle_state']!='active' else 'rejected')
+            status = 'deferred' if key in deferred else 'published' if key in accepted else ('inactive' if r['lifecycle_state']!='active' else 'rejected')
             outcomes.append({'id':key,'revision':r['queue_revision'],'version':r['current_version_id'],
                              'status':status,'reasons':json.dumps(reasons.get(key,[]))})
         conn.execute("""WITH outcomes AS (SELECT value FROM json_each(?))
@@ -120,7 +129,7 @@ def publish_pending(store, *, batch_size, policy_version):
               policy_version=?,evaluated_at=?
             WHERE canonical_job_id IN (SELECT json_extract(value,'$.id') FROM outcomes)""",
             (json.dumps(outcomes),policy.version,now))
-        return {'processed':len(candidates),'published':len(snapshot),'rejected':len(active)-len(snapshot),
+        return {'processed':len(candidates),'published':sum(r['canonical_job_id'] in accepted and not r['already_published'] for r in candidates),'updated':sum(r['canonical_job_id'] in accepted and bool(r['already_published']) for r in candidates),'rejected':len(active)-len(snapshot),
                 'publication_id':publication_id if head or snapshot else ''}
 
     if os.getenv('RUNR_PUBLICATION_RECOVERY_HTTP_BATCH')=='1':
@@ -160,3 +169,60 @@ def publish_pending(store, *, batch_size, policy_version):
         trace('http_atomic_write_committed')
         return outcome
     return store._run_transaction(commit)
+
+def apply_availability(conn, result, *, expected_version, observed_at):
+    """Apply one exact check in the caller's transaction, fenced by version and event time."""
+    key = result['canonical_job_id']
+    if not conn.in_transaction:
+        conn.execute('BEGIN IMMEDIATE')
+    current = conn.execute("""SELECT j.lifecycle_state FROM canonical_jobs j
+        LEFT JOIN job_availability a ON a.canonical_job_id=j.canonical_job_id
+        WHERE j.canonical_job_id=? AND j.current_version_id=?
+        AND julianday(?)>COALESCE(julianday(j.last_verified_at),0)
+        AND julianday(?)>COALESCE(julianday(a.checked_at),0)""",
+        (key, expected_version, observed_at, observed_at)).fetchone()
+    if not current:
+        return False
+    state = result['state']
+    if state not in ('active', 'deleted', 'unverified'):
+        raise ValueError('unknown availability state')
+    conn.execute("""INSERT INTO job_availability(canonical_job_id,url,state,reason,checked_at,
+        last_success_at,missing_checks,evidence_json,was_published) VALUES(?,?,?,?,?,?,?,?,1)
+        ON CONFLICT(canonical_job_id) DO UPDATE SET url=excluded.url,state=excluded.state,
+        reason=excluded.reason,checked_at=excluded.checked_at,last_success_at=excluded.last_success_at,
+        missing_checks=excluded.missing_checks,evidence_json=excluded.evidence_json,was_published=1""",
+        (key, result['url'], state, result['reason'], observed_at, result.get('last_success_at'),
+         result['missing_checks'], json.dumps(result)))
+    if state == 'unverified':
+        return True
+    lifecycle = 'closed' if state == 'deleted' else 'active'
+    conn.execute("""UPDATE canonical_jobs SET lifecycle_state=?,last_verified_at=?,updated_at=?
+        WHERE canonical_job_id=?""", (lifecycle, observed_at, observed_at, key))
+    conn.execute("""UPDATE job_source_states SET lifecycle_state=?,last_checked_at=?,updated_at=?
+        WHERE canonical_job_id=? AND COALESCE(julianday(last_checked_at),0)<julianday(?)""",
+        (lifecycle, observed_at, observed_at, key, observed_at))
+    if lifecycle == 'active':
+        conn.execute("""UPDATE job_enrichment_queue SET state='pending',error_code='',next_attempt_at=''
+            WHERE version_id=? AND state='inactive' AND error_code='source_closed'""", (expected_version,))
+        return True
+    conn.execute("""UPDATE job_enrichment_queue SET state='inactive',lease_token='',lease_expires_at='',
+        error_code='source_closed',updated_at=? WHERE canonical_job_id=? AND state!='completed'""",
+        (observed_at, key))
+    removed = conn.execute("""DELETE FROM acquisition_publication_jobs WHERE canonical_job_id=?
+        AND publication_id=(SELECT publication_id FROM acquisition_publication_head WHERE head_id=1)""", (key,))
+    if removed.rowcount:
+        now = utc_now_iso()
+        conn.execute("""UPDATE acquisition_publications SET published_at=?, snapshot_json=(
+            SELECT json_group_array(json(value)) FROM json_each(acquisition_publications.snapshot_json)
+            WHERE json_extract(value,'$.canonical_job_id') IS NOT ?)
+            WHERE publication_id=(SELECT publication_id FROM acquisition_publication_head WHERE head_id=1)""",
+            (now, key))
+        conn.execute('UPDATE acquisition_publication_head SET updated_at=? WHERE head_id=1', (now,))
+        conn.execute("""UPDATE acquisition_cycles SET jobs_published=(
+            SELECT count(*) FROM acquisition_publication_jobs a JOIN acquisition_publication_head h
+            USING(publication_id) WHERE h.head_id=1), updated_at=?
+            WHERE cycle_id=(SELECT cycle_id FROM acquisition_publications p
+            JOIN acquisition_publication_head h USING(publication_id) WHERE h.head_id=1)""", (now,))
+    conn.execute("""UPDATE acquisition_publication_queue SET status='inactive',revision=revision+1,
+        reason_codes_json='["source_closed"]',evaluated_at=? WHERE canonical_job_id=?""", (observed_at,key))
+    return True

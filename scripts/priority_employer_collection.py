@@ -1,12 +1,12 @@
 """Persist successful employer sources and collect only the verified priority list."""
 from __future__ import annotations
-import argparse,csv,json,sqlite3,sys,hashlib,time,threading,subprocess,re,shutil
+import argparse,csv,json,sqlite3,sys,hashlib,time,subprocess,re,shutil
 from pathlib import Path
 from datetime import datetime,timedelta,timezone
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 from scripts import workbook_employer_dry_run as m
-from scripts.master_linkedin_jobs_catalog import load_webshare_proxies
+from backend.acquisition.employer_rounds import stage_import, drain_import, MAX_DELIVERY_BYTES
 from backend.acquisition.employer_focus import SCOPE_VERSION,review_title_candidate
 from scripts.repair_focus_application_links import recover_link
 from backend.acquisition.employer_rounds import next_batch, finish_member, summary
@@ -79,34 +79,37 @@ def main():
         from uuid import uuid4
         a.output = a.output / (datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')+'-'+uuid4().hex[:8])
         a.output.mkdir(parents=True,exist_ok=True)
+        def deliver(payload, observed):
+            subprocess.run([sys.executable,str(ROOT/'scripts/import_employer_focus.py'),
+                '--input','-','--observed-at',observed,'--db',str(a.db)],
+                input=payload,check=True,timeout=600)
+        drain_import(db, deliver)
         round_id,chosen=next_batch(db,a.limit)
         print(json.dumps({'event':'round_batch_started','round_id':round_id,'employers':len(chosen)}),flush=True)
         inventory={r['rank']:r for r in csv.DictReader(a.inventory.open(encoding='utf-8-sig'))}
-        pool=load_webshare_proxies();budget=[0];lock=threading.Lock();deadline=time.monotonic()+600
-        class Transport(m.Transport):
-            def request(self,url,**kw):
-                with lock:
-                    budget[0]+=1
-                    if budget[0]>500 or time.monotonic()>deadline:raise ValueError('priority_round_budget_exhausted')
-                proxy=pool[int(hashlib.sha256(url.encode()).hexdigest()[:8],16)%len(pool)].url
-                return super().request(url,proxies={'http':proxy,'https':proxy},**kw)
-        t=Transport(a.output)
+        t=m.Transport(a.output,webshare=True,max_attempts=500,seconds=600)
+        started = time.monotonic()
         # Fetch independent employers concurrently; catalog imports remain serial.
         executor=ThreadPoolExecutor(max_workers=3)
         prepared={source['source_key']:prepare_source(source,inventory) for source in chosen}
         futures={key:executor.submit(m.collect,row,t,a.output,probe=False,browser=False,exclude_blue_collar=True)
                  for key,row in prepared.items()}
         batch_failed = False
-        for source in chosen:
-            source_start=time.monotonic()
+        by_future={futures[source['source_key']]:source for source in chosen}
+        for future in as_completed(by_future):
+            source=by_future[future]
+            source_start=started
             row=prepared[source['source_key']]
             try:
-                result,jobs=futures[source['source_key']].result()
+                result,jobs=future.result()
             except Exception as exc:
                 batch_failed = True
-                finish_member(db,round_id,source['source_key'],outcome=type(exc).__name__,seconds=time.monotonic()-source_start,failed=True)
+                finish_member(db,round_id,source['source_key'],claim=source['claim'],outcome=type(exc).__name__,seconds=time.monotonic()-source_start,failed=True)
                 continue
             usable=[j for j in jobs if m.canonical(j.get('job_detail_url')) and len(m.plain(j.get('description','')))>=80]
+            # Previously admitted vacancies can be hidden even without a new description.
+            withdrawn=[j for j in jobs if 'is_listed' in j and j['is_listed'] is not True
+                       and m.canonical(j.get('job_detail_url')) and len(m.plain(j.get('description','')))<80]
             if not usable and result['status'] not in ('confirmed_complete','complete','partial','success','no_jobs','complete_zero_confirmed'):
                 batch_failed = True
             at=m.now()
@@ -117,33 +120,34 @@ def main():
                 due=m.now()
                 db.execute('UPDATE priority_employers SET last_attempt_at=?,next_due_at=?,failures=failures+1 WHERE source_key=?',(at,due,source['source_key']));db.commit()
             focused=[]
-            for job in usable:
+            for job in usable+withdrawn:
                 country=str(job.get('country') or '').strip().casefold();loc=str(job.get('location') or '')
                 germany=country in {'de','deu','germany','deutschland'} or (not country and re.search(r'\b(?:Germany|Deutschland)\b|(?:^|[,; ])DE(?:$|[,; ])',loc))
                 if not germany or not review_title_candidate(job['title']):continue
-                for page in dict.fromkeys((job.get('source_page'),job['job_detail_url'],job['job_detail_url'].rstrip('/')+'/')):
+                pages=() if 'is_listed' in job and job['is_listed'] is not True else (
+                    job.get('source_page'),job['job_detail_url'],job['job_detail_url'].rstrip('/')+'/')
+                for page in dict.fromkeys(pages):
                     candidate=recover_link({**job,'employer_focus':{'live_check':{'source_url':page}}},t.cache)
                     if candidate:
                         job={**job,'application_url':candidate['url'],'apply_url':candidate['url'],
                              'application_link_repair':{'source_url':page,'candidate':candidate}}
                         break
-                raw_path=a.output/job['raw_record_file'];raw=json.loads(raw_path.read_text(encoding='utf-8'))
+                raw_bytes=(a.output/job['raw_record_file']).read_bytes() if job.get('raw_record_file') else b'{}'
+                raw=json.loads(raw_bytes)
                 focused.append({**job,'country':'DE','url':job['job_detail_url'],'source_ats':job.get('source_platform') or 'career_site',
                     'source_raw_payload':raw,'source_company_name':job.get('legal_employer') or job['company_name'],
-                    'employer_focus':{'scope_version':SCOPE_VERSION,'registry_rank':job['rank'],'raw_record_sha256':hashlib.sha256(raw_path.read_bytes()).hexdigest(),'experience_decision':'deferred_to_validated_enrichment'}})
+                    'employer_focus':{'scope_version':SCOPE_VERSION,'registry_rank':job['rank'],'raw_record_sha256':hashlib.sha256(raw_bytes).hexdigest(),'experience_decision':'deferred_to_validated_enrichment'}})
             if focused:
-                batch=a.output/(row['rank']+'-focus.jsonl')
-                batch.write_text(''.join(json.dumps(j,ensure_ascii=False)+'\n' for j in focused),encoding='utf-8')
-                try:
-                    subprocess.run([sys.executable,str(ROOT/'scripts/import_employer_focus.py'),'--input',str(batch),'--db',str(a.db)],check=True)
-                except subprocess.CalledProcessError:
-                    batch_failed = True
-                    due=(datetime.now(timezone.utc)+timedelta(minutes=10)).isoformat()
-                    db.execute('UPDATE priority_employers SET next_due_at=?,failures=failures+1 WHERE source_key=?',(due,source['source_key']));db.commit()
-                    finish_member(db,round_id,source['source_key'],usable=len(usable),focused=len(focused),outcome='focus_import_failed',seconds=time.monotonic()-source_start,failed=True)
-                    print(json.dumps({'rank':row['rank'],'status':'focus_import_failed','retry_after':due}),flush=True)
-                    continue
-            finish_member(db,round_id,source['source_key'],usable=len(usable),focused=len(focused),outcome=result['status'],seconds=time.monotonic()-source_start,failed=result['status'] not in ('confirmed_complete','complete','partial','success','no_jobs','complete_zero_confirmed') and not usable)
+                payload=bytearray()
+                for job in focused:
+                    payload.extend(json.dumps(job,ensure_ascii=False).encode()+b'\n')
+                    if len(payload)>MAX_DELIVERY_BYTES:
+                        raise ValueError('focus_batch_exceeds_delivery_budget')
+                stage_import(db,round_id,source,payload,usable=len(usable),focused=len(focused),
+                             outcome=result['status'],duration=time.monotonic()-source_start)
+                drain_import(db,deliver)
+            else:
+                finish_member(db,round_id,source['source_key'],claim=source['claim'],usable=len(usable),focused=len(focused),outcome=result['status'],seconds=time.monotonic()-source_start,failed=result['status'] not in ('confirmed_complete','complete','partial','success','no_jobs','complete_zero_confirmed') and not usable)
             print(json.dumps({'round_id':round_id,'rank':row['rank'],'usable_source_jobs':len(usable),'focus_candidates':len(focused),'status':result['status']}),flush=True)
         executor.shutdown(wait=True)
         m.write_csv(a.output/'requests.csv',t.logs)

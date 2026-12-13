@@ -840,6 +840,8 @@ def stable_content_payload(job: Mapping[str, Any]) -> dict[str, Any]:
         # IDs are intentionally excluded; the stable host/channel is not.
         "source_channel": f"{_text(job.get('source_ats'))}|{_hostname(job.get('source_url') or job.get('url') or job.get('link'))}",
     }
+    from backend.acquisition.listing_visibility import listing_visibility
+    fields['listing_visibility'] = listing_visibility(job)
     return _stable_value(fields)
 
 

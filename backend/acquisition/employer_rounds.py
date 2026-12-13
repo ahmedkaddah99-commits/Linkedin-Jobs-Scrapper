@@ -1,6 +1,7 @@
 """Durable full-list collection rounds; source absence never closes vacancies."""
 from datetime import datetime, timedelta, timezone
 import json
+from uuid import uuid4
 
 
 def now():
@@ -18,16 +19,30 @@ def initialize(db):
         usable_jobs INTEGER NOT NULL DEFAULT 0, focus_jobs INTEGER NOT NULL DEFAULT 0,
         outcome TEXT NOT NULL DEFAULT '', duration_seconds REAL NOT NULL DEFAULT 0,
         PRIMARY KEY(round_id,source_key));
+      CREATE TABLE IF NOT EXISTS employer_outbox(
+        round_id INTEGER NOT NULL, source_key TEXT NOT NULL, observed_at TEXT NOT NULL,
+        payload BLOB NOT NULL, usable INTEGER NOT NULL, focused INTEGER NOT NULL,
+        outcome TEXT NOT NULL, duration REAL NOT NULL, PRIMARY KEY(round_id,source_key));
       CREATE TABLE IF NOT EXISTS employer_collection_totals(
         id INTEGER PRIMARY KEY CHECK(id=1), rounds_completed INTEGER NOT NULL DEFAULT 0);
       INSERT OR IGNORE INTO employer_collection_totals(id) VALUES(1);
     ''')
 
+    with db:
+        db.execute('BEGIN IMMEDIATE')
+        if 'claim' not in {r[1] for r in db.execute('PRAGMA table_info(employer_collection_round_members)')}:
+            db.execute("ALTER TABLE employer_collection_round_members ADD COLUMN claim TEXT NOT NULL DEFAULT ''")
+
 
 def next_batch(db, limit):
     """Caller holds the existing exclusive collector lock across the batch."""
     initialize(db)
+    if not 1 <= limit <= 20:
+        raise ValueError('batch must contain 1..20 employers')
     with db:
+        db.execute('BEGIN IMMEDIATE')
+        if db.execute('SELECT 1 FROM employer_outbox LIMIT 1').fetchone():
+            raise RuntimeError('pending_import_requires_replay')
         cutoff=(datetime.now(timezone.utc)-timedelta(days=7)).isoformat()
         old=[r[0] for r in db.execute('''SELECT round_id FROM employer_collection_rounds
             WHERE finished_at<? AND round_id NOT IN
@@ -46,17 +61,25 @@ def next_batch(db, limit):
             round_id = db.execute('INSERT INTO employer_collection_rounds(started_at,employers_total) VALUES(?,?)', (now(),len(sources))).lastrowid
             db.executemany('INSERT INTO employer_collection_round_members(round_id,source_key,source_json) VALUES(?,?,?)',
                            [(round_id,s['source_key'],json.dumps(dict(s))) for s in sources])
-        members = db.execute("SELECT source_key,source_json FROM employer_collection_round_members WHERE round_id=? AND state IN ('pending','running') ORDER BY source_key LIMIT ?", (round_id,limit)).fetchall()
-        db.executemany("UPDATE employer_collection_round_members SET state='running',started_at=? WHERE round_id=? AND source_key=?", [(now(),round_id,m[0]) for m in members])
-    return round_id, [json.loads(m[1]) for m in members]
+        members = db.execute("SELECT source_key,source_json FROM employer_collection_round_members WHERE round_id=? AND state IN ('pending','running') ORDER BY state='running',source_key LIMIT ?", (round_id,limit)).fetchall()
+        db.executemany("UPDATE employer_collection_round_members SET state='running',started_at=?,claim=? WHERE round_id=? AND source_key=?", [(now(),uuid4().hex,round_id,m[0]) for m in members])
+        claims = []
+        for m in members:
+            claim, started = db.execute(
+                "SELECT claim,started_at FROM employer_collection_round_members WHERE round_id=? AND source_key=?",
+                (round_id,m[0])).fetchone()
+            claims.append(dict(json.loads(m[1]), claim=claim, claim_started=started))
+    return round_id, claims
 
 
-def finish_member(db, round_id, source_key, *, usable=0, focused=0, outcome='', seconds=0, failed=False):
+def finish_member(db, round_id, source_key, *, claim, usable=0, focused=0, outcome='', seconds=0, failed=False):
     with db:
-        db.execute('''UPDATE employer_collection_round_members SET state=?,finished_at=?,
-          usable_jobs=?,focus_jobs=?,outcome=?,duration_seconds=? WHERE round_id=? AND source_key=?''',
-          ('failed' if failed else 'completed',now(),usable,focused,outcome,seconds,round_id,source_key))
-        pending = db.execute("SELECT count(*) FROM employer_collection_round_members WHERE round_id=? AND state IN ('pending','running')", (round_id,)).fetchone()[0]
+        changed = db.execute('''UPDATE employer_collection_round_members SET state=?,finished_at=?,
+          usable_jobs=?,focus_jobs=?,outcome=?,duration_seconds=? WHERE round_id=? AND source_key=? AND state='running' AND claim=?''',
+          ('failed' if failed else 'completed',now(),usable,focused,outcome,seconds,round_id,source_key,claim))
+        if not changed.rowcount:
+            raise RuntimeError("stale_employer_claim")
+        pending = db.execute("SELECT count(*) FROM employer_collection_round_members WHERE round_id=? AND state IN ('pending','running','delivering')", (round_id,)).fetchone()[0]
         if not pending:
             db.execute('UPDATE employer_collection_rounds SET finished_at=? WHERE round_id=? AND finished_at IS NULL',(now(),round_id))
 
@@ -72,3 +95,44 @@ def summary(db):
     result['usable_jobs'],result['focus_jobs'] = db.execute('SELECT COALESCE(sum(usable_jobs),0),COALESCE(sum(focus_jobs),0) FROM employer_collection_round_members WHERE round_id=?',(row['round_id'],)).fetchone()
     result['duration_seconds'] = (datetime.fromisoformat(row['finished_at'] or now())-datetime.fromisoformat(row['started_at'])).total_seconds()
     return result
+
+MAX_DELIVERY_BYTES = 16 * 1024 * 1024
+
+
+def stage_import(db, round_id, source, payload, *, usable, focused, outcome, duration):
+    """The exclusive collector flock also guards recovery of this single pending batch."""
+    if len(payload) > MAX_DELIVERY_BYTES or focused > 10000:
+        raise ValueError('focus_batch_exceeds_delivery_budget')
+    with db:
+        db.execute('BEGIN IMMEDIATE')
+        if db.execute('SELECT 1 FROM employer_outbox LIMIT 1').fetchone():
+            raise RuntimeError('pending_import_requires_replay')
+        changed = db.execute("""UPDATE employer_collection_round_members SET state='delivering'
+            WHERE round_id=? AND source_key=? AND state='running' AND claim=?""",
+            (round_id,source['source_key'],source['claim']))
+        if not changed.rowcount:
+            raise RuntimeError('stale_employer_claim')
+        db.execute('INSERT INTO employer_outbox VALUES (?,?,?,?,?,?,?,?)',
+            (round_id, source['source_key'], source['claim_started'], payload, usable, focused, outcome, duration))
+
+
+def drain_import(db, deliver):
+    """Retry the same logical event after a crash. Never ack an uncommitted import."""
+    initialize(db)
+    item = db.execute("""SELECT o.*,m.claim FROM employer_outbox o
+        JOIN employer_collection_round_members m USING(round_id,source_key)
+        WHERE m.state='delivering' LIMIT 1""").fetchone()
+    if not item:
+        return
+    if datetime.now(timezone.utc) - datetime.fromisoformat(item['observed_at']) > timedelta(hours=1):
+        print(json.dumps({'event':'overdue_import','bytes':len(item['payload'])}),flush=True)
+    deliver(item['payload'], item['observed_at'])
+    with db:
+        key = (item['round_id'], item['source_key'])
+        changed = db.execute("""UPDATE employer_collection_round_members SET state='running'
+            WHERE round_id=? AND source_key=? AND state='delivering' AND claim=?""", (*key,item['claim']))
+        if not changed.rowcount:
+            raise RuntimeError('stale_employer_claim')
+        db.execute('DELETE FROM employer_outbox WHERE round_id=? AND source_key=?',key)
+        finish_member(db,*key,claim=item['claim'],usable=item['usable'],focused=item['focused'],
+                      outcome=item['outcome'],seconds=item['duration'])

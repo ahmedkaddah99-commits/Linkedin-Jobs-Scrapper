@@ -77,6 +77,8 @@ def _catalog_storage_payloads(job: Mapping[str, Any], raw_job: Mapping[str, Any]
     reference = archive_catalog_evidence(job, raw_job, storage=storage)
     payload = compact_catalog_payload(job, storage_evidence_key=reference['storage_evidence_key'])
     payload.update(reference)
+    from backend.acquisition.listing_visibility import listing_visibility
+    payload['listing_visibility'] = listing_visibility(job, raw_job)
     payload['catalog_storage_version'] = 1
     raw = {**reference, 'catalog_storage_version': 1}
     if isinstance(job.get('application_destination'), Mapping):
@@ -361,6 +363,9 @@ def _snapshot_comparison_key(item: Mapping[str, Any]) -> str:
 
 
 _PUBLICATION_PAYLOAD_FIELDS = (
+    "listing_visibility",
+    "employer_focus",
+    "country",
     "application_destination",
     "easy_apply_status",
     "easyApply",
@@ -390,13 +395,13 @@ _PUBLICATION_PAYLOAD_FIELDS = (
     "closedAt",
 )
 _PUBLICATION_PAYLOAD_MAPPINGS = frozenset(
-    {"application_destination", "source_timestamps", "normalized_source_metadata"}
+    {"application_destination", "source_timestamps", "normalized_source_metadata", "employer_focus"}
 )
 
 
 def _publication_payload_sql(alias: str = 'v') -> str:
     fields=tuple(dict.fromkeys((*_PUBLICATION_PAYLOAD_FIELDS,'job_title','extraction_method','format',
-        'source_provider','source_ats','source_job_url','job_detail_url','apply_url_canonical')))
+        'source_provider','source_ats','source_platform','source_job_url','job_detail_url','apply_url_canonical','listing_visibility')))
     pairs=','.join(f"'{key}',json_extract({alias}.payload_json,'$.{key}')" for key in fields)
     return f"json_object({pairs},'source_raw_payload',json_object('format',json_extract({alias}.payload_json,'$.source_raw_payload.format')))"
 
@@ -1645,7 +1650,8 @@ class SqliteAcquisitionStore(_SqliteStore):
             complete_snapshot = bool(snapshot.get("complete_snapshot"))
             valid_snapshot = bool(snapshot.get("valid_snapshot"))
             closure_safe = bool(
-                snapshot.get("closure_safe", complete_snapshot and valid_snapshot)
+                snapshot.get("closure_safe") is True and snapshot.get("complete_snapshot") is True
+                and snapshot.get("valid_snapshot") is True
             )
             supplied_snapshot_ids = snapshot.get("snapshot_external_ids")
             jobs = [dict(job) for job in snapshot.get("jobs") or ()]
@@ -2379,7 +2385,7 @@ class SqliteAcquisitionStore(_SqliteStore):
                    resolved_canonical_job_id, external_job_id, 'active', 0,
                    grace_attempts, observed_at, observed_at, cycle_id, observed_at
             FROM acquisition_ingest_staging
-            WHERE batch_id=? AND projection_action!='replay'
+            WHERE batch_id=? AND projection_action NOT IN ('replay','stale')
             """,
             (batch_id,),
         )
@@ -2412,7 +2418,7 @@ class SqliteAcquisitionStore(_SqliteStore):
             ) AND EXISTS (SELECT 1 FROM acquisition_ingest_staging s
                           WHERE s.batch_id=? AND s.target_id=state.target_id
                             AND s.external_job_id=state.external_job_id
-                            AND s.projection_action!='replay'
+                            AND s.projection_action NOT IN ('replay','stale')
                             AND s.observed_at>state.last_checked_at)
             """,
             (batch_id,) * 8,
@@ -2501,12 +2507,17 @@ class SqliteAcquisitionStore(_SqliteStore):
             """
             UPDATE canonical_jobs AS j
             SET current_version_id=(SELECT v.version_id FROM job_posting_versions v
-                                    WHERE v.canonical_job_id=j.canonical_job_id
-                                    ORDER BY v.version_number DESC LIMIT 1)
+                                    LEFT JOIN acquisition_version_quality q ON q.version_id=v.version_id
+                                    JOIN acquisition_ingest_staging latest
+                                      ON latest.resolved_canonical_job_id=v.canonical_job_id
+                                     AND COALESCE(NULLIF(q.stable_content_hash,''),v.content_hash)=latest.content_hash
+                                    WHERE v.canonical_job_id=j.canonical_job_id AND latest.batch_id=?
+                                      AND latest.projection_action IN ('new','update','unchanged')
+                                    ORDER BY latest.observed_at DESC,latest.row_number DESC,v.version_number DESC LIMIT 1)
             WHERE j.canonical_job_id IN (SELECT s.resolved_canonical_job_id FROM acquisition_ingest_staging s
-                          WHERE s.batch_id=? AND s.projection_action IN ('new','update'))
+                          WHERE s.batch_id=? AND s.projection_action IN ('new','update','unchanged'))
             """,
-            (batch_id,),
+            (batch_id,batch_id),
         )
         connection.execute(
             """
@@ -2863,9 +2874,7 @@ class SqliteAcquisitionStore(_SqliteStore):
             )
         job_rows = [dict(job) for job in jobs]
         closure_permitted = (
-            bool(complete_snapshot and valid_snapshot)
-            if closure_safe is None
-            else bool(closure_safe)
+            closure_safe is True and complete_snapshot is True and valid_snapshot is True
         )
 
         # Keep remote libSQL projection transactions bounded. Intermediate
@@ -3814,12 +3823,31 @@ class SqliteAcquisitionStore(_SqliteStore):
                 values,
             )
 
+    def _focus_publication_intelligence(self, candidate_rows):
+        from backend.acquisition.employer_focus import is_focus, payload_for
+        rows = [_dict_row(row) if hasattr(row, 'keys') else dict(row) for row in candidate_rows]
+        # Focus readiness plus the owner's global mandatory-experience ceiling.
+        versions = [str(row.get('current_version_id') or '') for row in rows if row.get('current_version_id')]
+        if not versions:
+            return {}
+        with self._connect() as connection:
+            intelligence = self._fetch_read_rows(connection, '''SELECT v.version_id,v.content_hash,
+                f.content_hash AS filters_hash,d.content_hash AS description_hash,
+                f.filters_json,q.state AS enrichment_state,d.summary_json
+                FROM job_posting_versions v
+                LEFT JOIN job_filter_intelligence f ON f.version_id=v.version_id
+                LEFT JOIN job_description_intelligence d ON d.version_id=v.version_id
+                LEFT JOIN job_enrichment_queue q ON q.version_id=v.version_id
+                WHERE v.version_id IN (SELECT value FROM json_each(?))''', (json.dumps(versions),))
+            return {str(r['version_id']): dict(r) for r in intelligence}
+
     @staticmethod
     def _publication_rows_with_completeness(
         candidate_rows: Iterable[Mapping[str, Any]],
         *,
         policy,
         validate_completeness: bool = True,
+        focus_intelligence: Mapping[str, Any] | None = None,
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """Return the thin snapshot and durable rejection details.
 
@@ -3833,9 +3861,49 @@ class SqliteAcquisitionStore(_SqliteStore):
         excluded = excluded_company_ids()
         from backend.acquisition.title_collar import classify_title
         from backend.acquisition.job_role_policy import title_matches, exceeds_experience_limit
+        from backend.acquisition.employer_focus import is_focus, payload_for, scope_reason, publication_reason
+        candidate_rows = [_dict_row(row) if hasattr(row, 'keys') else dict(row) for row in candidate_rows]
+        focus_intelligence = focus_intelligence or {}
         for raw_row in candidate_rows:
             row = _dict_row(raw_row) if hasattr(raw_row, "keys") else dict(raw_row)
-            if not title_matches(row.get("title")) or exceeds_experience_limit(row.get("version_description")):
+            from backend.acquisition.listing_visibility import publication_visibility_reason
+            visibility_reason = publication_visibility_reason(payload_for(row))
+            if visibility_reason:
+                rejected.append({'canonical_job_id':str(row.get('canonical_job_id') or ''),
+                    'external_job_id':str(row.get('source_job_id') or ''), 'title':str(row.get('title') or ''),
+                    'target_id':str(row.get('source_target_id') or 'publication'), 'task_id':'publication',
+                    'status':'rejected', 'reasons':[{'code':visibility_reason,'fields':['is_listed']}]})
+                continue
+            focus = is_focus(payload_for(row))
+            saved = focus_intelligence.get(str(row.get('current_version_id') or ''), {})
+            filters = _decode(saved.get('filters_json'), {})
+            from backend.repositories.catalog_experience_ceiling import over_limit,REASON
+            if saved.get('filters_hash') == saved.get('content_hash') and over_limit(filters):
+                rejected.append({'canonical_job_id':str(row.get('canonical_job_id') or ''),
+                    'external_job_id':str(row.get('source_job_id') or ''),'title':str(row.get('title') or ''),
+                    'target_id':'publication','task_id':'publication','status':'rejected',
+                    'reasons':[{'code':REASON,'fields':['required_experience_years']}]})
+                continue
+            if focus:
+                reason = scope_reason(row)
+                saved = focus_intelligence.get(str(row.get('current_version_id') or ''), {})
+                filters = _decode(saved.get('filters_json'), {})
+                if not reason:
+                    summary = _decode(saved.get('summary_json'), {})
+                    reason = publication_reason(filters,
+                        filters_hash=str(saved.get('filters_hash') or ''),
+                        description_hash=str(saved.get('description_hash') or ''),
+                        content_hash=str(saved.get('content_hash') or ''),
+                        description_ready=(saved.get('enrichment_state') == 'completed'
+                                           and isinstance(summary, Mapping) and bool(summary)
+                                           and summary.get('output_language') == 'en'))
+                if reason:
+                    rejected.append({'canonical_job_id': str(row.get('canonical_job_id') or ''),
+                        'external_job_id': str(row.get('source_job_id') or ''), 'title': str(row.get('title') or ''),
+                        'target_id': 'publication', 'task_id': 'publication',
+                        'reasons': [{'code': reason, 'fields': ['employer_focus']}], 'status': 'rejected'})
+                    continue
+            if not focus and (not title_matches(row.get("title")) or exceeds_experience_limit(row.get("version_description"))):
                 rejected.append({"canonical_job_id": str(row.get("canonical_job_id") or ""), "external_job_id": str(row.get("source_job_id") or ""), "title": str(row.get("title") or ""), "target_id": "publication", "task_id": "publication", "reasons": [{"code": "owner_role_policy_excluded", "fields": ["title"]}], "status": "rejected"})
                 continue
             if classify_title(row.get("title")) == "blue":
@@ -4094,6 +4162,7 @@ class SqliteAcquisitionStore(_SqliteStore):
             page_snapshot, page_rejected = self._publication_rows_with_completeness(
                 candidate_rows,
                 policy=policy,
+                focus_intelligence=self._focus_publication_intelligence(candidate_rows),
             )
             snapshot.extend(page_snapshot)
             rejected_rows.extend(page_rejected)
@@ -4572,6 +4641,7 @@ class SqliteAcquisitionStore(_SqliteStore):
                     candidate_rows,
                     policy=policy,
                     validate_completeness=validate_completeness,
+                    focus_intelligence=self._focus_publication_intelligence(candidate_rows),
                 )
                 snapshot.extend(page_snapshot)
                 if not dry_run:
@@ -4755,6 +4825,7 @@ class SqliteAcquisitionStore(_SqliteStore):
                 candidate_rows,
                 policy=policy,
                 validate_completeness=False,
+                focus_intelligence=self._focus_publication_intelligence(candidate_rows),
             )
             self._persist_publication_rejections(connection, cycle_id=cycle_id, rejected_rows=rejected_rows)
             previous = connection.execute(
