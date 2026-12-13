@@ -104,3 +104,28 @@ def publication_reason(filters: Mapping | None, *, filters_hash: str = '',
     if type(years) in (int, float) and years > 2:
         return 'employer_focus_required_experience_over_two'
     return ''
+
+
+def source_publication_reason(row: Mapping, saved: Mapping, filters: Mapping) -> str:
+    """Only for the verified-employer publisher when AI output is optional.
+
+    A source record can stand on its own. Never store guessed AI attributes
+    or promote a classification for an older version.
+    """
+    from backend.acquisition.job_role_policy import title_matches, exceeds_experience_limit
+    current = filters if saved.get('content_hash') and saved.get('filters_hash') == saved['content_hash'] else {}
+    if current.get('employment_type') in {'internship','working_student','apprenticeship'}:
+        return 'employer_focus_contract_excluded'
+    if current.get('collar') == 'blue':
+        return 'owner_blue_collar_job'
+    if current.get('roles') and current.get('collar') == 'white':
+        if not business_classification_confirmed(current):
+            return 'employer_focus_business_classification_unconfirmed'
+    elif not title_matches(row.get('title')):
+        return 'owner_role_policy_excluded'
+    description = str(row.get('version_description') or '')
+    if len(description.strip()) < 80:
+        return 'source_incomplete'
+    if exceeds_experience_limit(description):
+        return 'employer_focus_required_experience_over_two'
+    return ''

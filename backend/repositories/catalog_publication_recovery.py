@@ -26,6 +26,11 @@ def publish_pending(store, *, batch_size, policy_version):
             actual = store._fetch_read_rows(conn,'SELECT policy_version FROM acquisition_publications WHERE publication_id=?',(head['publication_id'],))[0]['policy_version']
             if actual != policy.version:
                 raise ValueError('Recovery policy must match the current publication policy.')
+        scope = ''
+        if os.getenv('RUNR_EMPLOYER_FOCUS_ONLY') == '1':
+            scope = "AND json_valid(v.payload_json) AND json_extract(v.payload_json,'$.employer_focus.scope_version')='verified_employers_germany_business_v1'"
+            if os.getenv('RUNR_SOURCE_PUBLICATION') != '1':
+                scope += " AND (a.canonical_job_id IS NOT NULL OR j.lifecycle_state='closed' OR json_extract(v.payload_json,'$.listing_visibility') IN ('hidden','unverified') OR EXISTS(SELECT 1 FROM job_enrichment_queue eq WHERE eq.version_id=v.version_id AND eq.content_hash=v.content_hash AND eq.state='completed'))"
         candidates = store._fetch_read_rows(conn, f"""
             SELECT q.revision AS queue_revision,q.version_id AS queue_version,j.*,
                    c.canonical_name AS company,COALESCE(v.description,'') AS version_description,
@@ -45,7 +50,7 @@ def publish_pending(store, *, batch_size, policy_version):
                 ORDER BY latest.observed_at DESC,latest.observation_id DESC LIMIT 1)
             LEFT JOIN acquisition_publication_jobs a ON a.canonical_job_id=j.canonical_job_id AND a.publication_id=?
             WHERE q.status='pending'
-            {"AND json_valid(v.payload_json) AND json_extract(v.payload_json,'$.employer_focus.scope_version')='verified_employers_germany_business_v1' AND (a.canonical_job_id IS NOT NULL OR j.lifecycle_state='closed' OR json_extract(v.payload_json,'$.listing_visibility') IN ('hidden','unverified') OR EXISTS(SELECT 1 FROM job_enrichment_queue eq WHERE eq.version_id=v.version_id AND eq.content_hash=v.content_hash AND eq.state='completed'))" if os.getenv('RUNR_EMPLOYER_FOCUS_ONLY') == '1' else ''}
+            {scope}
             ORDER BY (j.lifecycle_state='closed') DESC, q.canonical_job_id LIMIT ?
         """, (head.get('publication_id',''),max(1,min(500,int(batch_size)))))
     trace('prepare_complete')

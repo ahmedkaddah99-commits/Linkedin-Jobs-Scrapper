@@ -3862,6 +3862,10 @@ class SqliteAcquisitionStore(_SqliteStore):
                         description_ready=(saved.get('enrichment_state') == 'completed'
                                            and isinstance(summary, Mapping) and bool(summary)
                                            and summary.get('output_language') == 'en'))
+                if (reason in ('employer_focus_enrichment_pending', 'employer_focus_language_review_required')
+                        and os.getenv('RUNR_SOURCE_PUBLICATION') == '1'):
+                    from backend.acquisition.employer_focus import source_publication_reason
+                    reason = source_publication_reason(row, saved, filters)
                 if reason:
                     rejected.append({'canonical_job_id': str(row.get('canonical_job_id') or ''),
                         'external_job_id': str(row.get('source_job_id') or ''), 'title': str(row.get('title') or ''),

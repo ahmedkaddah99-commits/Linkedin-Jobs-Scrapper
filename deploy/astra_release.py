@@ -36,7 +36,7 @@ def replace(path,text):
     temp.write_text(text)
     temp.replace(path)
 
-def stage(role):
+def stage(role, overlay=None):
     old=base/sources[role]
     dest=paths[role]
     if dest.exists():raise RuntimeError('release exists '+role)
@@ -63,12 +63,15 @@ def stage(role):
             files=[f for f in files if not f.startswith(('backend/api/','backend/profiles/'))]
         files+=['deploy/astra_migrate.py']
     hashes={}
-    for f in files:
+    for f in (overlay if overlay is not None else files):
         p=dest/f
         assert p.parent.resolve().is_relative_to(dest)
         p.parent.mkdir(parents=True,exist_ok=True)
         p.unlink(missing_ok=True)
-        shutil.copyfile(root/f,p)
+        if overlay is None:
+            shutil.copyfile(root/f,p)
+        else:
+            p.write_bytes(overlay[f])
         p.chmod(0o644)
         hashes[f]=digest(p)
     replace(dest/'storage-policy-overlay.json',json.dumps(dict(base_release=str(old),commit=sha,files=hashes)))
@@ -167,7 +170,59 @@ def activate():
         rollback()
         raise
 
-if action=='stage':
+def browse_release():
+    from astra_browse_overlay import overlay
+    sources.update(api='astra-api-f93a7ba4ecda',web='astra-web-fff855b62d2e')
+    src=base/sources['api']
+    dest=paths['api']
+    old=base/sources['web']
+    new=paths['web']
+    conf=Path('/etc/systemd/system/runr-api-candidate.service.d')/('z'*97+'-astra.conf')
+    if action=='browse-stage':
+        changes=overlay(src,old)
+        stage('api',{f:b for f,b in changes.items() if f.startswith('backend/')})
+        stage('web',{f:b for f,b in changes.items() if f.startswith('frontend/')})
+        assert any('Browse all jobs' in f.read_text() for f in (new/'frontend/dist/assets').glob('*.js'))
+        return
+    def reload_api(expected):
+        run('systemctl','daemon-reload')
+        run('systemctl','restart','runr-api-candidate')
+        health()
+        pid=read('systemctl','show','runr-api-candidate','-p','MainPID','--value')
+        assert Path('/proc',pid,'cwd').resolve()==expected
+        with urllib.request.urlopen('http://127.0.0.1:18000/health/ready',timeout=5) as res:
+            assert res.status==200
+    def switch(before,after):
+        text=nginx.read_text()
+        assert str(before) in text and str(after) not in text
+        replace(nginx,text.replace(str(before),str(after)))
+        run('nginx','-t')
+        run('systemctl','reload','nginx')
+    if action=='browse-rollback':
+        assert str(dest) in conf.read_text()
+        switch(new,old)
+        conf.unlink()
+        reload_api(src)
+        return
+    assert action=='browse-activate' and not conf.exists()
+    assert read('systemctl','show','runr-api-candidate','-p','WorkingDirectory','--value')==str(src)
+    assert str(old) in nginx.read_text()
+    assert json.loads((new/'frontend/dist/runr-release.json').read_text())['commit']==sha
+    for f,b in overlay(src,old).items():
+        assert ((new if f.startswith('frontend/') else dest)/f).read_bytes()==b
+    replace(dest/'astra-patch.env',f'RUNR_RELEASE_COMMIT={sha}\nRENDER_GIT_COMMIT={sha}\n')
+    replace(conf,f'[Service]\nWorkingDirectory={dest}\nEnvironmentFile={dest}/astra-patch.env\nExecStart=\nExecStart={dest}/deploy/start.sh api\n')
+    try:
+        reload_api(dest)
+        switch(old,new)
+    except BaseException:
+        if str(new) in nginx.read_text():switch(new,old)
+        conf.unlink()
+        reload_api(src)
+        raise
+
+if action.startswith('browse-'):browse_release()
+elif action=='stage':
     for role in sources:stage(role)
 elif action=='check':migrate('check')
 elif action=='activate':activate()

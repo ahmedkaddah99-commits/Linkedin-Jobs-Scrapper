@@ -245,6 +245,8 @@ def _handle_report_without_job(context: ApiRouteContext) -> bool | None:
 def _send_feed(context: ApiRouteContext) -> bool:
     user_id = _identity_user_id(context)
     filters = _filters_from_query(context.query)
+    if _bool_query(context.query, 'browse_all', False):
+        filters['_browse_all'] = True
     context.send_json(
         context.application.get_personalized_jobs(
             user_id,

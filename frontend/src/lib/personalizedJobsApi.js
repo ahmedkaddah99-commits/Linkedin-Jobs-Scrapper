@@ -177,6 +177,7 @@ export function buildPersonalizedJobsQuery(filters = {}, { cursor = "", includeH
     if (Array.isArray(value)) value.forEach((item) => { if (text(item)) params.append(key, text(item)); });
     else if (text(value)) params.set(key, text(value));
   });
+  if (filters.browseAll && !hasSelectedJobFunction(filters) && !filters.companyId) params.set("browse_all", "true");
   if (cursor) params.set("cursor", cursor);
   params.set("limit", String(Math.max(1, Math.min(100, Number(limit) || 25))));
   if (view) params.set("view", text(view));

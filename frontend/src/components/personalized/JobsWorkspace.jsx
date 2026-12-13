@@ -310,7 +310,8 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
   const routeJobId = initialJobId || searchParams.get("job") || "";
   const isMobile = useIsMobile();
   const [filters, setFilters] = useState(() => location.state?.jobFilters || INITIAL_PERSONALIZED_JOB_FILTERS);
-  const canSearch = external || hasSelectedJobFunction(filters) || Boolean(filters.companyId);
+  const browsingAll = Boolean(filters.browseAll && !hasSelectedJobFunction(filters) && !filters.companyId);
+  const canSearch = external || browsingAll || hasSelectedJobFunction(filters) || Boolean(filters.companyId);
   const jobsPath = external ? "/external-jobs" : "/jobs";
   const [feed, setFeed] = useState(null);
   const [detailJob, setDetailJob] = useState(null);
@@ -811,6 +812,15 @@ export default function JobsWorkspace({ initialJobId = "", external = false }) {
     </section>
     </>}
     {!external && canSearch ? <CatalogStateBanner error={feedError} feed={feed} loading={loading} /> : null}
+    {!external && !routeJobId ? <aside className="jobs-feedback" aria-label="Job summaries">
+      <Icon>info</Icon>
+      <span>Some jobs have no AI summary yet while we improve enrichment. The employer's full description is available.</span>
+      {!browsingAll ? <button className="jobs-text-link" type="button" onClick={() => {
+        filtersTouchedRef.current = true;
+        loadMoreAbortRef.current?.abort();
+        setFilters({ ...INITIAL_PERSONALIZED_JOB_FILTERS, browseAll: true });
+      }}>Browse all jobs</button> : null}
+    </aside> : null}
     {canSearch && feedError && !feed ? <div className="jobs-feedback" role="alert"><Icon>cloud_off</Icon><span>Jobs are temporarily unavailable. Runr could not read the published catalog.</span><button className="jobs-outline-button" onClick={retryFeed} type="button">Retry</button></div> : null}
     {feedback ? <div className="jobs-feedback" role="status"><Icon>check_circle</Icon>{feedback}<button aria-label="Dismiss" onClick={() => setFeedback("")} type="button"><Icon>close</Icon></button></div> : null}
     <div className={`jobs-content-layout ${routeJobId ? "jobs-content-layout--detail" : ""}`}>

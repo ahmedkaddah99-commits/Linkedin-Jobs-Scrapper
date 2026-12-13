@@ -1,4 +1,4 @@
-"""Publish only version-matched, enriched focus jobs through the existing gate."""
+"""Publish eligible focus jobs with or without AI summaries through the existing gate."""
 import argparse,os,json,sys,time
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -8,6 +8,7 @@ from backend.repositories.catalog_student_scope import enforce as enforce_studen
 def main():
     p=argparse.ArgumentParser();p.add_argument('--db',type=Path,required=True);p.add_argument('--max-batches',type=int,default=20);a=p.parse_args()
     os.environ['RUNR_EMPLOYER_FOCUS_ONLY']='1'
+    os.environ['RUNR_SOURCE_PUBLICATION']='1'
     store=SqliteAcquisitionStore(a.db,initialize=False)
     students=enforce_students(store,apply=True)
     if students['removed']:print(json.dumps({'student_scope':students}),flush=True)

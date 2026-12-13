@@ -1363,7 +1363,9 @@ class PersonalizedJobsService:
     ) -> dict[str, Any]:
         self._assert_catalog_access(user_id)
         limit = max(1, min(100, int(limit)))
-        explicit_filters = normalize_filters(filters)
+        request_filters = dict(filters or {})
+        browse_all = request_filters.pop('_browse_all', False) is True
+        explicit_filters = normalize_filters(request_filters)
         preferences_record = self.get_preferences(user_id)
         preferences = preferences_record.get("preferences") if preferences_record else None
         saved = self.get_saved_search(user_id)
@@ -1376,6 +1378,10 @@ class PersonalizedJobsService:
         if not explicit_filters and saved and isinstance(saved.get("filters"), Mapping):
             effective_filters.update(normalize_filters(saved["filters"]))
         effective_filters.update(explicit_filters)
+        if browse_all:
+            # Explicit browsing ignores saved defaults without changing them.
+            effective_filters = explicit_filters
+            require_role_selection = False
         if require_role_selection and not effective_filters.get('role') and not effective_filters.get('company_id'):
             return {
                 'jobs': [], 'total': None, 'next_cursor': None,
