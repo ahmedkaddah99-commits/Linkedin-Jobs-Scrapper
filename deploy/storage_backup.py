@@ -23,6 +23,13 @@ def atomic(path, value):
     temporary.write_text(json.dumps(value,indent=2));temporary.replace(path)
 
 
+def next_daily_slot(created_at, now):
+    # Match the persistent 03:30 UTC timer. A late catch-up must not
+    # consume the following day. Never create two copies in one slot.
+    start = 3 * 3600 + 30 * 60
+    return (now-start)//86400 > (created_at-start)//86400
+
+
 def create(root, database):
     latest=root/'latest.json'
     generations=sorted(p for p in root.glob('20*') if p.is_dir())
@@ -44,7 +51,7 @@ def create(root, database):
         for old in generations[:-2]:
             shutil.rmtree(old)
         # The receiver can only request latest. Never advance past a missed ACK.
-        if not (newest/'offhost-verified.json').exists() or time.time()-existing['created_at']<20*3600:
+        if not (newest/'offhost-verified.json').exists() or not next_daily_slot(existing['created_at'], time.time()):
             return existing
     elif latest.exists():
         raise RuntimeError('missing backup generation')

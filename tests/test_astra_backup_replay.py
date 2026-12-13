@@ -69,3 +69,12 @@ def test_partial_evidence_replay_and_bit_rot(tmp_path):
                 pull()
             path.write_bytes(data)
         assert calls==['transfer','ack','ack']
+
+
+def test_late_catch_up_does_not_skip_next_daily_timer():
+    noon = 12 * 3600 + 30 * 60
+    scheduled = 86400 + 3 * 3600 + 30 * 60
+    assert not server.next_daily_slot(noon, scheduled - 1)
+    assert server.next_daily_slot(noon, scheduled)
+    assert not server.next_daily_slot(scheduled, scheduled + 23 * 3600)
+    assert server.next_daily_slot(scheduled, scheduled + 86400)
