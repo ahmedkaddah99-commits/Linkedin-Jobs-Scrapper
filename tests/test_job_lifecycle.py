@@ -39,3 +39,18 @@ def test_retention_is_bounded_and_preserves_canonical_history(tmp_path):
         assert db.execute('SELECT count(*) FROM canonical_jobs').fetchone()[0] == 2
         assert db.execute('SELECT canonical_job_id FROM acquisition_publication_jobs').fetchall() == [('young',)]
         assert 'old' not in db.execute('SELECT snapshot_json FROM acquisition_publications').fetchone()[0]
+
+
+def test_expiry_does_not_overwrite_confirmed_closure(tmp_path):
+    import sqlite3
+    from backend.repositories.sqlite_acquisition import SqliteAcquisitionStore
+    from backend.acquisition.job_lifecycle import maintain_job_lifecycle
+    path = tmp_path / 'catalog.db'
+    SqliteAcquisitionStore(path)
+    with sqlite3.connect(path) as db:
+        db.execute("""INSERT INTO canonical_jobs(canonical_job_id,company_id,identity_key,title,first_seen_at,
+            last_seen_at,created_at,updated_at,lifecycle_state,closed_at)
+            VALUES('old','co','old','job','2026-08-01','2026-08-01','2026-08-01','2026-09-01','closed','2026-09-01')""")
+    assert maintain_job_lifecycle(path,now=NOW,apply=True)['expired_jobs']==0
+    with sqlite3.connect(path) as db:
+        assert db.execute('SELECT lifecycle_state,closed_at FROM canonical_jobs').fetchone()==('closed','2026-09-01')

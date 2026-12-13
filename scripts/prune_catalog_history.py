@@ -104,7 +104,7 @@ def main():
         raise ValueError('History checkpoint belongs to another database')
     state['database_identity'] = identity
     db = HttpMaintenanceConnection(timeout=30) if os.environ.get('TURSO_DATABASE_URL') else connect_database(ROOT / 'data' / 'backend.sqlite3')
-    cutoff = (datetime.now(timezone.utc)-timedelta(days=7)).isoformat()
+    cutoff = (datetime.now(timezone.utc)-timedelta(hours=24)).isoformat()
     result = dict(apply=args.apply, batches=0, deleted_memberships=0,
                   deleted_publications=0, deleted_rejections=0, logical_bytes_removed=0)
     if not args.apply:
@@ -133,7 +133,7 @@ def main():
         temporary.write_text(json.dumps(state), encoding='utf-8')
         temporary.chmod(0o600)
         temporary.replace(args.checkpoint)
-        print(json.dumps({'phase':phase, **changed}), flush=True)
+        if result['batches']<=3:print(json.dumps({'phase':phase, **changed}), flush=True)
         if not any(changed[key] for key in ('deleted_memberships','deleted_publications','deleted_rejections')):
             if phase == 'publications' and not state.get('membership_scan_complete',False):
                 continue

@@ -54,7 +54,7 @@ def maintain_job_lifecycle(db_path, *, apply=False, batch_size=100, max_batches=
                     j.created_at, v.payload_json,j.title,f.filters_json FROM canonical_jobs j
                     LEFT JOIN job_posting_versions v ON v.version_id=j.current_version_id
                     LEFT JOIN job_filter_intelligence f ON f.version_id=v.version_id AND f.content_hash=v.content_hash
-                    WHERE j.rowid>? ORDER BY j.rowid LIMIT ?''', (cursor,batch_size)).fetchall()
+                    WHERE j.rowid>? AND j.lifecycle_state NOT IN ('closed','expired') ORDER BY j.rowid LIMIT ?''', (cursor,batch_size)).fetchall()
                 selected = []
                 for row in rows:
                     try:
