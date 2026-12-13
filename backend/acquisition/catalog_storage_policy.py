@@ -137,12 +137,12 @@ def referenced_evidence(db):
     for (table,) in tables:
         for column in db.execute(f'PRAGMA table_info("{table}")').fetchall():
             name = column[1]
-            if not name.endswith('_json'):
+            if not name.endswith('_json') and (table,name)!=('application_job_snapshots','details'):
                 continue
             sql = f'''SELECT DISTINCT tree.value FROM "{table}" r,
                 json_tree(CASE WHEN json_valid(r."{name}") THEN r."{name}" ELSE '{{}}' END) tree
-                WHERE r."{name}" LIKE '%private/catalog/evidence/%'
-                  AND tree.key='storage_evidence_key' AND tree.type='text' '''
+                WHERE (instr(r."{name}",'evidence') OR instr(r."{name}",char(92)||'u'))
+                  AND tree.type='text' AND tree.value GLOB 'private/catalog/evidence/*' '''
             references.update(row[0] for row in db.execute(sql))
     return references
 
@@ -168,7 +168,15 @@ def prune_versions(path, *, apply=False, now=None, batch_size=1000):
             if table not in {'job_posting_versions','acquisition_version_quality'}:
                 for column in ('version_id','job_version_id'):
                     if column in columns:
-                        condition=(" WHERE state='processing'" if 'state' in columns else ' WHERE 0') if table in queues else ''
+                        condition=''
+                        if table in queues:
+                            status='state' if 'state' in columns else 'status' if 'status' in columns else None
+                            if table=='profile_job_fact_queue' and not status:
+                                # Rebuildable dirty bit without a worker lease.
+                                condition=' WHERE 0'
+                            elif status:
+                                condition=f" WHERE {status} NOT IN ('superseded','completed','failed','rejected','published','cancelled')"
+
                         db.execute(f'INSERT OR IGNORE INTO version_pins SELECT "{column}" FROM "{table}"'+condition)
             if table in {'job_posting_versions','acquisition_version_quality',*queues}:
                 continue
@@ -256,6 +264,7 @@ def collect_evidence_garbage(path, storage, bucket, *, apply=False, max_seconds=
         orphans.commit()
         deadline = time.monotonic()+max_seconds
         receipt['referenced_objects'] = len(references)
+        receipt['listed_objects'] = receipt['unreferenced_old_objects'] = 0
         token = None
         if cursor_path and Path(cursor_path).exists():
             token = json.loads(Path(cursor_path).read_text()).get('continuation_token')
@@ -267,6 +276,8 @@ def collect_evidence_garbage(path, storage, bucket, *, apply=False, max_seconds=
             candidates = [o for o in page.get('Contents', [])
                           if o['Key'].startswith(prefix) and o['Key'] not in references
                           and o['LastModified'] < cutoff]
+            receipt['listed_objects'] += len(page.get('Contents', []))
+            receipt['unreferenced_old_objects'] += len(candidates)
             if apply:
                 # Seven days since first observed unreferenced, not merely since
                 # creation. Recently superseded evidence can still be needed by

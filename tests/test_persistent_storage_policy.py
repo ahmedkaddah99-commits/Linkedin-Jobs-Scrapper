@@ -156,3 +156,14 @@ def test_registry_rounds_keep_running_work_and_compact_completed_totals(tmp_path
         assert members[0]['claim'] and members[0]['claim_started']
         assert [r[0] for r in db.execute('SELECT round_id FROM employer_collection_rounds ORDER BY round_id')]==[3,4]
         assert summary(db)['rounds_completed']==3
+
+
+def test_evidence_gc_resolves_escaped_paths_and_history(tmp_path):
+    from backend.acquisition.catalog_storage_policy import referenced_evidence
+    with sqlite3.connect(tmp_path/'nested.db') as db:
+        db.execute('CREATE TABLE application_job_snapshots(details TEXT)')
+        db.execute('CREATE TABLE work(payload_json TEXT)')
+        first,second=['private/catalog/evidence/'+n+'.json.gz' for n in ('history','pending')]
+        db.execute('INSERT INTO application_job_snapshots VALUES(?)',(json.dumps({'detail':first}),))
+        db.execute('INSERT INTO work VALUES(?)',(json.dumps({'keys':[second]}).replace('/',chr(92)+'/'),))
+        assert referenced_evidence(db)=={first,second}

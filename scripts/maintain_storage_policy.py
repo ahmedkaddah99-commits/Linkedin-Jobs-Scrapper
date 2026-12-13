@@ -59,7 +59,9 @@ def main():
     if args.mode=='database':
         receipt=prune_observations(args.db,apply=args.apply,max_seconds=args.max_seconds)
         # Drain the historical backlog before doing deeper scans.
-        if receipt.get('complete'):
+        deep=args.state_dir/'deep-latest.json'
+        due=not deep.exists() or not 0<=time.time()-deep.stat().st_mtime<86400
+        if receipt.get('complete') and (due or not args.apply):
             receipt['versions']=prune_versions(args.db,apply=args.apply)
             receipt['cycles']=prune_cycle_history(args.db,apply=args.apply)
         if args.apply and 'cycles' in receipt:
@@ -71,6 +73,9 @@ def main():
                 totals['days'][day]=[a+b for a,b in zip(totals['days'].get(day,[0]*6),values)]
             totals['days']=dict(sorted(totals['days'].items())[-30:])
             temporary=rollup.with_suffix('.tmp');temporary.write_text(json.dumps(totals));temporary.replace(rollup)
+            deep_tmp=deep.with_suffix('.tmp')
+            deep_tmp.write_text(json.dumps(dict(finished_at=time.time(),versions=receipt['versions'],cycles=receipt['cycles'])))
+            deep_tmp.replace(deep)
     elif args.mode=='objects':
         import boto3
         from botocore.config import Config
