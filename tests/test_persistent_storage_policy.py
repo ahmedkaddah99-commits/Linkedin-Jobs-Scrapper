@@ -173,3 +173,29 @@ def test_evidence_gc_resolves_escaped_paths_and_history(tmp_path):
         db.execute('INSERT INTO application_job_snapshots VALUES(?)',(json.dumps({'detail':first}),))
         db.execute('INSERT INTO work VALUES(?)',(json.dumps({'keys':[second]}).replace('/',chr(92)+'/'),))
         assert referenced_evidence(db)=={first,second}
+
+
+def test_slow_reference_scan_commits_only_one_bounded_batch_and_resumes(tmp_path, monkeypatch):
+    from backend.acquisition import catalog_storage_policy as policy
+    store = _store(tmp_path, monkeypatch)
+    store.ingest_snapshots_bulk([_snapshot()])
+    path = tmp_path / 'catalog.db'
+    with sqlite3.connect(path) as db:
+        fields = [r[1] for r in db.execute('PRAGMA table_info(job_source_observations)')]
+        current = dict(zip(fields, db.execute('SELECT * FROM job_source_observations').fetchone()))
+        for i in range(3):
+            old = dict(current, observation_id=f'old-{i}', cycle_id=f'cycle-{i}',
+                       observed_at='2026-09-01T00:00:00+00:00')
+            db.execute('INSERT INTO job_source_observations VALUES ('+','.join('?' for _ in fields)+')',
+                       tuple(old[k] for k in fields))
+    clock = Mock()
+    clock.monotonic.side_effect = [0, 130, 270, 271, 300, 301, 450]
+    monkeypatch.setattr(policy, 'time', clock)
+    args = dict(apply=True, now=datetime(2026,12,1,tzinfo=timezone.utc), max_seconds=120, batch_size=2)
+    first = prune_observations(path, **args)
+    assert first['lock_wait_seconds'] == 130 and first['scan_seconds'] == 140
+    assert first['deleted_observations'] == 2 and first['stopped'] == 'time_slice'
+    second = prune_observations(path, **args)
+    assert second['complete'] and second['deleted_observations'] == 1
+    with sqlite3.connect(path) as db:
+        assert db.execute('SELECT observation_id FROM job_source_observations').fetchall() == [(current['observation_id'],)]

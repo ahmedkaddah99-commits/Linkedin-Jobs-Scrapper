@@ -67,9 +67,12 @@ def prune_observations(path, *, apply=False, max_seconds=90, batch_size=1000, no
         raise ValueError('invalid maintenance bounds')
     current = now or datetime.now(timezone.utc)
     cutoff = (current-timedelta(days=1)).isoformat()
-    deadline = time.monotonic()+max_seconds
+    started = time.monotonic()
     receipt = {'deleted_observations': 0, 'apply': apply, 'history_hours': 24}
     with catalog_lock(exclusive=True), sqlite3.connect(path, timeout=30) as db:
+        acquired = time.monotonic()
+        receipt['lock_wait_seconds'] = round(acquired-started, 3)
+        deadline = acquired+max_seconds
         db.execute('PRAGMA foreign_keys=ON')
         db.execute('PRAGMA temp_store=MEMORY')
         if apply:
@@ -113,7 +116,10 @@ def prune_observations(path, *, apply=False, max_seconds=90, batch_size=1000, no
         receipt['candidate_count']=db.execute('SELECT count(*) FROM obsolete').fetchone()[0]
         db.commit()
         last = -1
-        while time.monotonic() < deadline:
+        # Mandatory reference scanning may consume the entire soft time slice.
+        # Always allow one bounded transaction before yielding to the next tick.
+        receipt['scan_seconds'] = round(time.monotonic()-acquired, 3)
+        while last == -1 or time.monotonic() < deadline:
             rows = db.execute('SELECT id FROM obsolete WHERE id>? ORDER BY id LIMIT ?', (last,batch_size)).fetchall()
             if not rows:
                 receipt['complete'] = True
@@ -135,6 +141,11 @@ def prune_observations(path, *, apply=False, max_seconds=90, batch_size=1000, no
                 raise
             last = rows[-1][0]
             receipt['deleted_observations'] += len(rows)
+            if receipt['deleted_observations'] == receipt['candidate_count']:
+                receipt['complete'] = True
+                break
+        if not receipt.get('complete'):
+            receipt.update(complete=False, stopped='time_slice' if apply else 'dry_run')
         receipt['pinned_observations'] = db.execute('SELECT count(*) FROM policy_pins').fetchone()[0]
         receipt['reusable_bytes'] = db.execute('PRAGMA freelist_count').fetchone()[0]*db.execute('PRAGMA page_size').fetchone()[0]
     return receipt
