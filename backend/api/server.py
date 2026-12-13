@@ -2431,17 +2431,9 @@ def _merge_profile_metadata(existing_profile: dict, profile_payload: dict, user)
     for key in ("name", "role_title", "industry", "email", "location", "website", "linkedin_url", "github_url", "summary"):
         if key in payload_keys:
             merged[key] = str(normalized_payload.get(key) or "")
-    application_details = profile_payload.get("application_details") if "application_details" in payload_keys else existing_profile.get("application_details")
-    if isinstance(application_details, dict):
-        options = {
-            "us_work_authorized": {"", "Yes", "No", "Decline to state"},
-            "requires_sponsorship": {"", "Yes", "No", "Decline to state"},
-            "disability": {"", "Yes", "No", "Decline to state"},
-            "veteran": {"", "Yes", "No", "Decline to state"},
-            "gender": {"", "Male", "Female", "Non-binary", "Decline to state"},
-            "lgbtq": {"", "Yes", "No", "Decline to state"},
-        }
-        merged["application_details"] = {key: value for key, value in application_details.items() if key in options and isinstance(value, str) and value in options[key]}
+    from backend.profiles.profile_reference import merge_reference_fields
+
+    merged = merge_reference_fields(existing_profile, profile_payload, merged)
     if not merged["avatar_url"] and merged["photo_data_url"]:
         merged["avatar_url"] = merged["photo_data_url"]
     return merged
@@ -3571,6 +3563,8 @@ def _collect_tracker_entries(
             if selected_review_id and str(review.review_id) != selected_review_id:
                 continue
             review_meta = dict(review.metadata or {})
+            if review_meta.get('applied_history_hidden'):
+                continue
             raw_tracker_status = str(review_meta.get("tracker_status") or "")
             email_confirmed = bool(review_meta.get("email_confirmed") or False)
             # Include if approved decision OR has any tracker status already set.
@@ -3671,7 +3665,12 @@ def _collect_tracker_entries(
             if posting_url:
                 entries_by_posting_url[posting_url] = len(entries)
             entries.append(entry)
-    for external in _load_external_tracker_applications(user):
+    from backend.profiles.applied_history import application_records
+    for external in application_records(application, user, _load_external_tracker_applications(user)):
+        if selected_review_id and str(external.get('review_id') or external.get('application_id')) != selected_review_id:
+            continue
+        if external.get('applied_history_hidden'):
+            continue
         raw_tracker_status = str(external.get("tracker_status") or "")
         email_confirmed = bool(external.get("email_confirmed") or False)
         application_status = normalize_application_status(
@@ -3728,6 +3727,10 @@ def _collect_tracker_entries(
                 else "Manual"
             ),
             "external_application": True,
+            "job_workspace_url": str(external.get('job_workspace_url') or ''),
+            "company_logo_url": str(external.get('company_logo_url') or ''),
+            "work_arrangement": str(external.get('work_arrangement') or ''),
+            "salary": external.get('salary'),
             "gmail_detection": dict(external.get("gmail_detection") or {}),
             "application_requirements": _application_requirement_status({}, documents=list(standard_documents)) if include_resource_details else {},
             "application_warnings": [],
@@ -4190,7 +4193,9 @@ def _upsert_external_tracker_application_from_detection(applications: list[dict]
 
 
 def _update_external_tracker_application(application, user, application_id: str, payload: dict) -> tuple[object, dict]:
-    applications = _load_external_tracker_applications(user)
+    from backend.profiles.applied_history import application_records
+    user = application.get_user(user.user_id)
+    applications = application_records(application, user, _load_external_tracker_applications(user))
     for index, item in enumerate(applications):
         if str(item.get("application_id") or "") != application_id:
             continue
@@ -4838,6 +4843,8 @@ def _dedupe_workspace_cv_assets_for_display(
 ) -> list[dict]:
     grouped: dict[str, list[dict]] = {}
     for asset in assets:
+        if (asset.get("metadata") or {}).get("independent_upload") is True:
+            continue
         asset_id = str(asset.get("asset_id") or "").strip()
         asset_kind = str(asset.get("asset_kind") or "").strip()
         origin = str(asset.get("source", {}).get("origin") or "upload").strip()
@@ -4922,6 +4929,7 @@ def _store_candidate_asset_upload(
     tags: list[str] | None = None,
     metadata: dict[str, Any] | None = None,
     timings_ms: dict[str, float | None] | None = None,
+    reuse_ready_assets: bool = True,
 ) -> dict:
     def record_duration(stage: str, started: float) -> None:
         if timings_ms is None:
@@ -4937,6 +4945,8 @@ def _store_candidate_asset_upload(
             if str(existing.get("asset_kind") or "").strip() != asset_kind:
                 continue
             if _candidate_asset_stored_content_hash(existing) != content_hash:
+                continue
+            if not reuse_ready_assets and _candidate_asset_is_ready(existing):
                 continue
             return normalize_candidate_asset_descriptor(existing)
     finally:
@@ -5527,7 +5537,7 @@ def _candidate_asset_to_document_item(
         # Asset-library list cards need identity/status, not the original CV
         # text or parsed profile. Those values can be megabytes (including an
         # embedded photo) and used to be copied into every list response.
-        for heavy_key in ("source_text", "parsed_profile", "cv_section_decisions"):
+        for heavy_key in ("source_text", "parsed_profile", "cv_section_decisions", "cv_editor", "cv_preparation"):
             metadata.pop(heavy_key, None)
     preview_profile: dict[str, Any] = {}
     if asset_kind == "workspace_cv" and include_preview_profile:

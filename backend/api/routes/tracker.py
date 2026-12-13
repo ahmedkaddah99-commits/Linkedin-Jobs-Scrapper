@@ -1257,6 +1257,33 @@ def _handle_delete(context: ApiRouteContext) -> bool | None:
                         )
                         return
 
+    if segments == ['tracker', 'applied', 'bulk']:
+                        user, _ = self._require_identity()
+                        payload = self._read_json_body()
+                        if not isinstance(payload, dict) or not isinstance(payload.get('review_ids'), list):
+                            raise ValueError('Select applications to remove.')
+                        ids = list(dict.fromkeys(str(value) for value in (payload.get('review_ids') or [])))
+                        if not ids or len(ids) > 500:
+                            raise ValueError('Select between 1 and 500 applications.')
+                        entries = {item['review_id']:item for item in _collect_tracker_entries(application, user, max_entries=1000, include_resource_details=False)}
+                        if any(identifier not in entries for identifier in ids):
+                            raise KeyError('An application was not found.')
+                        if any(entries[identifier].get('tracker_status') in {'not_applied', 'unknown', ''} for identifier in ids):
+                            raise ValueError('Only applied history can be removed here.')
+                        from backend.profiles.applied_history import application_records
+                        records = application_records(application, user, _load_external_tracker_applications(user))
+                        for identifier in ids:
+                            item = entries[identifier]
+                            if item.get('external_application'):
+                                next(record for record in records if record['review_id'] == identifier)['applied_history_hidden'] = True
+                            else:
+                                review = application.get_review(identifier)
+                                review.metadata = {**(review.metadata or {}), 'applied_history_hidden':True}
+                                application.repositories.review_store.upsert_review(review)
+                        _persist_external_tracker_applications(application, user, records)
+                        self._send_json({'deleted':[{'review_id':identifier} for identifier in ids]})
+                        return
+
     if segments == ["tracker", "bulk"]:
                         user, _ = self._require_identity()
                         payload = self._read_json_body()

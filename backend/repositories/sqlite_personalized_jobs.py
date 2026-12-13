@@ -17,6 +17,22 @@ from backend.repositories.sqlite_core import _SqliteStore
 from backend.acquisition.storage_evidence import archive_catalog_evidence
 
 
+_RETAINED_MEMBERSHIP = '''(SELECT publication_id,canonical_job_id FROM acquisition_publication_jobs
+    WHERE publication_id=(SELECT publication_id FROM acquisition_publication_head WHERE head_id=1)
+    UNION SELECT (SELECT publication_id FROM acquisition_publication_head WHERE head_id=1),canonical_job_id
+    FROM job_availability WHERE state='deleted' AND was_published=1)'''
+
+
+def _retain_deleted(sql):
+    return sql.replace('acquisition_publication_jobs pj',_RETAINED_MEMBERSHIP+' pj')
+
+
+def _pin_catalog_read(connection):
+    # Keep the head lookup and archived/current membership in one WAL snapshot.
+    if getattr(connection,'backend',None)=='sqlite' and not connection._connection.in_transaction:
+        connection.execute('BEGIN')
+
+
 def _json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
@@ -1187,6 +1203,7 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
 
     def list_published_job_rows(self) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
         with self._connect() as connection:
+            _pin_catalog_read(connection)
             publication = connection.execute(
                 """
                 SELECT p.publication_id, p.cycle_id, p.status, p.published_at, p.valid_until
@@ -1220,7 +1237,7 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
         escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         with self._connect() as connection:
             rows = connection.execute(
-                "SELECT c.company_id, c.canonical_name AS name, p.logo_object_key AS company_logo_object_key "
+                _retain_deleted("SELECT c.company_id, c.canonical_name AS name, p.logo_object_key AS company_logo_object_key "
                 "FROM canonical_companies c LEFT JOIN canonical_company_profiles p ON p.company_id=c.company_id "
                 "WHERE c.entity_kind='employer' AND lower(c.canonical_name) LIKE ? ESCAPE '\\' "
                 "AND EXISTS (SELECT 1 FROM canonical_jobs j "
@@ -1229,7 +1246,7 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
                 "JOIN acquisition_publications pub ON pub.publication_id=h.publication_id AND pub.status='valid' "
                 "WHERE j.company_id=c.company_id) "
                 "ORDER BY CASE WHEN lower(c.canonical_name)=? THEN 0 "
-                "WHEN lower(c.canonical_name) LIKE ? ESCAPE '\\' THEN 1 ELSE 2 END, c.canonical_name, c.company_id LIMIT ?",
+                "WHEN lower(c.canonical_name) LIKE ? ESCAPE '\\' THEN 1 ELSE 2 END, c.canonical_name, c.company_id LIMIT ?"),
                 (f"%{escaped}%", term, f"{escaped}%", max(1, min(20, int(limit)))),
             ).fetchall()
         return [dict(row) for row in rows]
@@ -1239,9 +1256,16 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
         filters = dict(filters or {})
         predicates: list[str] = []
         params: list[Any] = []
+        availability = filters.get('availability')
+        if isinstance(availability,list):availability=availability[0] if availability else None
+        if availability in ('active','deleted','unverified'):
+            predicates.append("COALESCE((SELECT a.state FROM job_availability a WHERE a.canonical_job_id=catalog.canonical_job_id),'unverified') = ?")
+            params.append(availability)
         # Use acquisition provenance, never an application URL or employer identity.
         if str(filters.get("employer_site_only", "")).casefold() in {"true", "1", "yes", "on"}:
-            predicates.append("json_extract(catalog.version_payload_json, '$.source') = 'employer_site'")
+            from backend.acquisition.employer_focus import SCOPE_VERSION
+            predicates.append("(json_extract(catalog.version_payload_json, '$.source') = 'employer_site' OR json_extract(catalog.version_payload_json, '$.employer_focus.scope_version') = ?)")
+            params.append(SCOPE_VERSION)
         search_terms = filters.get("search_text") or []
         for term in (search_terms if isinstance(search_terms, (list, tuple, set)) else [search_terms]):
             predicates.append("(LOWER(catalog.title) LIKE ? OR LOWER(catalog.company) LIKE ?)")
@@ -1402,18 +1426,23 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
 
     @staticmethod
     def _scope_sql_to_roles(sql: str, roles: list[str] | None) -> str:
+        sql = sql.replace(_RETAINED_MEMBERSHIP, 'acquisition_publication_jobs')
         if roles is None:
-            return sql
+            return _retain_deleted(sql)
         placeholders = ','.join('?' for _ in roles)
-        return sql.replace(
+        return _retain_deleted(sql.replace(
             'FROM acquisition_publication_jobs pj\n            JOIN canonical_jobs j ON j.canonical_job_id = pj.canonical_job_id',
             f'''FROM (SELECT DISTINCT canonical_job_id, version_id, content_hash
                 FROM job_filter_roles INDEXED BY idx_job_filter_roles_role
                 WHERE role IN ({placeholders})) selected_roles
             CROSS JOIN canonical_jobs j ON j.canonical_job_id = selected_roles.canonical_job_id
                 AND j.current_version_id = selected_roles.version_id
-            JOIN acquisition_publication_jobs pj ON pj.canonical_job_id = j.canonical_job_id''',
-        ) + ' AND v.content_hash = selected_roles.content_hash'
+            JOIN acquisition_publication_head pj ON pj.head_id=1 AND (
+                EXISTS(SELECT 1 FROM acquisition_publication_jobs membership
+                    WHERE membership.publication_id=pj.publication_id AND membership.canonical_job_id=j.canonical_job_id)
+                OR EXISTS(SELECT 1 FROM job_availability retained WHERE retained.canonical_job_id=j.canonical_job_id
+                    AND retained.state='deleted' AND retained.was_published=1))''',
+        ) + ' AND v.content_hash = selected_roles.content_hash')
 
     @staticmethod
     def _feed_candidate_sql(roles: list[str] | None = None) -> str:
@@ -1445,7 +1474,7 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
     def _feed_index_sql() -> str:
         """Return only fields required by the unfiltered newest feed."""
 
-        return """
+        return _retain_deleted("""
             SELECT j.canonical_job_id, j.first_seen_at, j.last_verified_at,
                    COALESCE(d.state, 'none') AS user_state
             FROM acquisition_publication_jobs pj
@@ -1462,7 +1491,7 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
                       WHERE v.version_id=j.current_version_id AND v.content_hash=fi.content_hash
                   )
               )
-        """
+        """)
 
     @staticmethod
     def _filter_capability_jobs_sql() -> str:
@@ -1573,6 +1602,7 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
             else self._connect()
         )
         with read_context as connection:
+            _pin_catalog_read(connection)
             publication = connection.execute(
                 """
                 SELECT p.publication_id, p.cycle_id, p.status, p.published_at, p.valid_until
@@ -1967,6 +1997,7 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
 
     @staticmethod
     def _head_publication_id(connection) -> str:
+        _pin_catalog_read(connection)
         row = connection.execute(
             """
             SELECT p.publication_id
@@ -1992,6 +2023,8 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
                 p.logo_verified_at AS company_logo_verified_at,
                 j.identity_key, j.title, j.location, j.canonical_url,
                 j.lifecycle_state, j.first_seen_at, j.last_seen_at,
+                (SELECT json_object('state',a.state,'checked_at',a.checked_at,'reason',a.reason,'url',a.url)
+                 FROM job_availability a WHERE a.canonical_job_id=j.canonical_job_id) AS availability_json,
                 j.last_verified_at, j.absence_count, j.current_version_id,
                 v.version_number, v.content_hash, v.created_at AS version_created_at,
                 v.description, v.location AS version_location,
@@ -2087,7 +2120,7 @@ class SqlitePersonalizedJobsStore(_SqliteStore):
                 "'$.field_provenance', '$.normalized_source_metadata', '$.content_fingerprint') "
                 "AS version_payload_json",
             )
-        return sql
+        return _retain_deleted(sql)
 
     def enqueue_customer_task(
         self,
