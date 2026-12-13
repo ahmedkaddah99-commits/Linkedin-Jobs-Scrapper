@@ -41,6 +41,41 @@ def record_success(db,row,*,jobs,method,coverage,evidence,at,limitations=''):
         failures=0,evidence_file=excluded.evidence_file,coverage_limitations=excluded.coverage_limitations,source_json=excluded.source_json''',
         (key,row['rank'],row['company_name'],row['career_url'],method,jobs,coverage,at,at,due,evidence,limitations,json.dumps(row)));db.commit()
 
+def deliver_focus(db, round_id, source, jobs, usable, outcome, started, deliver):
+    """Keep a single durable slot. Acknowledge each chunk before staging the next."""
+    payload = bytearray()
+    accepted = 0
+    limited = len(jobs) > 10000
+    for job in jobs[:10000]:
+        line = json.dumps(job, ensure_ascii=False).encode() + b'\n'
+        if len(line) > MAX_DELIVERY_BYTES:
+            limited = True
+            continue
+        if len(payload) + len(line) > MAX_DELIVERY_BYTES:
+            stage_import(db, round_id, source, payload, usable=usable, focused=accepted,
+                         outcome='_more_chunks', duration=time.monotonic()-started)
+            drain_import(db, deliver)
+            payload.clear()
+        payload.extend(line)
+        accepted += 1
+    if limited:
+        outcome = 'delivery_limit'
+        with db:
+            db.execute('''UPDATE priority_employers SET coverage='delivery_limit'
+                WHERE source_key=? AND EXISTS (SELECT 1 FROM employer_collection_round_members m
+                    WHERE m.round_id=? AND m.source_key=priority_employers.source_key AND m.claim=? AND m.state='running')''',
+                (source['source_key'], round_id, source['claim']))
+        print(json.dumps(dict(event=outcome, skipped=len(jobs)-accepted)), flush=True)
+    if payload:
+        stage_import(db, round_id, source, payload, usable=usable, focused=accepted,
+                     outcome=outcome, duration=time.monotonic()-started)
+        drain_import(db, deliver)
+    else:
+        finish_member(db, round_id, source['source_key'], claim=source['claim'], usable=usable,
+                      outcome=outcome, seconds=time.monotonic()-started, failed=True)
+    return outcome
+
+
 def prepare_source(source,inventory):
     row={**inventory.get(source['rank'],{}),**json.loads(source.get('source_json') or '{}'),
          'rank':source['rank'],'company_name':source['company_name'],'career_url':source['career_url']}
@@ -145,14 +180,10 @@ def main():
                     'source_raw_payload':raw,'source_company_name':job.get('legal_employer') or job['company_name'],
                     'employer_focus':{'scope_version':SCOPE_VERSION,'registry_rank':job['rank'],'raw_record_sha256':hashlib.sha256(raw_bytes).hexdigest(),'experience_decision':'deferred_to_validated_enrichment'}})
             if focused:
-                payload=bytearray()
-                for job in focused:
-                    payload.extend(json.dumps(job,ensure_ascii=False).encode()+b'\n')
-                    if len(payload)>MAX_DELIVERY_BYTES:
-                        raise ValueError('focus_batch_exceeds_delivery_budget')
-                stage_import(db,round_id,source,payload,usable=len(usable),focused=len(focused),
-                             outcome=result['status'],duration=time.monotonic()-source_start)
-                drain_import(db,deliver)
+                outcome=deliver_focus(db,round_id,source,focused,len(usable),result['status'],source_start,deliver)
+                if outcome=='delivery_limit':
+                    batch_failed=True
+                    result['status']=outcome
             else:
                 finish_member(db,round_id,source['source_key'],claim=source['claim'],usable=len(usable),focused=len(focused),outcome=result['status'],seconds=time.monotonic()-source_start,failed=result['status'] not in ('confirmed_complete','complete','partial','success','no_jobs','complete_zero_confirmed') and not usable)
             print(json.dumps({'round_id':round_id,'rank':row['rank'],'usable_source_jobs':len(usable),'focus_candidates':len(focused),'status':result['status']}),flush=True)

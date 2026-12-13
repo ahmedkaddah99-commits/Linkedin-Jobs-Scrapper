@@ -145,5 +145,9 @@ def drain_import(db, deliver):
         if not changed.rowcount:
             raise RuntimeError('stale_employer_claim')
         db.execute('DELETE FROM employer_outbox WHERE round_id=? AND source_key=?',key)
+        # Only the final chunk settles the employer. If interrupted in between,
+        # the next lock owner reclaims the running source and polls it again.
+        if item['outcome'] == '_more_chunks':
+            return
         finish_member(db,*key,claim=item['claim'],usable=item['usable'],focused=item['focused'],
-                      outcome=item['outcome'],seconds=item['duration'])
+                      outcome=item['outcome'],seconds=item['duration'],failed=item['outcome']=='delivery_limit')
