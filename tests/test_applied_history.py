@@ -51,6 +51,11 @@ def test_preserved_versions_and_private_tracker_http(live_api):
     assert result["title"] == "Operations Analyst"
     assert result["notes"] == "private"
     assert result["status_history"][0]["to_status"] == "Offer"
+    import os
+    if os.getenv("RUNR_TEST_TRACKER_BROWSER") == "1":
+        import subprocess
+        subprocess.run(["node", "tests/astra_tracker.cjs"], check=True, timeout=45,
+                       env={**os.environ,"RUNR_TEST_PORT":str(case.port),"RUNR_TEST_TOKEN":original})
     case.access_token = second
     assert case._request("GET", path + "/details")[0] == 404
     assert case._request("DELETE", "/tracker/applied/bulk", {"review_ids": [review_id]})[0] == 404
