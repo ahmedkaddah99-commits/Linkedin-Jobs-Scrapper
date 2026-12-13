@@ -36,7 +36,7 @@ def build():
                     +('Requires a successful stage and observer under five minutes old. ' if stage else 'Check age before interpreting results. ')
                     +('Latest batch expires after 30 minutes. ' if stage in ('collector','transport') else '')
                     +'Missing groups have no reported data.',
-                gridPos=dict(x=index*12,y=y,w=12,h=5),datasource=ds,
+                gridPos=dict(x=index*12,y=y,w=24//len(items),h=5),datasource=ds,
                 targets=[dict(refId='A',expr=expr,legendFormat=legend,instant=True,range=False,datasource=ds)],
                 fieldConfig=dict(defaults=dict(unit=unit,noValue='Missing or stale',decimals=1 if unit=='s' else 0),overrides=[]),
                 options=dict(colorMode='none',graphMode='none',textMode='value_and_name',
@@ -74,7 +74,8 @@ def build():
     pair(metric('Provider hold - 1 blocked / 0 available','provider','enrichment_held','reason'),
          metric('Reserved today - USD, UTC','budget','ai_reserved_dollars_today','state','currencyUSD'))
     pair(metric('Active current versions in enrichment','operations','active_enrichment_jobs','state'),
-         metric('Acknowledged imports in the last hour including replays','operations','delivery_last_hour','measure'))
+         age('Oldest unfinished active version since creation','operations','waiting_version_seconds','state'))
+    pair(metric('Acknowledged imports in the last hour including replays','operations','delivery_last_hour','measure'))
     row('05  Durable handoff and publication queue')
     pair(metric('Unacknowledged employer batches','outbox','outbox_batches'),
          metric('Pending delivery body size','outbox','outbox_bytes','','bytes'))

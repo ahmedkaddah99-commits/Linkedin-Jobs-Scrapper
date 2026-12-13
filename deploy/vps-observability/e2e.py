@@ -359,6 +359,22 @@ def footprint():
             if k in ('objects','telemetry','logs','backups','exports','releases','collections','alloy')]
 
 
+def active_queue(db):
+    result=[]
+    active={}
+    for state,count,created in db.execute("""SELECT q.state,count(*),min(nullif(v.created_at,'')) FROM job_enrichment_queue q
+        JOIN canonical_jobs j ON j.current_version_id=q.version_id
+        LEFT JOIN job_posting_versions v ON v.version_id=q.version_id
+        WHERE j.lifecycle_state='active'
+        GROUP BY q.state"""):
+        label=state if state in {'completed','pending','processing','review_required','inactive','superseded','failed'} else 'other'
+        if created and label in {'pending','processing','review_required','failed'}:
+            result.append(point('waiting_version_seconds',datetime.fromisoformat(created).timestamp(),state=label))
+        active[label]=active.get(label,0)+count
+    result.extend(point('active_enrichment_jobs',n,state=k) for k,n in active.items())
+    return result
+
+
 def operations():
     result=[]
     with connect(PRIORITY_DB) as db:
@@ -371,13 +387,7 @@ def operations():
         if stamp:
             result.append(point('last_useful_seconds',datetime.fromisoformat(stamp).timestamp()))
     with connect(DB) as db:
-        active={}
-        for state,count in db.execute("""SELECT q.state,count(*) FROM job_enrichment_queue q
-            JOIN canonical_jobs j ON j.current_version_id=q.version_id WHERE j.lifecycle_state='active'
-            GROUP BY q.state"""):
-            label=state if state in {'completed','pending','processing','review_required','inactive','superseded','failed'} else 'other'
-            active[label]=active.get(label,0)+count
-        result.extend(point('active_enrichment_jobs',n,state=k) for k,n in active.items())
+        result.extend(active_queue(db))
         stamp=db.execute("SELECT min(evaluated_at) FROM acquisition_publication_queue WHERE status='pending'").fetchone()[0]
         if stamp:
             result.append(point('oldest_pending_seconds',datetime.fromisoformat(stamp).timestamp()))
