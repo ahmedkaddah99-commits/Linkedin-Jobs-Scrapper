@@ -44,9 +44,8 @@ def stage(role):
         dest.mkdir()
         # Build against the exact locked module tree; keep cache and build writes isolated.
         shutil.copytree(old/'frontend',dest/'frontend',ignore=shutil.ignore_patterns('node_modules','dist'))
+        run('chown','-R','runr:runr',str(dest/'frontend'))
         run('cp','-al',str(old/'frontend/node_modules'),str(dest/'frontend/node_modules'))
-        run('chown','-R','runr:runr',str(dest/'frontend/src'))
-        run('chown','runr:runr',str(dest/'frontend'))
         for directory in ('docs','backend'):
             run('cp','-a',str(old/directory),str(dest/directory))
         files=['frontend/src/pages/TrackerPage.jsx','frontend/src/pages/appliedJobs.css']
