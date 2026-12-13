@@ -29,6 +29,12 @@ After compaction, another batch used 56 attempts and 10,936,219 bytes in 49.38 s
 
 The 16:50 production batch used 186 requests, 15,638,805 body bytes and 130.60 seconds. Four imports stored 138 distinct source IDs. That is 1.35 requests and 113,325 body bytes per imported observation, including the cost of the fifth employer. These are observations before paid admission. Three employers were complete and two partial. All 100 routes were eligible with no retries or throttles. The preceding availability sample showed 99 eligible and one cooling. Across processes, the shared cooldown store now preserves source holds and route failures. The live paired direct control returned 731 Greenhouse and 30 Ashby listings.
 
+## Full registry round and last three batches
+
+Round 133 took 3 h 58 min 45 s, including deployment interruptions. It finished all 275 attempts with usable jobs at 221 employers and 81 complete results. The journal contained 35 request-budget errors including retries of interrupted sources. The registry classified 83 of 94 embedded HTML boards as partial, along with 32 of 51 Workday boards and 29 of 65 SuccessFactors HTML boards. These are source coverage limits. A broader pool would not raise the shared request ceiling or establish missing pagination evidence.
+
+The final 11 employers used 315 attempts and 54,957,674 body bytes. The three batches reported 99, 100 and 100 eligible members. One transport failure, one retry, zero throttles and maximum ready wait 9.47 seconds. Ten committed imports accounted for 430 observations, including 429 reuses. That is 0.73 attempts and about 128 kB per focused observation. These numbers include shared listing costs, exclude other workers and do not estimate cost per newly published job. The round spans different releases. Earlier batch totals were overwritten before journal aggregation was deployed.
+
 ## Decision thresholds
 
 - Investigate if fewer than 70% of listed routes are eligible for 15 minutes, failover exceeds 10% on 200 attempts over one hour or any durable batch waits over an hour. Check provider authentication, tunnel errors, DNS, export freshness and HTTP status separately. One failed route receives a two-minute quarantine.

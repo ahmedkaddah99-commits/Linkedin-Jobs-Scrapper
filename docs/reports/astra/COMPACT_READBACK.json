@@ -3,7 +3,7 @@
   "branch": "astra/integration",
   "core": "fff855b62d2e3d004ee234fed8d069597de26a8c",
   "serving": "f93a7ba4ecdaccebd75f0f2dfb6fddde0f9d6233",
-  "collector": "3f11de7a030d198304da5f5bd0e81c05fe45d0c0",
+  "collector": "e2948331f43c5093ec212e4b65d4df302e148ce1",
   "enrichment": "5fa869753ba6f3d5e6dd908a45bd25c6ba867535",
   "objects_and_receiver": "7124ec68f227977209194a3121a94a26458c26f1",
   "observer": "b1ad5b5a872590d3ccbe2ec3a0f70ce9afdaa1ce",
@@ -86,7 +86,9 @@
       "inventory_sha256": "a6532f73138c3a1428cdf5f5e06d92758e5e56a2675f8a8c96d7192c2c33ebfc"
     },
     "partial_archive_scanned": 99765,
-    "partial_archive_matched": 0
+    "partial_archive_matched": 0,
+    "pack_sha256": "155c17aafcb1c2015d49ce952daccdbb6f76311a1a83916007377b63fabe5acf",
+    "repeat_acks": 4
   },
   "readback_1532": {
     "snapshot": 163,
@@ -227,5 +229,61 @@
     "paired": 18,
     "twice_partial": 12,
     "twice_failed": 2
+  },
+  "collector_base": "3f11de7a030d198304da5f5bd0e81c05fe45d0c0",
+  "collector_resume": "b273f14f6d71ba8de8ae9adfaceba9640c8d7bd5",
+  "server_backup": "449fc1139e3e70ba1fad355bc4478c183a5c1ba8",
+  "receiver": "9231702130f3c95175515911a337b91699c190e2",
+  "round_133": {
+    "elapsed_seconds": 14325.399,
+    "attempted": 275,
+    "positive_yield": 221,
+    "complete": 81,
+    "partial": 161,
+    "blocked": 8,
+    "failed": 6,
+    "zero_unproven": 19,
+    "usable": 15138,
+    "focus": 5474,
+    "imports": 207,
+    "unreconciled": 0,
+    "duplicates": 9,
+    "observed": 5465,
+    "stored": 4609,
+    "reused": 856,
+    "new": 1241,
+    "updated": 3129,
+    "unchanged": 1122,
+    "stale": 3,
+    "last_three_batches": {
+      "attempted": 11,
+      "requests": 315,
+      "retries": 1,
+      "failures": 1,
+      "throttles": 0,
+      "body_bytes": 54957674,
+      "focused": 430,
+      "reused": 429
+    }
+  },
+  "round_134_checks": {
+    "workday_offsets": [
+      240,
+      240
+    ],
+    "first_batch_requests": 500,
+    "outbox_waiting_bytes": 81932,
+    "outbox_committed_observations": 15,
+    "collector_cycle_175735": {
+      "observed": 25,
+      "unchanged": 25,
+      "joined": 25
+    },
+    "grafana_pairs_1755": {
+      "paired": 47,
+      "failed_twice": 6,
+      "partial_twice": 29,
+      "unproven_zero_twice": 4
+    }
   }
 }
