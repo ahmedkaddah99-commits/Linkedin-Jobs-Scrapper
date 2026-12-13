@@ -70,7 +70,12 @@ def next_state(previous, observation):
     missing=(previous.get('missing_checks',0)+1) if state=='missing' else 0
     if state=='missing':state='deleted' if missing>=2 else 'unverified'
     proof=previous.get('deletion_evidence')
-    if not proof and previous.get('state')=='deleted' and (previous.get('reason')=='explicit_job_closure' or previous.get('last_success_at')):
+    if proof and proof.get('reason') not in ('explicit_job_closure','http_gone','verified_job_api_gone'):
+        proof=None
+    definitive=previous.get('reason')=='explicit_job_closure' or (
+        previous.get('reason') in ('http_gone','verified_job_api_gone')
+        and previous.get('last_success_at') and previous.get('missing_checks',0)>=2)
+    if not proof and previous.get('state')=='deleted' and definitive:
         proof={key:previous.get(key) for key in ('reason','checked_at','evidence','last_success_at','url')}
     if state=='unverified' and previous.get('state')=='deleted' and proof:state='deleted'
     if state=='deleted' and (observation['state']=='deleted' or missing>=2):

@@ -431,6 +431,8 @@ def prune_operational_files(*, apply=False, root=Path('/srv/runr')):
         archive=Path('/var/lib/runr/storage-policy/code-recovery-verified.json')
         recovery=json.loads(archive.read_text()) if archive.exists() else {}
         covered=set(recovery.get('archived_releases',[])) if recovery.get('full_offhost_readback_verified') else set()
+        covered={name for name in covered if name.startswith(('acquisition-','publication-recovery-','catalog-storage-',
+                  'description-','job-quality-','catchup-'))}
         # The preceding base is an executable rollback, including environment files.
         for marker in release_root.glob('astra-*/storage-policy-overlay.json'):
             metadata=json.loads(marker.read_text())

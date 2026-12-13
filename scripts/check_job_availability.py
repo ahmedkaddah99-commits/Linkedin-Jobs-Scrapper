@@ -33,7 +33,10 @@ def main():
         'job_detail_url',json_extract(v.payload_json,'$.job_detail_url')) AS payload_json
       FROM canonical_jobs j JOIN job_posting_versions v ON v.version_id=j.current_version_id
       WHERE j.canonical_job_id IN ('''+membership+""")
-      ORDER BY COALESCE((SELECT checked_at FROM job_availability a
+      ORDER BY CASE WHEN j.lifecycle_state='active' AND EXISTS(
+          SELECT 1 FROM job_availability a WHERE a.canonical_job_id=j.canonical_job_id AND a.state='deleted'
+          AND coalesce(json_extract(a.evidence_json,'$.rules_version'),'')!='exact_url_availability_v6') THEN 0 ELSE 1 END,
+        COALESCE((SELECT checked_at FROM job_availability a
         WHERE a.canonical_job_id=j.canonical_job_id),''),j.canonical_job_id LIMIT 120""",(head,))]
     transport=m.Transport(a.output,webshare=True,max_attempts=500,seconds=600,cache_responses=False)
     versions={r['canonical_job_id']:r['current_version_id'] for r in rows}

@@ -28,3 +28,9 @@ def test_repeated_exact_gone_then_reopen():
     assert next_state(previous, assess_response(URL, URL, 429, "", "Analyst"))["state"] == "deleted"
     html = '<h1>Analyst</h1><div class="job-description">' + "Actual responsibilities " * 8 + "</div>"
     assert next_state(previous, assess_response(URL, URL, 200, html, "Analyst"))["state"] == "active"
+
+
+def test_legacy_missing_content_is_not_closure_proof():
+    old = dict(state='deleted',last_success_at='yesterday',reason='calibrated_job_content_missing',
+               deletion_evidence={'reason':'calibrated_job_content_missing'})
+    assert next_state(old,assess_response(URL,URL,429,'','Analyst'))['state']=='unverified'

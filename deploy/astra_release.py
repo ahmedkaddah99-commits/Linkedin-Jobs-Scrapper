@@ -42,7 +42,12 @@ def stage(role):
     if dest.exists():raise RuntimeError('release exists '+role)
     if role=='web':
         dest.mkdir()
-        for directory in ('frontend','docs','backend'):
+        # Build against the exact locked module tree; keep cache and build writes isolated.
+        shutil.copytree(old/'frontend',dest/'frontend',ignore=shutil.ignore_patterns('node_modules','dist'))
+        run('cp','-al',str(old/'frontend/node_modules'),str(dest/'frontend/node_modules'))
+        run('chown','-R','runr:runr',str(dest/'frontend/src'))
+        run('chown','runr:runr',str(dest/'frontend'))
+        for directory in ('docs','backend'):
             run('cp','-a',str(old/directory),str(dest/directory))
         files=['frontend/src/pages/TrackerPage.jsx','frontend/src/pages/appliedJobs.css']
     else:

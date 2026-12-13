@@ -196,8 +196,9 @@ def apply_availability(conn, result, *, expected_version, observed_at):
     if state == 'unverified':
         return True
     lifecycle = 'closed' if state == 'deleted' else 'active'
-    conn.execute("""UPDATE canonical_jobs SET lifecycle_state=?,last_verified_at=?,updated_at=?
-        WHERE canonical_job_id=?""", (lifecycle, observed_at, observed_at, key))
+    conn.execute("""UPDATE canonical_jobs SET lifecycle_state=?,last_verified_at=?,updated_at=?,
+        closed_at=CASE WHEN ?='active' THEN '' WHEN lifecycle_state='closed' AND closed_at!='' THEN closed_at ELSE ? END
+        WHERE canonical_job_id=?""", (lifecycle, observed_at, observed_at, lifecycle, observed_at, key))
     conn.execute("""UPDATE job_source_states SET lifecycle_state=?,last_checked_at=?,updated_at=?
         WHERE canonical_job_id=? AND COALESCE(julianday(last_checked_at),0)<julianday(?)""",
         (lifecycle, observed_at, observed_at, key, observed_at))
