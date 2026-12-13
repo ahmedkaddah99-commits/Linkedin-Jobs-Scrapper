@@ -86,6 +86,7 @@ def detail(get, provider, identity, employer):
     if not title or not location or len(body.strip()) < 150:
         raise ValueError("incomplete_portal_detail")
     return dict(job_id=identity, title=title, location=location, full_description=body, job_detail_url=url,
+                country="DE" if provider=="xing" else "", company=employer,
                 is_listed=True, source_ats=provider, source_token="de", apply_link=url)
 
 

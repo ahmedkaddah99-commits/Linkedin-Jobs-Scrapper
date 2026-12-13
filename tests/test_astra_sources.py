@@ -164,3 +164,30 @@ def test_uncached_availability_preserves_exact_error(monkeypatch, tmp_path):
     with pytest.raises(ValueError, match="challenge"):
         t.request("https://example.org/jobs/1", allow_redirects=False)
     assert len(t.logs) == 2 and not any(t.cache.iterdir())
+
+
+def test_new_process_honors_route_and_target_holds(tmp_path,monkeypatch):
+    path=tmp_path/'holds.db'
+    monkeypatch.setenv('RUNR_TRANSPORT_COOLDOWNS',str(path))
+    monkeypatch.setattr(public.random,'randrange',lambda n:0)
+    attempts=[]
+    def send(method,url,payload,proxy,*args):
+        attempts.append(proxy)
+        if len(attempts)==1:raise requests.exceptions.ProxyError(proxy)
+        if len(attempts)==2:return response({},429,**{'Retry-After':'900'})
+        return response({'ok':True})
+    monkeypatch.setattr(public,'send_once',send)
+    first=public.PublicClient(members)
+    assert first.fetch('GET','https://example.org/listing').status_code==429
+    second=public.PublicClient(members)
+    with pytest.raises(requests.HTTPError) as failure:
+        second.fetch('GET','https://example.org/next')
+    assert failure.value.response.headers['Retry-After']=='900'
+    assert not second.logs
+    assert second.fetch('GET','https://different.org/listing').status_code==200
+    assert attempts[2]==attempts[1]!=attempts[0]
+    assert second.pool.summary()['cooling']==1
+    assert b'secret' not in path.read_bytes() and b'example.org' not in path.read_bytes()
+    monkeypatch.setattr(public.time,'time',lambda:10**10)
+    assert public.PublicClient(members).fetch('GET','https://example.org/next').status_code==200
+    assert attempts[-1]==attempts[0]

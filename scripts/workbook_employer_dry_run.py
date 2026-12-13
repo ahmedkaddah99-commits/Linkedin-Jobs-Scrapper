@@ -820,7 +820,7 @@ def normalized(row, job, raw, method, page, out, *, keep_raw=True):
         salary_currency=text(sal.get("currency")),
         salary_period=text(sv.get("unitText")),
         location=text(job.get("location") or job.get("location_raw")),
-        country=text(address.get("addressCountry")),
+        country=text(address.get("addressCountry") or (job.get("country") if job.get("source_ats")=="xing" else "")),
         region=text(address.get("addressRegion")),
         city=text(address.get("addressLocality")),
         postal_code=text(address.get("postalCode")),

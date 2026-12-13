@@ -14,7 +14,7 @@ assert unit in ('producer-retention','job-lifecycle','catalog-storage-maintenanc
 root=Path(__file__).resolve().parents[1]
 src=Path('/srv/runr/releases')/base
 dest=src.parent/('astra-'+unit+'-'+sha[:12])
-conf=Path('/etc/systemd/system')/('runr-'+unit+'.service.d')/('z'*(86 if base in ('astra-priority-employer-66f11ddb59b5','astra-storage-policy-database-6fc7da2a6893','astra-job-descriptions-1339e2e428f6') else 85 if not base.startswith('astra-acq-') else 84)+'-astra.conf')
+conf=Path('/etc/systemd/system')/('runr-'+unit+'.service.d')/('z'*(87 if base=='astra-priority-employer-5734ae393edc' else 86 if base in ('astra-priority-employer-66f11ddb59b5','astra-storage-policy-database-6fc7da2a6893','astra-job-descriptions-1339e2e428f6') else 85 if not base.startswith('astra-acq-') else 84)+'-astra.conf')
 unit='runr-'+unit+'.service'
 def prop(name):
     return subprocess.check_output(['systemctl','show',unit,'-p',name,'--value'],text=True).strip()
@@ -44,6 +44,9 @@ elif action=='install':
     release=dest/'astra-patch.env'
     release.unlink(missing_ok=True)
     release.write_text('RUNR_RELEASE_COMMIT='+sha+'\nRENDER_GIT_COMMIT='+sha+'\n')
+    if 'backend/acquisition/transport_cooldowns.py' in files:
+        with release.open('a') as stream:
+            stream.write('RUNR_TRANSPORT_COOLDOWNS=/srv/runr/state/astra-transport-cooldowns.sqlite3\n')
     conf.write_text(f'[Service]\nWorkingDirectory={dest}\nEnvironmentFile={release}\n')
     run('systemctl','daemon-reload')
     if prop('WorkingDirectory')!=str(dest):

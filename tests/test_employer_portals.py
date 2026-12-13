@@ -32,6 +32,7 @@ def test_xing_rejects_repeated_pages_and_preserves_partial(tmp_path):
     result, jobs = collect(row("xing"), SimpleNamespace(request=request), tmp_path)
     assert result["status"] == "partial" and result["closure_allowed"] is False
     assert pages == [0, 20] and len(jobs) == 1
+    assert jobs[0]["country"]=="DE" and jobs[0]["employer_match"]=="exact_name"
     assert jobs[0]["is_listed"] is True and "Benefits" in jobs[0]["description"]
 
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 from collections import Counter
 from email.utils import parsedate_to_datetime
 import ipaddress
+import os
+from .transport_cooldowns import Cooldowns
 import random
 import socket
 import threading
@@ -73,7 +75,7 @@ def send_once(method, url, payload, proxy, timeout, byte_limit, deadline, header
 
 def retry_delay(header):
     try:
-        if header.isdecimal():
+        if header.isdecimal() and len(header)<=12:
             return max(1, int(header))
         return max(1, parsedate_to_datetime(header).timestamp() - time.time())
     except (ValueError, TypeError, OverflowError, AttributeError):
@@ -81,7 +83,8 @@ def retry_delay(header):
 
 
 class ProxyPool:
-    def __init__(self, loader):
+    def __init__(self, loader, holds=None):
+        self.holds=holds
         self.loader = loader
         self.members = {}
         self.cooldown = {}
@@ -110,12 +113,17 @@ class ProxyPool:
                 key = keys[self.position % len(keys)]
                 self.position += 1
                 if self.cooldown.get(key, 0) <= now:
+                    prior=self.holds.active("route",key) if self.holds else None
+                    if prior:
+                        self.cooldown[key]=now+max(0,prior[0]-time.time())
+                        continue
                     return key, self.members[key]
             self.metrics["exhausted"] += 1
             raise ValueError("webshare_pool_exhausted")
 
     def quarantine(self, key):
         with self.lock:
+            if self.holds:self.holds.save("route",key,120)
             self.cooldown[key] = time.monotonic() + 120
             self.metrics["quarantined"] += 1
 
@@ -127,7 +135,9 @@ class ProxyPool:
 
 class PublicClient:
     def __init__(self, loader=None, max_attempts=5000, seconds=3600, max_bytes=256 << 20):
-        self.pool = ProxyPool(loader) if loader else None
+        path=os.getenv("RUNR_TRANSPORT_COOLDOWNS")
+        self.holds=Cooldowns(path) if path else None
+        self.pool = ProxyPool(loader,self.holds) if loader else None
         self.deadline = time.monotonic() + seconds
         self.max_attempts = max_attempts
         self.max_bytes = max_bytes
@@ -152,6 +162,12 @@ class PublicClient:
             with slots, self.slots:
                 with pace:
                     time.sleep(max(0, state["next"] - time.monotonic()))
+                    if self.holds:
+                        prior=self.holds.active("source",host)
+                        if prior:
+                            until=time.monotonic()+max(0,prior[0]-time.time())
+                            if until>state["until"]:
+                                state.update(until=until,status=prior[1],retry=prior[2])
                     if state["until"] > time.monotonic():
                         response = requests.Response()
                         response.status_code = state["status"]
@@ -197,7 +213,15 @@ class PublicClient:
                 retry = response.headers.get("Retry-After", "")
                 if status in (403, 429) or (status >= 500 and retry):
                     with pace:
-                        until = time.monotonic() + retry_delay(retry)
+                        if not (retry.isdecimal() and len(retry)<=12):
+                            try:
+                                if len(retry)>64:raise ValueError()
+                                parsedate_to_datetime(retry)
+                            except (ValueError,TypeError,OverflowError):
+                                retry="60"
+                        delay=retry_delay(retry)
+                        if self.holds:self.holds.save("source",host,delay,status,retry)
+                        until = time.monotonic() + delay
                         if until > state["until"]:
                             state.update(until=until, retry=retry or "60", status=status)
                 elif status in (500, 502, 503, 504) and retries < 1:
