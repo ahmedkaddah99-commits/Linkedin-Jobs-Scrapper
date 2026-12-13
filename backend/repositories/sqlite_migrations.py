@@ -4278,6 +4278,24 @@ MIGRATIONS = (*MIGRATIONS, Migration.from_callable(
 ))
 
 
+def _apply_job_availability(connection):
+    connection.executescript('''
+        CREATE TABLE IF NOT EXISTS job_availability (
+            canonical_job_id TEXT PRIMARY KEY REFERENCES canonical_jobs(canonical_job_id) ON DELETE RESTRICT,
+            url TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'unverified',
+            reason TEXT NOT NULL DEFAULT '', checked_at TEXT NOT NULL,
+            last_success_at TEXT, missing_checks INTEGER NOT NULL DEFAULT 0,
+            evidence_json TEXT NOT NULL DEFAULT '{}', was_published INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_job_availability_state ON job_availability(state,canonical_job_id);
+    ''')
+
+
+MIGRATIONS = (*MIGRATIONS, Migration.from_callable(
+    '081_job_availability', 'Retain exact application URL availability checks without deleting vacancies.', _apply_job_availability,
+))
+
+
 def _apply_observation_presence(connection):
     connection.executescript('''
         CREATE TABLE IF NOT EXISTS job_source_observation_presence (
@@ -4308,3 +4326,65 @@ def current_migration_head() -> str:
     if not MIGRATIONS:
         raise RuntimeError("The migration registry must contain at least one migration.")
     return MIGRATIONS[-1].migration_id
+
+
+def _apply_c6_publication_reconciliation(connection):
+    connection.executescript('''
+        CREATE TRIGGER IF NOT EXISTS availability_reobserved
+        AFTER UPDATE OF lifecycle_state,last_seen_at ON canonical_jobs
+        WHEN NEW.lifecycle_state='active' AND NEW.last_seen_at IS NOT OLD.last_seen_at
+        BEGIN
+            UPDATE job_availability SET state='unverified',reason='new_source_observation',
+                missing_checks=0,evidence_json='{}',checked_at=NEW.last_seen_at
+            WHERE canonical_job_id=NEW.canonical_job_id AND state='deleted'
+                AND julianday(checked_at)<julianday(NEW.last_seen_at);
+            UPDATE job_enrichment_queue SET state='pending',error_code='',next_attempt_at=''
+            WHERE version_id=NEW.current_version_id AND state='inactive' AND error_code='source_closed';
+        END;
+        CREATE TRIGGER IF NOT EXISTS publication_enrichment_ready
+        AFTER UPDATE OF state ON job_enrichment_queue
+        WHEN NEW.state='completed' AND OLD.state!='completed'
+        BEGIN
+            UPDATE acquisition_publication_queue SET revision=revision+1,status='pending',
+                reason_codes_json='[]',evaluated_at=''
+            WHERE canonical_job_id=NEW.canonical_job_id AND version_id=NEW.version_id;
+        END;
+        DROP TRIGGER IF EXISTS publication_recovery_changed;
+        CREATE TRIGGER publication_recovery_changed
+        AFTER UPDATE OF current_version_id,lifecycle_state,last_seen_at ON canonical_jobs
+        WHEN NEW.current_version_id IS NOT OLD.current_version_id
+          OR NEW.lifecycle_state IS NOT OLD.lifecycle_state
+          OR (NEW.last_seen_at IS NOT OLD.last_seen_at AND EXISTS (
+              SELECT 1 FROM acquisition_publication_queue q
+              WHERE q.canonical_job_id=NEW.canonical_job_id AND q.status IN ('rejected','deferred')))
+        BEGIN
+            INSERT INTO acquisition_publication_queue(canonical_job_id,version_id)
+            VALUES(NEW.canonical_job_id,COALESCE(NEW.current_version_id,''))
+            ON CONFLICT(canonical_job_id) DO UPDATE SET
+                version_id=excluded.version_id,revision=revision+1,status='pending',
+                reason_codes_json='[]',policy_version='',evaluated_at='';
+        END;
+        INSERT INTO acquisition_publication_queue(canonical_job_id,version_id)
+        SELECT j.canonical_job_id,COALESCE(j.current_version_id,'') FROM canonical_jobs j
+        JOIN acquisition_publication_jobs a ON a.canonical_job_id=j.canonical_job_id
+        JOIN acquisition_publication_head h ON h.publication_id=a.publication_id AND h.head_id=1
+        WHERE 1
+        ON CONFLICT(canonical_job_id) DO UPDATE SET version_id=excluded.version_id,
+            revision=revision+1,status='pending',reason_codes_json='[]',evaluated_at='';
+    ''')
+
+
+MIGRATIONS = (*MIGRATIONS, Migration.from_callable(
+    '083_c6_publication_reconciliation',
+    'Reevaluate published edits and lifecycle transitions; reconcile the current head.',
+    _apply_c6_publication_reconciliation,
+))
+
+
+from backend.repositories.application_history import migrate_application_history
+
+MIGRATIONS = (*MIGRATIONS, Migration.from_callable(
+    '084_application_history',
+    'Pin immutable versions for account-owned application history.',
+    migrate_application_history,
+))
