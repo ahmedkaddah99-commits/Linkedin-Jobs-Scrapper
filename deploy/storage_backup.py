@@ -169,10 +169,17 @@ def main():
                 proof=received['evidence']
                 if (proof.get('full_offhost_readback_verified') is not True
                         or not 0<=proof['objects']<=1500000 or not 36<=proof['bytes']<=16<<30
-                        or not 0<=proof['legacy_missing']<=3102 or any(
+                        or proof['legacy_missing']!=0 or any(
                             not re.fullmatch('[0-9a-f]{64}',proof[key]) for key in ('inventory_sha256','pack_sha256'))):
                     raise ValueError('invalid evidence receipt')
-                if 'evidence' in receipt and receipt['evidence']!=proof:
+                prior = receipt.get('evidence')
+                if name == '20261213T122756Z':
+                    supplement = dict(supplemental_objects=3142,
+                        supplemental_inventory_sha256='33b4c49a8590cc21219c03bfd25c004585f7a5131cba5bf92090d0ec91a8bc70')
+                    if not prior or any(proof.get(k)!=v for k,v in supplement.items()):
+                        raise ValueError('verified supplemental inventory required')
+                    prior = dict(prior,legacy_missing=0,**supplement)
+                if prior is not None and prior!=proof:
                     raise ValueError('off-host evidence changed')
                 receipt['evidence']=proof
             # The oldest surviving snapshot, not the last successful ACK,

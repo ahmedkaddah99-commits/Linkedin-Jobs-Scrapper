@@ -115,6 +115,17 @@ def pull(args,command,receipt):
             with pack.open('rb') as stream:
                 if hashlib.file_digest(stream,'sha256').hexdigest()!=saved['evidence']['pack_sha256']:
                     raise RuntimeError('verified evidence changed')
+            if name == '20261213T122756Z':
+                if __package__:
+                    from scripts.astra_generation_evidence import verified_supplement
+                else:
+                    from astra_generation_evidence import verified_supplement
+                digest = verified_supplement(folder)
+                saved['evidence'].update(legacy_missing=0, supplemental_objects=3142,
+                                         supplemental_inventory_sha256=digest)
+                temporary=verified.with_suffix('.pending')
+                temporary.write_text(json.dumps(saved,indent=2))
+                temporary.replace(verified)
         receipt=saved
     # ACK only after expired copies have actually left this receiver.
     oldest,count=rotate_verified(destination)

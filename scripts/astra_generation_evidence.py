@@ -14,7 +14,7 @@ else:
     from astra_evidence_backup import HEADER, MAX, verify
     from catalog_storage_policy import referenced_evidence
 
-LEGACY = "25d45eb76f63da231c10b55e95826afc41a5ca8696ea3c8a935cac1015914989"
+SUPPLEMENT = "33b4c49a8590cc21219c03bfd25c004585f7a5131cba5bf92090d0ec91a8bc70"
 CAP = 16 << 30
 
 
@@ -109,17 +109,19 @@ def inventory(keys):
     return hashlib.sha256(b"".join(sorted(keys))).digest()
 
 
+def verified_supplement(folder):
+    files = sorted((folder / "recovered").iterdir())
+    digest = hashlib.sha256("".join(f.name for f in files).encode()).hexdigest()
+    if digest != SUPPLEMENT or len(files) != 3142:
+        raise ValueError("supplement inventory mismatch")
+    for f in files:
+        if not f.is_file() or f.stat().st_size > MAX or verify(f.read_bytes()).hex() != f.name:
+            raise ValueError("supplement content mismatch")
+    return digest
+
+
 def build(folder, keys, host):
     root = folder.parents[2] / "astra"
-    legacy = root / "legacy-gaps.txt"
-    missing = set()
-    if legacy.exists():
-        gaps = legacy.read_text().splitlines()
-        if hashlib.sha256("".join(gaps).encode()).hexdigest() != LEGACY:
-            raise ValueError("historical gap list changed")
-        missing = keys.intersection(bytes.fromhex(gap) for gap in gaps)
-    historical = missing
-    missing = set()
     needed = keys.copy()
     if len(needed) > 1500000 or shutil.disk_usage(folder).free < 9 << 30:
         raise RuntimeError("evidence count cap")
@@ -157,13 +159,8 @@ def build(folder, keys, host):
         if remaining:
             for key, blob in fetch(host, remaining.copy()):
                 if blob is None:
-                    if key not in historical or key not in remaining:
-                        raise ValueError("unverified evidence gap")
-                    missing.add(key)
-                    remaining.remove(key)
-                    needed.remove(key)
-                else:
-                    append(key, blob)
+                    raise ValueError("unverified evidence gap")
+                append(key, blob)
         digest = inventory(needed)
         out.seek(0)
         out.write(HEADER.pack(digest, len(needed)))
@@ -178,8 +175,8 @@ def build(folder, keys, host):
         raise ValueError("incomplete evidence pack")
     with pending.open("rb") as stream:
         pack_sha256 = hashlib.file_digest(stream, "sha256").hexdigest()
-    receipt = dict(pack_sha256=pack_sha256, objects=len(keys)-len(missing), bytes=pending.stat().st_size,
-                   inventory_sha256=digest.hex(), fetched=delta-len(missing), checked_remote=delta, legacy_missing=len(missing),
+    receipt = dict(pack_sha256=pack_sha256, objects=len(keys), bytes=pending.stat().st_size,
+                   inventory_sha256=digest.hex(), fetched=delta, checked_remote=delta, legacy_missing=0,
                    full_offhost_readback_verified=True)
     pending.replace(folder / "evidence.pack")
     (folder / "evidence.json").write_text(json.dumps(receipt))
