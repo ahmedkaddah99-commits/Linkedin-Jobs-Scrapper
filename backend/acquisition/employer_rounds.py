@@ -61,7 +61,18 @@ def next_batch(db, limit):
             round_id = db.execute('INSERT INTO employer_collection_rounds(started_at,employers_total) VALUES(?,?)', (now(),len(sources))).lastrowid
             db.executemany('INSERT INTO employer_collection_round_members(round_id,source_key,source_json) VALUES(?,?,?)',
                            [(round_id,s['source_key'],json.dumps(dict(s))) for s in sources])
-        members = db.execute("SELECT source_key,source_json FROM employer_collection_round_members WHERE round_id=? AND state IN ('pending','running') ORDER BY state='running',source_key LIMIT ?", (round_id,limit)).fetchall()
+        # The flock proves all earlier running claims were interrupted.
+        # Reserve one slot for the oldest interruption without starving untried
+        # employers. A single-slot run finishes untried members first.
+        def select(state, size):
+            return db.execute("""SELECT source_key,source_json FROM employer_collection_round_members
+                WHERE round_id=? AND state=? ORDER BY started_at,source_key LIMIT ?""",
+                (round_id,state,size)).fetchall()
+
+        interrupted = select('running',limit)
+        reserved = int(limit>1 and bool(interrupted))
+        pending = select('pending',limit-reserved)
+        members = interrupted[:limit-len(pending)] + pending
         db.executemany("UPDATE employer_collection_round_members SET state='running',started_at=?,claim=? WHERE round_id=? AND source_key=?", [(now(),uuid4().hex,round_id,m[0]) for m in members])
         claims = []
         for m in members:

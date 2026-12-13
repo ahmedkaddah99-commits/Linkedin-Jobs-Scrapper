@@ -14,7 +14,7 @@ assert unit in ('producer-retention','job-lifecycle','catalog-storage-maintenanc
 root=Path(__file__).resolve().parents[1]
 src=Path('/srv/runr/releases')/base
 dest=src.parent/('astra-'+unit+'-'+sha[:12])
-conf=Path('/etc/systemd/system')/('runr-'+unit+'.service.d')/('z'*(86 if base in ('astra-storage-policy-database-6fc7da2a6893','astra-job-descriptions-1339e2e428f6') else 85 if not base.startswith('astra-acq-') else 84)+'-astra.conf')
+conf=Path('/etc/systemd/system')/('runr-'+unit+'.service.d')/('z'*(86 if base in ('astra-priority-employer-66f11ddb59b5','astra-storage-policy-database-6fc7da2a6893','astra-job-descriptions-1339e2e428f6') else 85 if not base.startswith('astra-acq-') else 84)+'-astra.conf')
 unit='runr-'+unit+'.service'
 def prop(name):
     return subprocess.check_output(['systemctl','show',unit,'-p',name,'--value'],text=True).strip()

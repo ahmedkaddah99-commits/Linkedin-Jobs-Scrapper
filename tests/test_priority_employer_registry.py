@@ -146,3 +146,19 @@ def test_real_import_replay_after_commit_before_ack(tmp_path):
         assert db.execute('SELECT count(*) FROM job_posting_versions').fetchone()[0] == 1
         assert db.execute('SELECT count(*) FROM job_enrichment_queue').fetchone()[0] == 1
         assert db.execute('SELECT count(*) FROM acquisition_publication_jobs').fetchone()[0] == 0
+
+
+def test_interrupted_source_gets_one_slot_alongside_fresh_work(tmp_path):
+    from backend.acquisition.employer_rounds import next_batch
+    db=connect(tmp_path/'registry.sqlite3')
+    for i in range(9):
+        record_success(db,{'rank':str(i),'company_name':str(i),'career_url':f'https://example.org/{i}'},
+                       jobs=1,method='feed',coverage='complete',evidence='receipt',at='2026-11-13T12:00:00+00:00')
+    _,first=next_batch(db,3)
+    _,second=next_batch(db,3)
+    _,third=next_batch(db,3)
+    old={s['source_key'] for s in first}
+    assert [s['source_key'] for s in second if s['source_key'] in old]==[first[0]['source_key']]
+    assert second[0]['claim']!=first[0]['claim']
+    assert third[0]['source_key']==first[1]['source_key']
+    assert len({s['source_key'] for s in first+second+third})==7
