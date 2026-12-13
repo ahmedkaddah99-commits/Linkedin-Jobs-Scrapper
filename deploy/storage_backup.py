@@ -10,6 +10,7 @@ import gzip
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import sqlite3
@@ -24,13 +25,29 @@ def atomic(path, value):
 
 def create(root, database):
     latest=root/'latest.json'
-    if latest.exists():
-        existing=json.loads(latest.read_text())
-        if time.time()-existing['created_at']<20*3600:
-            return existing
     generations=sorted(p for p in root.glob('20*') if p.is_dir())
-    if len(generations)>=2 and any(not (p/'offhost-verified.json').exists() for p in generations[:-1]):
-        raise RuntimeError('off-host receiver must acknowledge old backups before another generation')
+    if generations:
+        newest=generations[-1]
+        existing=json.loads((newest/'receipt.json').read_text())
+        if existing['generation']!=newest.name:
+            raise RuntimeError('invalid published generation')
+        if not latest.exists() or json.loads(latest.read_text())!=existing:
+            # Recover a crash between directory publication and pointer update.
+            if latest.exists() and json.loads(latest.read_text())['generation']>=newest.name:
+                raise RuntimeError('backup pointer inconsistent')
+            with (newest/'database.sqlite3.gz').open('rb') as stream:
+                if hashlib.file_digest(stream,'sha256').hexdigest()!=existing['compressed_sha256']:
+                    raise RuntimeError('damaged unpublished snapshot')
+            atomic(latest,existing)
+        if any(not (p/'offhost-verified.json').exists() for p in generations[:-1]):
+            raise RuntimeError('old unacknowledged backup')
+        for old in generations[:-2]:
+            shutil.rmtree(old)
+        # The receiver can only request latest. Never advance past a missed ACK.
+        if not (newest/'offhost-verified.json').exists() or time.time()-existing['created_at']<20*3600:
+            return existing
+    elif latest.exists():
+        raise RuntimeError('missing backup generation')
     reserve = 8 * 1024**3
     if shutil.disk_usage(root).free < reserve + 256 * 1024**2:
         raise RuntimeError("insufficient backup headroom")
@@ -110,12 +127,21 @@ def main():
         if configuration.exists():databases=json.loads(configuration.read_text())
         if args.mode in ('create','describe'):
             receipts=[]
+            failures=[]
             for role in databases if args.all else [args.role]:
                 if role not in {'app','linkedin','employer','registry'}:raise ValueError('invalid backup role')
                 root=args.root/role;root.mkdir(exist_ok=True,mode=0o700)
-                item=create(root,Path(databases[role])) if args.mode=='create' else json.loads((root/'latest.json').read_text())
+                try:
+                    item=create(root,Path(databases[role])) if args.mode=='create' else json.loads((root/'latest.json').read_text())
+                except Exception as exc:
+                    if not args.all:
+                        raise
+                    failures.append((role,type(exc).__name__))
+                    continue
                 item['role']=role;receipts.append(item)
-            receipt={'backups':receipts} if args.all else receipts[0]
+            if failures and args.mode=='create':
+                raise RuntimeError(f'backup creation failed: {failures}')
+            receipt={'backups':receipts,'failures':failures} if args.all else receipts[0]
         else:
             received=json.load(sys.stdin)
             role=received.get('role','app')
@@ -132,6 +158,16 @@ def main():
                 receipt=json.loads((folder/'offhost-verified.json').read_text())
             else:
                 receipt.update(verified_at=time.time(),full_offhost_readback_verified=True)
+            if role=='app':
+                proof=received['evidence']
+                if (proof.get('full_offhost_readback_verified') is not True
+                        or not 0<=proof['objects']<=1500000 or not 36<=proof['bytes']<=16<<30
+                        or not 0<=proof['legacy_missing']<=3102 or any(
+                            not re.fullmatch('[0-9a-f]{64}',proof[key]) for key in ('inventory_sha256','pack_sha256'))):
+                    raise ValueError('invalid evidence receipt')
+                if 'evidence' in receipt and receipt['evidence']!=proof:
+                    raise ValueError('off-host evidence changed')
+                receipt['evidence']=proof
             # The oldest surviving snapshot, not the last successful ACK,
             # bounds evidence retirement when a receiver misses a day.
             oldest=received.get('oldest_retained_generation')
@@ -142,7 +178,10 @@ def main():
             else:
                 receipt.pop('oldest_retained_generation',None)
             atomic(folder/'offhost-verified.json',receipt)
-            if role=='app' and json.loads((args.root/role/'latest.json').read_text())['generation']==name:atomic(args.root.parent/'recovery-verified.json',receipt)
+            if role=='app' and json.loads((args.root/role/'latest.json').read_text())['generation']==name:
+                atomic(args.root.parent/'evidence-recovery-verified.json',
+                       dict(proof,generation=name,verified_at=receipt['verified_at']))
+                atomic(args.root.parent/'recovery-verified.json',receipt)
     print(json.dumps(receipt),flush=True)
 
 

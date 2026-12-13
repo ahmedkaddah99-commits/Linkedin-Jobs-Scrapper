@@ -50,3 +50,19 @@ def test_nested_reference_and_unknown_gap(tmp_path, monkeypatch):
     (tmp_path/'astra/legacy-gaps.txt').write_text('a'*64)
     with pytest.raises(ValueError, match='gap list changed'):
         ev.build(folder, keys, 'test')
+
+
+def test_recheck_legacy_absence_and_include_recovery(tmp_path, monkeypatch):
+    folder = tmp_path/'databases/app/20261213T122756Z'
+    folder.mkdir(parents=True)
+    (tmp_path/'astra').mkdir()
+    key = hashlib.sha256(b'recovered').digest()
+    (tmp_path/'astra/legacy-gaps.txt').write_text(key.hex())
+    monkeypatch.setattr(ev, 'LEGACY', hashlib.sha256(key.hex().encode()).hexdigest())
+    monkeypatch.setattr(ev, 'fetch', lambda host, keys: [(k,None) for k in keys])
+    assert ev.build(folder,{key},'test')['legacy_missing']==1
+    with pytest.raises(ValueError,match='unverified evidence gap'):
+        ev.build(folder,{b'x'*32},'test')
+    monkeypatch.setattr(ev, 'fetch', lambda host, keys: [(key,gzip.compress(b'recovered'))])
+    result = ev.build(folder,{key},'test')
+    assert result['objects']==1 and result['legacy_missing']==0

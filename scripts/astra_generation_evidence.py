@@ -20,6 +20,7 @@ CAP = 16 << 30
 
 def send():
     import boto3
+    from botocore.exceptions import ClientError
     from botocore.config import Config
     from concurrent.futures import ThreadPoolExecutor
     from backend.acquisition.catalog_storage_policy import effective_service_environment
@@ -31,7 +32,12 @@ def send():
         s3={"addressing_style": "path"}, connect_timeout=5, read_timeout=20, retries={"max_attempts": 2}))
 
     def get(key):
-        obj = client.get_object(Bucket=env["S3_BUCKET"], Key="private/catalog/evidence/"+key.hex()+".json.gz")
+        try:
+            obj = client.get_object(Bucket=env["S3_BUCKET"], Key="private/catalog/evidence/"+key.hex()+".json.gz")
+        except ClientError as error:
+            if error.response["Error"]["Code"] == "NoSuchKey":
+                return HEADER.pack(key, 0)
+            raise
         blob = obj["Body"].read(MAX+1)
         if not 0 < len(blob) <= MAX or verify(blob) != key:
             raise ValueError("bad source evidence")
@@ -46,12 +52,15 @@ def send():
                 sys.stdout.buffer.write(frame)
 
 
-def frames(stream, count):
+def frames(stream, count, *, remote=False):
     for _ in range(count):
         header = stream.read(HEADER.size)
         if len(header) != HEADER.size:
             raise ValueError("truncated evidence header")
         key, size = HEADER.unpack(header)
+        if remote and size == 0:
+            yield key, None
+            continue
         if not 0 < size <= MAX:
             raise ValueError("bad evidence size")
         blob = stream.read(size)
@@ -78,7 +87,7 @@ def fetch(host, keys):
         try:
             proc.stdin.write(script + b"".join(keys))
             proc.stdin.close()
-            yield from frames(proc.stdout, len(keys))
+            yield from frames(proc.stdout, len(keys), remote=True)
             if proc.wait():
                 raise RuntimeError("remote evidence transfer failed")
         finally:
@@ -109,7 +118,9 @@ def build(folder, keys, host):
         if hashlib.sha256("".join(gaps).encode()).hexdigest() != LEGACY:
             raise ValueError("historical gap list changed")
         missing = keys.intersection(bytes.fromhex(gap) for gap in gaps)
-    needed = keys - missing
+    historical = missing
+    missing = set()
+    needed = keys.copy()
     if len(needed) > 1500000 or shutil.disk_usage(folder).free < 9 << 30:
         raise RuntimeError("evidence count cap")
     pending = folder / "evidence.pending"
@@ -145,7 +156,17 @@ def build(folder, keys, host):
         delta = len(remaining)
         if remaining:
             for key, blob in fetch(host, remaining.copy()):
-                append(key, blob)
+                if blob is None:
+                    if key not in historical or key not in remaining:
+                        raise ValueError("unverified evidence gap")
+                    missing.add(key)
+                    remaining.remove(key)
+                    needed.remove(key)
+                else:
+                    append(key, blob)
+        digest = inventory(needed)
+        out.seek(0)
+        out.write(HEADER.pack(digest, len(needed)))
     with pending.open("rb") as stream:
         if HEADER.unpack(stream.read(HEADER.size)) != (digest, len(needed)):
             raise ValueError("incorrect inventory")
@@ -155,8 +176,10 @@ def build(folder, keys, host):
             needed.remove(key)
     if needed or remaining:
         raise ValueError("incomplete evidence pack")
-    receipt = dict(objects=len(keys)-len(missing), bytes=pending.stat().st_size,
-                   inventory_sha256=digest.hex(), fetched=delta, legacy_missing=len(missing),
+    with pending.open("rb") as stream:
+        pack_sha256 = hashlib.file_digest(stream, "sha256").hexdigest()
+    receipt = dict(pack_sha256=pack_sha256, objects=len(keys)-len(missing), bytes=pending.stat().st_size,
+                   inventory_sha256=digest.hex(), fetched=delta-len(missing), checked_remote=delta, legacy_missing=len(missing),
                    full_offhost_readback_verified=True)
     pending.replace(folder / "evidence.pack")
     (folder / "evidence.json").write_text(json.dumps(receipt))
