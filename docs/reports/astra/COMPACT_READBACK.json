@@ -3,21 +3,21 @@
   "branch": "astra/integration",
   "core": "fff855b62d2e3d004ee234fed8d069597de26a8c",
   "serving": "f93a7ba4ecdaccebd75f0f2dfb6fddde0f9d6233",
-  "collector": "5734ae393edc5bd423dbb3c33fc6a4fd91e978bc",
+  "collector": "9a1a61dd4d49129e40cd6a69d64b01c6e425a5e2",
   "enrichment": "5fa869753ba6f3d5e6dd908a45bd25c6ba867535",
   "database_files": "66f11ddb59b57cdce83261c9b2d129a94c50d665",
   "objects_and_receiver": "7124ec68f227977209194a3121a94a26458c26f1",
-  "observer": "3de89a051970c2fbe5447a7955d27751521a4ce4",
+  "observer": "666b52cc2bf3b7e562e939606cb2e27b71a52c24",
   "storage_bytes": {
     "root": [
       189430304768,
-      91971186688
+      81247825920
     ],
     "free": [
       17453199360,
-      114912317440
+      125635678208
     ],
-    "sample_after": "15:32",
+    "sample_after": "16:36",
     "catalog_compaction": [
       31106183168,
       5211144192
@@ -49,7 +49,12 @@
     "first_sweep_net": 59846512640,
     "superseded_backup_allocated": 10262872064,
     "rehearsal_sweep_net": 6068957184,
-    "terminal_version_logical": 67560452
+    "terminal_version_logical": 67560452,
+    "obsolete_producers_allocated": [
+      7310983168,
+      3479281664
+    ],
+    "obsolete_producers_net": 10790170624
   },
   "restore": {
     "generation": "20261213T122756Z",
@@ -64,7 +69,16 @@
     "missing_in_restored_generation": 3102,
     "missing_still_referenced_live_1513": 2667,
     "object_sentinel_removed_bytes": 10,
-    "production_objects_deleted_at_sample": 0
+    "production_objects_deleted_at_sample": 0,
+    "current_evidence": {
+      "referenced": 33676,
+      "verified": 31009,
+      "bytes": 246647401,
+      "legacy_missing": 2667,
+      "new_objects": 3837,
+      "replay_downloads": 0,
+      "inventory_sha256": "a6532f73138c3a1428cdf5f5e06d92758e5e56a2675f8a8c96d7192c2c33ebfc"
+    }
   },
   "readback_1532": {
     "snapshot": 163,
@@ -94,11 +108,27 @@
   },
   "dashboard": {
     "uid": "runr-e2e-jobs",
-    "version": 12,
-    "queries": 48,
+    "version": 13,
+    "queries": 49,
     "sections": 22,
     "rules": 12,
-    "observer_sha256": "d5f21884cdc3f2f99ffdeff4021a448d2800587c48a9fc74d7cb7f60d88d764f",
+    "observer_sha256": "81e32a6082532c70975d9daf348c60377afc352ece4c42c74ca6965d07fb4b7e",
     "admission_sha256": "ab5cb5fe69a5977f00a120a92b620c45fab0cec56d607e0e94de55df3df66b18"
+  },
+  "catalog_exclusions": "9a8abfb5ed68c3f3f1c136c3436ff418481f783e",
+  "evidence_receiver": "c73085e6c98b28a54b2a8d78c553c9a40f5f6e88",
+  "readback_1644": {
+    "snapshot": 153,
+    "membership": 153,
+    "customer_query": 153,
+    "origin_verified_since_1130": 30,
+    "workday": 16,
+    "successfactors": 14,
+    "version_set_sha256": "df5d90734e033cf4682e840afe79623ee514431c03a80392ce07bbb039871a7e",
+    "outbox_batches": 0,
+    "interrupted_recovered": 6,
+    "excluded_employers": 555,
+    "targets_quarantined": 521,
+    "matching_enabled": 0
   }
 }
