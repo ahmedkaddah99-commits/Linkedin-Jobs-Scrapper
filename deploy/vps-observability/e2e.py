@@ -18,6 +18,9 @@ COMPONENTS = {
     'publication': 'runr-catalog-publication', 'retention': 'runr-producer-retention',
     'lifecycle': 'runr-job-lifecycle', 'enrichment': 'runr-job-descriptions',
     'matching': 'runr-profile-job-facts', 'api': 'runr-api-candidate', 'worker': 'runr-worker-candidate',
+    'availability': 'runr-job-availability', 'backup': 'runr-customer-backup',
+    'files': 'runr-storage-policy-files', 'objects': 'runr-storage-policy-objects',
+    'database': 'runr-storage-policy-database',
     'observer': 'runr-e2e-observer',
     'storage_maintenance': 'runr-catalog-storage-maintenance',
     'priority_employer': 'runr-priority-employer',
@@ -163,14 +166,14 @@ def collection():
 def employer_rounds():
     with connect(PRIORITY_DB) as db:
         result=[point('priority_employers',db.execute('SELECT count(*) FROM priority_employers WHERE enabled=1').fetchone()[0])]
-        result.append(point('employer_rounds_completed_total',db.execute('SELECT count(*) FROM employer_collection_rounds WHERE finished_at IS NOT NULL').fetchone()[0]))
+        result.append(point('employer_rounds_completed_total',db.execute('SELECT count(*)+(SELECT rounds_completed FROM employer_collection_totals WHERE id=1) FROM employer_collection_rounds WHERE finished_at IS NOT NULL').fetchone()[0]))
         current=db.execute('SELECT round_id,started_at,finished_at,employers_total FROM employer_collection_rounds ORDER BY round_id DESC LIMIT 1').fetchone()
         if current:
             round_id,start,end,total=current
             result.extend([point('employer_round_id',round_id),point('employer_round_employers_total',total),
               point('employer_round_elapsed_seconds',(datetime.fromisoformat(end).timestamp() if end else time.time())-datetime.fromisoformat(start).timestamp())])
             counts=dict(db.execute('SELECT state,count(*) FROM employer_collection_round_members WHERE round_id=? GROUP BY state',(round_id,)))
-            result.extend(point('employer_round_employers',counts.get(state,0),state=state) for state in ('pending','running','completed','failed'))
+            result.extend(point('employer_round_employers',counts.get(state,0),state=state) for state in ('pending','running','delivering','completed','failed'))
             for measure,sql in [('with_jobs','sum(CASE WHEN usable_jobs>0 THEN 1 ELSE 0 END)'),('usable_job_observations','sum(usable_jobs)'),('focus_candidates','sum(focus_jobs)')]:
                 count=db.execute(f'SELECT COALESCE({sql},0) FROM employer_collection_round_members WHERE round_id=?',(round_id,)).fetchone()[0]
                 result.append(point('employer_round_yield',count,measure=measure))
@@ -314,12 +317,98 @@ def events(state):
             durations[action]=durations.get(action,0)+float(item.get('duration_seconds') or 0)
             jobs[action]=jobs.get(action,0)+int(item.get('counts',{}).get('jobs',0))
             event_logs.append({'event':'pipeline_batch','timestamp':item.get('timestamp'),'stage':action,
-                'seconds':item.get('duration_seconds'),'counts':item.get('counts',{})})
+                'seconds':item.get('duration_seconds'),'jobs':int(item.get('counts',{}).get('jobs',0))})
     state['publisher_events']={'inode':inode,'offset':offset,'counts':counts,'durations':durations,'jobs':jobs}
     result=[]
     for stage,count in counts.items():
         result.extend([point('batch_events_total',count,stage=stage),point('batch_duration_seconds_total',durations[stage],stage=stage),point('batch_input_rows_total',jobs.get(stage,0),stage=stage)])
     return result,event_logs
+
+
+POLICY = Path('/var/lib/runr/storage-policy')
+
+
+def lifecycle():
+    with connect(DB) as db:
+        result=[]
+        for table, measure in [('application_job_refs','applications'),('application_job_snapshots','versions')]:
+            count=db.execute(f'SELECT count(*) FROM {table}').fetchone()[0]
+            result.append(point('history_records',count,measure=measure))
+        missing=db.execute("""SELECT count(*) FROM application_job_refs r
+            LEFT JOIN application_job_snapshots s USING(digest) WHERE s.digest IS NULL""").fetchone()[0]
+        result.append(point('history_records',missing,measure='missing'))
+        return result
+
+
+def footprint():
+    # The storage timer does the expensive inventory. Never walk millions of files per scrape.
+    latest=json.loads((POLICY/'footprint.json').read_text())
+    if not 0<=time.time()-latest['at']<10800:raise ValueError('stale footprint')
+    return [point('footprint_bytes',v,store=k) for k,v in latest['bytes'].items()
+            if k in ('objects','telemetry','logs','backups','exports','releases','collections','alloy')]
+
+
+def operations():
+    result=[]
+    with connect(PRIORITY_DB) as db:
+        stamp=db.execute('SELECT max(finished_at) FROM employer_collection_round_members WHERE usable_jobs>0').fetchone()[0]
+        if stamp:
+            result.append(point('last_useful_seconds',datetime.fromisoformat(stamp).timestamp()))
+    with connect(DB) as db:
+        stamp=db.execute("SELECT min(evaluated_at) FROM acquisition_publication_queue WHERE status='pending'").fetchone()[0]
+        if stamp:
+            result.append(point('oldest_pending_seconds',datetime.fromisoformat(stamp).timestamp()))
+    for role in ('linkedin','employer'):
+        result.append(point('owner_pause',int(Path('/etc/runr',role+'-owner-paused.json').exists()),source=role))
+    for role in ('priority-employer','job-availability','acquisition-publisher','storage-policy-files','storage-policy-database','storage-policy-objects'):
+        state=subprocess.check_output(['systemctl','show','runr-'+role+'.timer','-p','ActiveState','--value'],text=True,timeout=4).strip()
+        result.append(point('timer_active',int(state=='active'),component=role))
+    for mode in ('files','database','objects'):
+        path=POLICY/(mode+'-latest.json')
+        if not path.exists():continue
+        info=json.loads(path.read_text())
+        if not info.get('apply'):continue
+        result.append(point('sweep_seconds',info['finished_at'],store=mode))
+        if 'reclaimed_bytes' in info:
+            result.append(point('sweep_bytes',info['reclaimed_bytes'],store=mode))
+    return result
+
+
+def recovery():
+    receipt=json.loads((POLICY/'recovery-verified.json').read_text())
+    if not receipt['full_offhost_readback_verified']:raise ValueError('unverified')
+    return [point('recovery_seconds',receipt[field],measure=field) for field in ('created_at','verified_at')]
+
+
+def collector():
+    path=PRIORITY_DB.parent/'priority-transport.json'
+    receipt=json.loads(path.read_text())
+    result=[point('collector_seconds',path.stat().st_mtime)]
+    result.extend(point('collector_attempts',receipt[k],measure=k) for k in ('requests','retries','throttles','failures','attempted'))
+    result.append(point('collector_bytes',receipt['response_bytes']))
+    result.append(point('ready_lag_seconds',receipt['ready_lag']))
+    result.extend(point('collector_pool',v,measure=k) for k,v in receipt['proxy'].items()
+                  if k in ('listed','eligible','cooling','exhausted','quarantined','refresh_errors'))
+    return result
+
+
+def outbox():
+    with connect(PRIORITY_DB) as db:
+        count,size,stamp=db.execute('SELECT count(*),coalesce(sum(length(payload)),0),min(observed_at) FROM employer_outbox').fetchone()
+        result=[point('outbox_batches',count),point('outbox_bytes',size)]
+        if stamp:result.append(point('outbox_since_seconds',datetime.fromisoformat(stamp).timestamp()))
+        return result
+
+
+def transport():
+    path=Path('/srv/runr/ops/job-quality-20261113/availability-rounds/receipt.json')
+    receipt=json.loads(path.read_text())
+    result=[point('probe_seconds',path.stat().st_mtime)]
+    result.extend(point('probe_attempts',receipt[k],measure=k) for k in ('requests','retries','throttles','stale','checked_jobs'))
+    result.append(point('probe_bytes',receipt['response_bytes']))
+    result.extend(point('proxy_members',v,measure=k) for k,v in receipt['proxy'].items()
+                  if k in ('listed','eligible','cooling','exhausted','quarantined','refresh_errors'))
+    return result
 
 
 def main():
@@ -330,7 +419,7 @@ def main():
     sections=state.get('sections',{})
     now=time.time()
     logs=[]
-    for name,fn in [('eligibility',eligibility),('collection',collection),('employer_rounds',employer_rounds),('availability',availability),('collector_limits',collector_limits),('sources',sources),('catalog',catalog),('gate',gate),('enrichment',enrichment),('visibility',visibility),('budget',budget),('storage',storage)]:
+    for name,fn in [('footprint',footprint),('collector',collector),('outbox',outbox),('operations',operations),('history',lifecycle),('recovery',recovery),('transport',transport),('eligibility',eligibility),('collection',collection),('employer_rounds',employer_rounds),('availability',availability),('collector_limits',collector_limits),('sources',sources),('catalog',catalog),('gate',gate),('enrichment',enrichment),('visibility',visibility),('budget',budget),('storage',storage)]:
         start=time.monotonic()
         try:
             metrics=fn();sections[name]={'up':1,'timestamp':time.time(),'metrics':metrics}
@@ -338,8 +427,7 @@ def main():
         except Exception as e:
             sections.setdefault(name,{'timestamp':0,'metrics':[]})['up']=0;error=type(e).__name__
         logs.append({'event':'pipeline_snapshot','timestamp':datetime.now(timezone.utc).isoformat(),
-            'stage':name,'up':sections[name]['up'],'error_class':error,'seconds':round(time.monotonic()-start,3),
-            'metrics':sections[name].get('metrics',[]) if not error else []})
+            'stage':name,'up':sections[name]['up'],'error_class':error,'seconds':round(time.monotonic()-start,3)})
     try:
         metrics, state['resources']=resources(state.get('resources',{}))
         sections['resources']={'up':1,'timestamp':time.time(),'metrics':metrics}
@@ -355,7 +443,7 @@ def main():
     lines=[f'runr_e2e_observer_timestamp_seconds {now}']
     for name,section in sections.items():
         merged={}
-        for item in [point('section_up',section['up'],stage=name),point('section_timestamp_seconds',section['timestamp'],stage=name),*section['metrics']]:
+        for item in [point('section_up',section['up'],stage=name),point('section_timestamp_seconds',section['timestamp'],stage=name),*(section['metrics'] if section['up'] else [])]:
             if not isinstance(item['value'],(int,float)) or not math.isfinite(item['value']):continue
             key=(item['name'],tuple(sorted(item['labels'].items())))
             if key in merged:merged[key]['value']+=item['value']
@@ -366,9 +454,10 @@ def main():
     for path,content in [(OUT/'e2e.prom','\n'.join(lines)+'\n'),(state_path,json.dumps(state))]:
         temp=path.with_suffix('.tmp');temp.write_text(content);temp.chmod(0o644);temp.replace(path)
     logpath=OUT/'e2e-events.jsonl'
-    if logpath.exists() and logpath.stat().st_size>16*1024*1024:logpath.replace(OUT/'e2e-events.previous.jsonl')
+    if logpath.exists() and logpath.stat().st_size>2*1024*1024:
+        logpath.replace(OUT/'e2e-events.previous.jsonl')
     with logpath.open('a') as stream:
-        for entry in logs:stream.write(json.dumps(entry)+'\n')
+        for entry in logs[:64]:stream.write(json.dumps(entry)+'\n')
     logpath.chmod(0o644)
     print(json.dumps({'event':'e2e_observer_complete','sections':{k:v['up'] for k,v in sections.items()},'seconds':round(time.time()-now,3)}))
 

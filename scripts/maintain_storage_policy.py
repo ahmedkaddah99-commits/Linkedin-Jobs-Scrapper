@@ -4,6 +4,9 @@ import json
 import os
 from pathlib import Path
 import sys
+import shutil
+import sqlite3
+import subprocess
 import time
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -15,6 +18,27 @@ from backend.acquisition.catalog_storage_policy import (
 )
 
 
+def footprint(root):
+    paths = dict(objects='/var/lib/runr-temporary-storage', telemetry='/var/lib/runr/observability',
+                 logs='/var/log', backups='/var/lib/runr/storage-policy/backups', alloy='/var/lib/alloy',
+                 exports='/srv/runr/exports', releases='/srv/runr/releases', collections='/srv/runr/ops/employer-focus-20261113/rounds')
+    sizes={}
+    for name,path in paths.items():
+        out=subprocess.check_output(['du','-sx','-B1',path],text=True,timeout=420)
+        sizes[name]=int(out.split()[0])
+    tmp=root/'footprint.tmp'
+    tmp.write_text(json.dumps({'at':time.time(),'bytes':sizes}))
+    tmp.replace(root/'footprint.json')
+
+
+def verify_history(path):
+    with sqlite3.connect(path.resolve(strict=True).as_uri()+'?mode=ro', uri=True) as db:
+        broken=db.execute("""SELECT count(*) FROM application_job_refs r
+            LEFT JOIN application_job_snapshots s USING(digest)
+            WHERE s.digest IS NULL OR coalesce(length(json_extract(s.details,'$.full_description')),0)=0""").fetchone()[0]
+        if broken:raise RuntimeError('unresolved application history')
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode',choices=['database','objects','files'])
@@ -24,7 +48,9 @@ def main():
     parser.add_argument('--state-dir',type=Path,default=Path('/var/lib/runr/storage-policy'))
     args=parser.parse_args()
     args.state_dir.mkdir(parents=True,exist_ok=True)
+    free_before=shutil.disk_usage(args.state_dir).free
     if args.apply:
+        verify_history(args.db)
         if not os.getenv('RUNR_CATALOG_MAINTENANCE_LOCK'):
             raise RuntimeError('shared ingestion/maintenance lock must be configured')
         recovery=json.loads((args.state_dir/'recovery-verified.json').read_text())
@@ -59,8 +85,18 @@ def main():
             apply=args.apply,max_seconds=args.max_seconds,cursor_path=args.state_dir/'object-cursor.json')
     else:
         receipt=prune_operational_files(apply=args.apply)
-    receipt.update(mode=args.mode,finished_at=time.time())
-    target=args.state_dir/(args.mode+'-latest.json');temporary=target.with_suffix('.tmp')
+    if args.apply:
+        verify_history(args.db)
+        if args.mode=='files':
+            footprint(args.state_dir)
+            for key,part in list(receipt.items()):
+                if isinstance(part,dict) and 'directories' in part:
+                    receipt[key]={'deleted_directories':len(part['directories'])}
+                elif isinstance(part,list):
+                    receipt[key]=len(part)
+        receipt.update(reclaimed_bytes=shutil.disk_usage(args.state_dir).free-free_before)
+    receipt.update(mode=args.mode,finished_at=time.time(),apply=args.apply)
+    target=args.state_dir/(args.mode+('-latest.json' if args.apply else '-dry.json'));temporary=target.with_suffix('.tmp')
     temporary.write_text(json.dumps(receipt,indent=2));temporary.replace(target)
     print(json.dumps(receipt),flush=True)
 

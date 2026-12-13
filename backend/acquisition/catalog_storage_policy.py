@@ -359,6 +359,7 @@ def live_release_references():
         path=Path(name)
         if path.is_file():values+='\n'+path.read_text(errors='replace')
     result=subprocess.run(['nginx','-T'],capture_output=True,text=True)
+    result.check_returncode()
     values+='\n'+result.stdout
     for path in Path('/proc').glob('[0-9]*/cwd'):
         try:values+='\n'+str(path.resolve(strict=True))
@@ -428,7 +429,15 @@ def prune_operational_files(*, apply=False, root=Path('/srv/runr')):
                 previous=json.loads(manifest.read_text()).get('base_release','')
                 if previous and Path(previous).parent==release_root:releases.add(previous)
         archive=Path('/var/lib/runr/storage-policy/code-recovery-verified.json')
-        covered=set(json.loads(archive.read_text()).get('archived_releases',[])) if archive.exists() else set()
+        recovery=json.loads(archive.read_text()) if archive.exists() else {}
+        covered=set(recovery.get('archived_releases',[])) if recovery.get('full_offhost_readback_verified') else set()
+        # The preceding base is an executable rollback, including environment files.
+        for marker in release_root.glob('astra-*/storage-policy-overlay.json'):
+            metadata=json.loads(marker.read_text())
+            if metadata.get('base_release'):releases.add(metadata['base_release'])
+        for path in release_root.iterdir():
+            if path.name in covered and path.stat().st_mtime>recovery['created_at']:
+                releases.add(str(path))
         # Unmanaged or newly created releases must be archived before retirement.
         releases.update(str(p) for p in release_root.iterdir() if p.is_dir() and p.name not in covered)
         receipt['releases']=prune_directories(release_root,keep=1,protected=releases,apply=apply)

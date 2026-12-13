@@ -152,6 +152,7 @@ def test_registry_rounds_keep_running_work_and_compact_completed_totals(tmp_path
             db.execute('INSERT INTO employer_collection_round_members(round_id,source_key,source_json) VALUES(?,?,?)',
                 (number,'source','{"source_key":"source"}'))
         round_id,members=next_batch(db,1)
-        assert round_id==4 and members==[{'source_key':'source'}]
+        assert round_id==4 and [m['source_key'] for m in members]==['source']
+        assert members[0]['claim'] and members[0]['claim_started']
         assert [r[0] for r in db.execute('SELECT round_id FROM employer_collection_rounds ORDER BY round_id')]==[3,4]
         assert summary(db)['rounds_completed']==3

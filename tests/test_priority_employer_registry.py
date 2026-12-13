@@ -105,18 +105,17 @@ def test_ready_registry_result_does_not_wait_for_slow_first_source(tmp_path,monk
         original(db,row,**kwargs)
         if row['rank']!=first:
             released.set()
-    class Transport:
-        def __init__(self,*args,**kwargs):
-            self.logs=[]
     monkeypatch.setattr(run,'record_success',record)
     monkeypatch.setattr(run.m,'collect',collect)
-    monkeypatch.setattr(run.m,'Transport',Transport)
     inventory=tmp_path/'inventory.csv'
     inventory.write_text('rank\n')
     monkeypatch.setattr(sys,'argv',['collect','run','--registry',str(path),'--inventory',str(inventory),
         '--output',str(tmp_path/'output'),'--db',str(tmp_path/'catalog.db'),'--retain-response-cache'])
     run.main()
     assert released.is_set() and not timed_out
+    import json
+    batch=json.loads((tmp_path/'priority-transport.json').read_text())
+    assert batch['attempted']==2 and batch['requests']==0 and batch['ready_lag']>=0
 
 
 def test_real_import_replay_after_commit_before_ack(tmp_path):

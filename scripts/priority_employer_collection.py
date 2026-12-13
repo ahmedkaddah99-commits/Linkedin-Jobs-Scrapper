@@ -92,11 +92,18 @@ def main():
         # Fetch independent employers concurrently; catalog imports remain serial.
         executor=ThreadPoolExecutor(max_workers=3)
         prepared={source['source_key']:prepare_source(source,inventory) for source in chosen}
+        ready={}
+        lag=[]
+        def completed(future):
+            ready[future]=time.monotonic()
         futures={key:executor.submit(m.collect,row,t,a.output,probe=False,browser=False,exclude_blue_collar=True)
                  for key,row in prepared.items()}
+        for future in futures.values():
+            future.add_done_callback(completed)
         batch_failed = False
         by_future={futures[source['source_key']]:source for source in chosen}
         for future in as_completed(by_future):
+            lag.append(max(0,time.monotonic()-ready.get(future,time.monotonic())))
             source=by_future[future]
             source_start=started
             row=prepared[source['source_key']]
@@ -150,7 +157,13 @@ def main():
                 finish_member(db,round_id,source['source_key'],claim=source['claim'],usable=len(usable),focused=len(focused),outcome=result['status'],seconds=time.monotonic()-source_start,failed=result['status'] not in ('confirmed_complete','complete','partial','success','no_jobs','complete_zero_confirmed') and not usable)
             print(json.dumps({'round_id':round_id,'rank':row['rank'],'usable_source_jobs':len(usable),'focus_candidates':len(focused),'status':result['status']}),flush=True)
         executor.shutdown(wait=True)
-        m.write_csv(a.output/'requests.csv',t.logs)
+        m.atomic_json(a.registry.parent/'priority-transport.json',dict(
+            requests=len(t.logs),retries=sum(1 for entry in t.logs if entry['retry']),
+            throttles=sum(entry['status']==429 for entry in t.logs),
+            response_bytes=sum(entry['bytes'] for entry in t.logs),
+            failures=sum(entry['status']==0 for entry in t.logs),
+            proxy=t.client.pool.summary(),ready_lag=max(lag,default=0),
+            seconds=time.monotonic()-started,attempted=len(futures)))
         # First-round proof stays intact. Later rounds retain job records and
         # durable imported originals, without accumulating every HTTP body.
         if round_id and round_id>1 and not a.retain_response_cache:
