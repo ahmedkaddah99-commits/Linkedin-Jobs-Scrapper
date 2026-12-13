@@ -21,14 +21,37 @@ from backend.acquisition.catalog_storage_policy import (
 def footprint(root):
     paths = dict(objects='/var/lib/runr-temporary-storage', telemetry='/var/lib/runr/observability',
                  logs='/var/log', backups='/var/lib/runr/storage-policy/backups', alloy='/var/lib/alloy',
-                 exports='/srv/runr/exports', releases='/srv/runr/releases', collections='/srv/runr/ops/employer-focus-20261113/rounds')
+                 exports='/srv/runr/exports', collections='/srv/runr/ops/employer-focus-20261113/rounds')
     sizes={}
     for name,path in paths.items():
         out=subprocess.check_output(['du','-sx','-B1',path],text=True,timeout=420)
         sizes[name]=int(out.split()[0])
-    tmp=root/'footprint.tmp'
-    tmp.write_text(json.dumps({'at':time.time(),'bytes':sizes}))
-    tmp.replace(root/'footprint.json')
+    # Admission relies on these stores, never on a walk of release dependencies.
+    # Publish them even if the daily diagnostic scan is slow or fails.
+    now=time.time()
+    target=root/'footprint.json'
+    try:
+        previous=json.loads(target.read_text())
+    except (OSError,ValueError):
+        previous={}
+    if not isinstance(previous,dict) or not isinstance(previous.get('bytes'),dict):
+        previous={'bytes':{}}
+    stamp=previous.get('releases_at',previous.get('at',0))
+    def publish():
+        tmp=root/'footprint.tmp'
+        tmp.write_text(json.dumps({'at':now,'releases_at':stamp,'bytes':sizes}))
+        tmp.replace(target)
+
+    if isinstance(stamp,(int,float)) and 0 <= now-stamp < 86400 and 'releases' in previous['bytes']:
+        sizes['releases']=previous['bytes']['releases']
+        publish()
+        return
+    stamp=0
+    publish()
+    out=subprocess.check_output(['du','-sx','-B1','/srv/runr/releases'],text=True,timeout=900)
+    sizes['releases']=int(out.split()[0])
+    stamp=time.time()
+    publish()
 
 
 def verify_history(path):

@@ -385,7 +385,10 @@ def footprint():
     latest=json.loads((POLICY/'footprint.json').read_text())
     if not 0<=time.time()-latest['at']<10800:raise ValueError('stale footprint')
     import astra_capacity
-    return [point('collection_margin_bytes',v,store=k) for k,v in astra_capacity.read().items()] + [
+    ages=[point('inventory_seconds',latest['at'],store='operational')]
+    if 'releases' in latest['bytes']:
+        ages.append(point('inventory_seconds',latest.get('releases_at',latest['at']),store='releases'))
+    return ages + [point('collection_margin_bytes',v,store=k) for k,v in astra_capacity.read().items()] + [
             point('footprint_bytes',v,store=k) for k,v in latest['bytes'].items()
             if k in ('objects','telemetry','logs','backups','exports','releases','collections','alloy')]
 
