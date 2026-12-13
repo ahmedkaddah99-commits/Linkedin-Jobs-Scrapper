@@ -31,17 +31,29 @@ def point(name, value, **labels):
     return {'name': 'runr_e2e_' + name, 'value': value, 'labels': labels}
 
 
-@lru_cache(maxsize=256)
-def reason_label(value):
+@lru_cache(maxsize=1)
+def publication_reasons():
     import ast
+    release=subprocess.check_output(['systemctl','show',COMPONENTS['publisher']+'.service',
+                                     '-p','WorkingDirectory','--value'],text=True,timeout=5).strip()
+    if not release:
+        raise RuntimeError('publisher release missing')
+    tree=ast.parse((Path(release)/'backend/acquisition/job_publication_completeness.py').read_text())
+    allowed={n.value.value for n in tree.body if isinstance(n,ast.Assign) and isinstance(n.value,ast.Constant)
+             and isinstance(n.value.value,str) and any(isinstance(t,ast.Name) and t.id.startswith('REASON_') for t in n.targets)}
+    allowed.update(('owner_blue_collar_job','posted_over_30_days','first_seen_over_30_days','blue_collar_rules',
+                    'owner_required_experience_over_two','owner_role_policy_excluded','owner_excluded_employer',
+                    'employer_focus_contract_or_title_excluded','employer_focus_enrichment_pending',
+                    'employer_focus_business_classification_unconfirmed','employer_focus_language_review_required',
+                    'employer_focus_contract_excluded','employer_focus_required_experience_over_two'))
+    return allowed
+
+
+def reason_label(value):
     if isinstance(value,str) and value.startswith('{'):
         try:value=json.loads(value).get('code','other')
         except ValueError:return 'other'
-    tree=ast.parse(Path('/srv/runr/releases/acquisition-repair-be18a0c7/backend/acquisition/job_publication_completeness.py').read_text())
-    allowed={n.value.value for n in tree.body if isinstance(n,ast.Assign) and isinstance(n.value,ast.Constant)
-             and isinstance(n.value.value,str) and any(isinstance(t,ast.Name) and t.id.startswith('REASON_') for t in n.targets)}
-    allowed.update(('owner_blue_collar_job','posted_over_30_days','first_seen_over_30_days','blue_collar_rules'))
-    return value if value in allowed else 'other'
+    return value if isinstance(value,str) and value in publication_reasons() else 'other'
 
 
 def connect(path):
@@ -163,6 +175,24 @@ def collection():
     return result
 
 
+def repeated_outcomes(db):
+    # Use the last two settled attempts per employer, excluding old or in-flight observations.
+    counts=db.execute("""WITH recent AS (
+        SELECT m.source_key,m.state,m.outcome,
+            row_number() OVER (PARTITION BY m.source_key ORDER BY m.round_id DESC) AS rn
+        FROM employer_collection_round_members m JOIN priority_employers p USING(source_key)
+        WHERE p.enabled=1 AND m.state IN ('completed','failed') AND julianday(m.finished_at)>=julianday('now','-1 day')
+        AND julianday(m.finished_at)<=julianday('now')
+    ), pairs AS (
+        SELECT source_key,sum(state='failed') AS failed,sum(outcome='partial') AS partial,
+            sum(outcome='zero_unproven') AS empty
+        FROM recent WHERE rn<=2 GROUP BY source_key HAVING count(*)=2
+    ) SELECT count(*),sum(failed=2),sum(partial=2),sum(empty=2) FROM pairs""").fetchone()
+    return [point('repeat_employers',value,measure=label)
+            for label,value in zip(('paired','failed_twice','partial_twice','unproven_zero_twice'),counts)
+            if value is not None]
+
+
 def employer_rounds():
     with connect(PRIORITY_DB) as db:
         result=[point('priority_employers',db.execute('SELECT count(*) FROM priority_employers WHERE enabled=1').fetchone()[0])]
@@ -179,9 +209,10 @@ def employer_rounds():
                 result.append(point('employer_round_yield',count,measure=measure))
         last=db.execute('SELECT started_at,finished_at FROM employer_collection_rounds WHERE finished_at IS NOT NULL ORDER BY round_id DESC LIMIT 1').fetchone()
         if last:result.append(point('employer_round_last_duration_seconds',datetime.fromisoformat(last[1]).timestamp()-datetime.fromisoformat(last[0]).timestamp()))
+        result.extend(repeated_outcomes(db))
         for state,count in db.execute("SELECT outcome,count(*) FROM employer_collection_round_members WHERE round_id=(SELECT max(round_id) FROM employer_collection_rounds) AND state IN ('completed','failed') GROUP BY outcome"):
             # Bound exported labels to known states; exception names are folded into error.
-            label=state if state in ('complete','partial','confirmed_complete','no_jobs','zero_unproven','complete_zero_confirmed','focus_import_failed') else 'other'
+            label=state if state in ('complete','partial','confirmed_complete','no_jobs','zero_unproven','complete_zero_confirmed','focus_import_failed','failed','blocked','delivery_limit') else 'other'
             result.append(point('employer_round_outcomes',count,state=label))
         return result
 

@@ -32,6 +32,12 @@ RULES={
  'failures':('At least one fifth of attempted employers failed','20m',
              'sum(runr_e2e_employer_round_employers{state="failed"}) / clamp_min(sum(runr_e2e_employer_round_employers{state=~"failed|completed"}),50) >= bool 0.2',
              'At least ten failures. Check source outcomes and throttle counts before retrying.'),
+ 'repeat':('Recurring employer failures across two attempts','20m',
+           'max(runr_e2e_repeat_employers{measure="failed_twice"}) / clamp_min(max(runr_e2e_repeat_employers{measure="paired"}),100) >= bool 0.1',
+           'At least 10 employers and 10% of pairs failed twice in 24 hours. Check unproven zero counts, blocked boards and collector errors. Do not infer removal.'),
+ 'backup':('Off-host catalog recovery proof missing or older than 36 hours','30m',
+           '(time()-min(runr_e2e_recovery_seconds) > bool 129600) + (count(runr_e2e_recovery_seconds) < bool 2) or absent(runr_e2e_recovery_seconds)',
+           'Check the VPS backup and Runr Verified Offsite Backups task. Require restored database and evidence verification before advancing retention.'),
  'proxy':('Less than 70 percent of listed routes eligible','15m',
           '(max(runr_e2e_collector_pool{measure="eligible"}) / clamp_min(max(runr_e2e_collector_pool{measure="listed"}),1) < bool 0.7) and on() (time()-max(runr_e2e_collector_seconds)<1800)',
           'Check pool refresh, proxy authentication and quarantine. Target throttles are separate.'),
@@ -53,6 +59,7 @@ RULES={
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--publish',action='store_true')
+    parser.add_argument('--add-only',action='store_true',help='Install missing rules without rewriting existing ones')
     args=parser.parse_args()
     config=Path('user_config')
     headers={'Authorization':'Bearer '+(config/'grafana-dashboard-editor-token.txt').read_text().strip(),
@@ -82,6 +89,8 @@ def main():
         for rule in pending:
             uid=rule['uid']
             if uid in existing:
+                if args.add_only:
+                    continue
                 r=session.put(API+'/'+uid,json=rule,headers=headers,timeout=20)
             else:r=session.post(API,json=rule,headers=headers,timeout=20)
             print(uid,r.status_code,flush=True)

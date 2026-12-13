@@ -60,6 +60,8 @@ def build():
          metric('Current round outcomes by employer','employer_rounds','employer_round_outcomes','state'))
     pair(metric('Last finished round duration','employer_rounds','employer_round_last_duration_seconds','','s'),
          metric('Current round elapsed','employer_rounds','employer_round_elapsed_seconds','','s'))
+    pair(metric('Last two settled attempts per enabled employer in 24h - unproven zeros included in failures',
+                'employer_rounds','repeat_employers','measure'))
     row('02  Collection and detail requests')
     pair(metric('Latest employer batch · actual HTTP attempts','collector','collector_attempts','measure'),
          metric('Latest batch · eligible routes are untested or healthy','collector','collector_pool','measure'))
