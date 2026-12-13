@@ -17,7 +17,8 @@ from pathlib import Path
 
 SOURCES = ("linkedin", "employer", "publisher")
 OWNER_REQUIRED_TIMERS = tuple(f"runr-acquisition-{source}.timer" for source in SOURCES) + (
-    "runr-acquisition-backup.timer",
+    "runr-customer-backup.timer", "runr-priority-employer.timer",
+    "runr-job-availability.timer", "runr-job-descriptions.timer",
 )
 COUNTS = {
     "jobs_written", "jobs_published", "jobs_rejected", "exported_jobs", "persisted_jobs",
@@ -283,8 +284,12 @@ def main():
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--enforce-policy", action="store_true")
     parser.add_argument("--catalog-env", type=Path)
+    parser.add_argument("--guard-only", action="store_true")
     args = parser.parse_args()
     data = snapshot(args.receipts, enforce=args.enforce_policy)
+    if args.guard_only:
+        print(json.dumps({'paused':data['paused'],'repairs':data['repairs']}))
+        return
     if args.catalog_env:
         from catalog import check_catalog
         cache = args.output_dir / "catalog.json" if args.output_dir else None
