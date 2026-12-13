@@ -186,15 +186,27 @@ def main():
                     result['status']=outcome
             else:
                 finish_member(db,round_id,source['source_key'],claim=source['claim'],usable=len(usable),focused=len(focused),outcome=result['status'],seconds=time.monotonic()-source_start,failed=result['status'] not in ('confirmed_complete','complete','partial','success','no_jobs','complete_zero_confirmed') and not usable)
+            if result.get('method')=='workday_cxs' and 'next_offset' in result and result['status']!='delivery_limit':
+                # Persist only after the fenced settlement and all durable imports.
+                # A crash before this write just repeats the same source pages.
+                with db:
+                    db.execute('''UPDATE priority_employers
+                        SET source_json=json_set(source_json,'$._workday_offset',?)
+                        WHERE source_key=? AND EXISTS (SELECT 1 FROM employer_collection_round_members m
+                        WHERE m.round_id=? AND m.source_key=priority_employers.source_key AND m.claim=?
+                        AND m.state IN ('completed','failed'))''',
+                        (result['next_offset'],source['source_key'],round_id,source['claim']))
             print(json.dumps({'round_id':round_id,'rank':row['rank'],'usable_source_jobs':len(usable),'focus_candidates':len(focused),'status':result['status']}),flush=True)
         executor.shutdown(wait=True)
-        m.atomic_json(a.registry.parent/'priority-transport.json',dict(
+        transport=dict(
             requests=len(t.logs),retries=sum(1 for entry in t.logs if entry['retry']),
             throttles=sum(entry['status']==429 for entry in t.logs),
             response_bytes=sum(entry['bytes'] for entry in t.logs),
             failures=sum(entry['status']==0 for entry in t.logs),
             proxy=t.client.pool.summary(),ready_lag=max(lag,default=0),
-            seconds=time.monotonic()-started,attempted=len(futures)))
+            seconds=time.monotonic()-started,attempted=len(futures))
+        m.atomic_json(a.registry.parent/'priority-transport.json',transport)
+        print(json.dumps(dict(event='batch_transport',round_id=round_id,**transport)),flush=True)
         # First-round proof stays intact. Later rounds retain job records and
         # durable imported originals, without accumulating every HTTP body.
         if round_id and round_id>1 and not a.retain_response_cache:

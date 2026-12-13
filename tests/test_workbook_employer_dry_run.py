@@ -239,6 +239,26 @@ def test_workday_walks_past_first_page_and_fetches_all_details(tmp_path):
     assert all(not kw["json"]["searchText"] and not kw["json"]["appliedFacets"] for _, kw in calls if "json" in kw)
 
 
+    # Revisit the head and then a previously unvisited tail under a cap.
+    calls.clear()
+    partial, _ = collect({**company(), "_max_pages": 2}, Transport(), tmp_path)
+    assert partial["next_offset"] == 40 and partial["status"] == "partial"
+    calls.clear()
+    tail, jobs = collect({**company(), "_workday_offset": partial["next_offset"]}, Transport(), tmp_path)
+    assert [kw["json"]["offset"] for _, kw in calls if "json" in kw] == [0, 40]
+    assert len(jobs) == 25 and tail["next_offset"] == 0
+    assert not tail["pagination_complete"] and tail["status"] == "partial"
+
+    class Budget(Transport):
+        def request(self, url, **kw):
+            if url.endswith("Role_R43"):
+                raise ValueError("request_budget_exhausted")
+            return super().request(url, **kw)
+    partial, jobs = collect(company(), Budget(), tmp_path)
+    assert partial["next_offset"] == 40 and partial["status"] == "partial"
+    assert len(jobs) == 44
+
+
 def test_repeated_workday_page_is_partial_not_complete(tmp_path):
     class Transport:
         def request(self, url, **kw):

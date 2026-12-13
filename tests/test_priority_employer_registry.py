@@ -162,3 +162,19 @@ def test_interrupted_source_gets_one_slot_alongside_fresh_work(tmp_path):
     assert second[0]['claim']!=first[0]['claim']
     assert third[0]['source_key']==first[1]['source_key']
     assert len({s['source_key'] for s in first+second+third})==7
+
+
+def test_every_employer_gets_a_first_slot_across_rounds(tmp_path):
+    from backend.acquisition.employer_rounds import next_batch, finish_member
+    db=connect(tmp_path/'registry.sqlite3')
+    for i in range(10):
+        record_success(db,{'rank':str(i),'company_name':str(i),'career_url':f'https://example.org/{i}'},
+                       jobs=1,method='feed',coverage='complete',evidence='receipt',at='2026-11-13T12:00:00+00:00')
+    first=set()
+    for _ in range(5):
+        for _ in range(2):
+            rid, batch = next_batch(db, 5)
+            first.add(batch[0]['rank'])
+            for item in batch:
+                finish_member(db,rid,item['source_key'],claim=item['claim'],outcome='partial')
+    assert len(first)==10

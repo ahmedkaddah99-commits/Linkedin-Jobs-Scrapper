@@ -59,6 +59,10 @@ def next_batch(db, limit):
             if not sources:
                 return None, []
             round_id = db.execute('INSERT INTO employer_collection_rounds(started_at,employers_total) VALUES(?,?)', (now(),len(sources))).lastrowid
+            # Rotate who starts first under the shared request ceiling. Snapshot
+            # insertion order fixes this priority across restarts of this round.
+            start = (round_id - 1) % len(sources)
+            sources = sources[start:] + sources[:start]
             db.executemany('INSERT INTO employer_collection_round_members(round_id,source_key,source_json) VALUES(?,?,?)',
                            [(round_id,s['source_key'],json.dumps(dict(s))) for s in sources])
         # The flock proves all earlier running claims were interrupted.
@@ -66,7 +70,8 @@ def next_batch(db, limit):
         # employers. A single-slot run finishes untried members first.
         def select(state, size):
             return db.execute("""SELECT source_key,source_json FROM employer_collection_round_members
-                WHERE round_id=? AND state=? ORDER BY started_at,source_key LIMIT ?""",
+                WHERE round_id=? AND state=? ORDER BY started_at,
+                CASE WHEN state='pending' THEN rowid END, source_key LIMIT ?""",
                 (round_id,state,size)).fetchall()
 
         interrupted = select('running',limit)

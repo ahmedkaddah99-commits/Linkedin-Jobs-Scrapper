@@ -1536,6 +1536,8 @@ def collect(row, t, out, probe=False, browser=False, exclude_blue_collar=False):
             )
         elif "/wday/cxs/" in endpoint:
             result["method"] = "workday_cxs"
+            resume = 0 if probe else int(row.get("_workday_offset", 0))
+            skipped = 0
             body = {"appliedFacets": {}, "searchText": "", "limit": 20, "offset": 0}
             for name, value in parse_qsl(urlsplit(row["career_url"]).query):
                 if name in ("q", "searchText"):
@@ -1614,29 +1616,44 @@ def collect(row, t, out, probe=False, browser=False, exclude_blue_collar=False):
                             record["application_deadline"] = text(info.get("endDate"))
                             if info.get("additionalLocations"):
                                 record["location"] = text([info.get("location"), *info["additionalLocations"]])
-                    except Exception:
+                    except Exception as exc:
                         with result_lock:
                             result["details_failed"] += 1
+                            if str(exc) == "request_budget_exhausted":
+                                result["budget_hit"] = True
 
                 with ThreadPoolExecutor(max_workers=4) as pool:
                     list(pool.map(fetch_detail, details[:2] if probe else details))
+                if result.get("budget_hit"):
+                    result["next_offset"] = body["offset"] or resume
+                    raise ValueError("request_budget_exhausted")
                 # Later pages report total=0, and offsets beyond the final
                 # result can reset to page one. Retain the FIRST count.
-                if total is not None and count > int(total):
+                if total is not None and count + skipped > int(total):
                     raise ValueError("workday_more_listings_than_total")
-                if total is not None and int(total) > 0 and count == int(total):
-                    result["pagination_complete"] = not (result.get("invalid_paths") or result.get("duplicate_paths"))
+                if total is not None and int(total) > 0 and count + skipped == int(total):
+                    result["next_offset"] = 0
+                    result["pagination_complete"] = not (skipped or result.get("invalid_paths") or result.get("duplicate_paths"))
                     break
                 if not listings:
+                    result["next_offset"] = 0
                     result["pagination_complete"] = False
                     break
                 if not fresh:
+                    result["next_offset"] = 0
                     raise ValueError("workday_repeated_page")
                 body["offset"] += len(listings)
+                # Probe the newest page every round. A resumed tail never
+                # proves a complete listing or the absence of an individual job.
+                if listpages == 1 and total and body["offset"] < resume < int(total):
+                    skipped = resume - body["offset"]
+                    body["offset"] = resume
+                    result["resumed_offset"] = resume
+                result["next_offset"] = body["offset"]
                 if probe:
                     break
             result["limitation"] = (
-                "All countries on supplied listing; workbook Germany test filters removed. Legal employer remains source-provided."
+                "Supplied search terms and country filters preserved. Legal employer remains source-provided."
             )
         elif endpoint and "jobs.feed.json" in endpoint:
             result["method"] = "public_json_feed"
