@@ -61,7 +61,37 @@ def company(row):
             (info.get("company") or {}).get("companyName") or "").strip().casefold()
 
 
-def detail(get, provider, identity, employer):
+def stepstone_url(value, identity):
+    parsed = urlsplit(value)
+    if (parsed.scheme != "https" or parsed.netloc != "www.stepstone.de" or
+            not re.fullmatch(r"/stellenangebote--[\w-]+--" + re.escape(identity) + r"-inline[.]html", parsed.path)):
+        raise ValueError("stepstone_listing_url_mismatch")
+    return "https://www.stepstone.de" + parsed.path
+
+
+def stepstone_country(html, identity, employer, title):
+    """A German website or search region does not establish a German workplace."""
+    from bs4 import BeautifulSoup
+    countries = set()
+    for tag in BeautifulSoup(html, "html.parser").select('script[type="application/ld+json"]'):
+        try:
+            posting = json.loads(tag.string or "")
+            if not isinstance(posting, dict) or posting.get("@type") != "JobPosting":
+                continue
+            stepstone_url(posting["url"], identity)
+            if (posting["hiringOrganization"]["name"].strip().casefold() != employer
+                    or posting["title"].strip() != title.strip()):
+                continue
+            locations = posting["jobLocation"]
+            for location in locations if isinstance(locations, list) else [locations]:
+                country = location["address"]["addressCountry"]
+                countries.add(country.strip().casefold())
+        except (KeyError, ValueError, TypeError, AttributeError):
+            continue
+    return "DE" if countries and countries <= {"de", "deu", "germany", "deutschland"} else ""
+
+
+def detail(get, provider, identity, employer, listing_url=""):
     if provider == "xing":
         job = xing(get, "GetJobDetails", GETJOBDETAILS, {"slug": identity})["job"]
         if (job["__typename"] != "VisibleJob" or job["id"].split(".")[0] != identity
@@ -75,8 +105,9 @@ def detail(get, provider, identity, employer):
         if not urlsplit(url).path.endswith("-"+identity):
             raise ValueError("xing_detail_slug_changed")
     else:
-        url = f"https://www.stepstone.de/stellenangebote--x--{identity}-inline.html"
-        job = app(get(url, allow_redirects=False).text, "JobAdContent")
+        url = stepstone_url(listing_url, identity)
+        html = get(url, allow_redirects=False).text
+        job = app(html, "JobAdContent")
         if (str(job["jobAdId"]) != identity or job["onlineStatus"] != "Online"
                 or job["companyCard"]["name"].strip().casefold() != employer or str(job["siteId"]) != "250"):
             raise ValueError("stepstone_detail_not_current_or_out_of_scope")
@@ -86,7 +117,8 @@ def detail(get, provider, identity, employer):
     if not title or not location or len(body.strip()) < 150:
         raise ValueError("incomplete_portal_detail")
     return dict(job_id=identity, title=title, location=location, full_description=body, job_detail_url=url,
-                country="DE" if provider=="xing" else "", company=employer,
+                country="DE" if provider=="xing" else stepstone_country(html, identity, employer, title),
+                company=employer,
                 is_listed=True, source_ats=provider, source_token="de", apply_link=url)
 
 
@@ -118,7 +150,8 @@ def collect(row, get, excluded, add, result, max_pages):
             if excluded(item["title"], item["url"], "portal_listing"):
                 continue
             try:
-                job = detail(get, provider, identity, employer)
+                job = detail(get, provider, identity, employer, item["url"])
+                job["company"] = row["company_name"].strip()
                 target = urlsplit(job["job_detail_url"])
                 if target.scheme != "https" or target.netloc != host:
                     raise ValueError("unexpected_portal_detail_url")

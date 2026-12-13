@@ -153,7 +153,7 @@ def canonical(v, base=""):
     if p.scheme not in ("http", "https") or not p.hostname or p.username or p.password:
         return ""
     stepstone_detail = p.scheme == "https" and p.netloc == "www.stepstone.de" and re.fullmatch(
-        r"/stellenangebote--x--[0-9]+-inline[.]html", p.path)
+        r"/stellenangebote--[\w-]+--[0-9]+-inline[.]html", p.path)
     if not stepstone_detail and any(p.hostname == h or p.hostname.endswith("." + h) for h in EXCLUDED_HOSTS):
         return ""
     if re.search(r"\.(pdf|png|jpg|svg|zip|docx|xlsx|css|js)$", p.path, re.I):
@@ -829,7 +829,7 @@ def normalized(row, job, raw, method, page, out, *, keep_raw=True):
         salary_currency=text(sal.get("currency")),
         salary_period=text(sv.get("unitText")),
         location=text(job.get("location") or job.get("location_raw")),
-        country=text(address.get("addressCountry") or (job.get("country") if job.get("source_ats")=="xing" else "")),
+        country=text(address.get("addressCountry") or (job.get("country") if job.get("source_ats") in ("xing", "stepstone") else "")),
         region=text(address.get("addressRegion")),
         city=text(address.get("addressLocality")),
         postal_code=text(address.get("postalCode")),

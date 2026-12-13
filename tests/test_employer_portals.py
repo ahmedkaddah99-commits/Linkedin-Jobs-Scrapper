@@ -48,7 +48,7 @@ def test_stepstone_only_exact_scope_and_online_detail(tmp_path, online):
                        textSections=[dict(title="Tasks", content="Product development " * 15)])
             return SimpleNamespace(text="window.__PRELOADED_STATE__.JobAdContent = { props: "+json.dumps(job)+" }")
         scope = dict(what="Software", where="Berlin", radius=30, orderBy="relevance")
-        items = [dict(id="1", title="Developer", url="https://www.stepstone.de/jobs/dev",
+        items = [dict(id="1", title="Developer", url="https://www.stepstone.de/stellenangebote--Developer--1-inline.html?rltr=1",
                       companyName="ACME", section="main"),
                  dict(id="2", section="main", companyName="Outside employer"),
                  dict(id="3", section="semantic", companyName="ACME")]
@@ -58,7 +58,10 @@ def test_stepstone_only_exact_scope_and_online_detail(tmp_path, online):
 
     result, jobs = collect(row("stepstone"), SimpleNamespace(request=request), tmp_path)
     assert len(calls) == 2 and "radius=30" in calls[0]
+    assert calls[1].endswith("Developer--1-inline.html")
     assert bool(jobs) == (online == "Online")
+    if jobs:
+        assert jobs[0]["country"] == ""
     assert (result["status"] == "complete") == (online == "Online")
 
 
@@ -67,3 +70,23 @@ def test_portal_filter_change_fails():
     request = lambda *a, **k: SimpleNamespace(json=lambda: {"data": {"jobSearchByQuery": payload}})
     with pytest.raises(ValueError, match="filter_drift"):
         portals.xing_page(request, "Software", "Berlin", 1)
+
+
+@pytest.mark.parametrize("code,identifier,organization,expected", [
+    ("de","1","Acme","DE"), ("DE","2","Acme",""), ("DE","1","Other",""), ("AT","1","Acme","")])
+def test_stepstone_country_requires_matching_job_posting(code, identifier, organization, expected):
+    posting = {"@type":"JobPosting", "hiringOrganization":{"name":organization}, "title":"Developer",
+               "url":f"https://www.stepstone.de/stellenangebote--Developer--{identifier}-inline.html",
+               "jobLocation":{"address":{"addressCountry":code}}}
+    html = '<script type="application/ld+json">'+json.dumps(posting)+'</script>'
+    assert portals.stepstone_country(html, "1", "acme", "Developer") == expected
+
+
+@pytest.mark.parametrize("target", [
+    "https://www.stepstone.de/stellenangebote--Developer--2-inline.html",
+    "http://www.stepstone.de/stellenangebote--Developer--1-inline.html",
+    "https://outside.test/stellenangebote--Developer--1-inline.html",
+    "https://www.stepstone.de/jobs/1"])
+def test_stepstone_rejects_mismatched_detail_before_dispatch(target):
+    with pytest.raises(ValueError, match="listing_url_mismatch"):
+        portals.detail(lambda *a, **kw: pytest.fail("unexpected request"), "stepstone", "1", "acme", target)
