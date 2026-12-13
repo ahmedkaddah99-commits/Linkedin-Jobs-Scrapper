@@ -27,6 +27,7 @@ def maintain(path, source, *, apply=False, batch_size=500, max_seconds=60, now=N
     db.execute('PRAGMA mmap_size=0')
     has_index = 'runr_retention_index' in {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    has_updated=any(r[1]=='updated_at' for r in db.execute('pragma table_info(jobs)'))
     if apply:
         with db:
             db.execute('CREATE TABLE IF NOT EXISTS runr_retired_jobs(job_key TEXT PRIMARY KEY,reason TEXT NOT NULL,retired_at TEXT NOT NULL)')
@@ -41,10 +42,34 @@ def maintain(path, source, *, apply=False, batch_size=500, max_seconds=60, now=N
             if table in tables and key in {r[1] for r in db.execute('PRAGMA table_info('+table+')')}:
                 related.append(table)
     deadline = time.monotonic()+max_seconds
+    if apply and has_index:
+        # Old auxiliary records can survive a previous primary-only purge.
+        # Use tombstones only when the source row is still absent.
+        with db:
+            for table in related:
+                db.execute(f'''DELETE FROM {table} WHERE rowid IN (
+                   SELECT t.rowid FROM {table} t JOIN runr_retired_jobs r ON r.job_key=t.{key}
+                   WHERE NOT EXISTS(SELECT 1 FROM jobs j WHERE j.{key}=r.job_key) LIMIT ?)''',(batch_size*2,))
+            db.execute(f'''DELETE FROM runr_retention_index WHERE rowid IN (
+                SELECT i.rowid FROM runr_retention_index i WHERE i.source=?
+                AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.{key}=i.job_key) LIMIT ?)''',(source,batch_size*2))
+            # Keep the identity until its auxiliary rows have also drained.
+            for table in related:
+                db.execute(f'CREATE INDEX IF NOT EXISTS idx_runr_retention_{table} ON {table}({key})')
+            clear=''.join(f' AND NOT EXISTS(SELECT 1 FROM {table} t WHERE t.{key}=r.job_key)' for table in related)
+            db.execute(f'''DELETE FROM runr_retired_jobs WHERE rowid IN (
+                SELECT r.rowid FROM runr_retired_jobs r WHERE retired_at<? {clear} LIMIT ?)''',
+                ((current-timedelta(days=30)).isoformat(),batch_size*2))
     try:
         while time.monotonic() < deadline:
             cutoff = (current - timedelta(days=30)).date().isoformat()
-            if has_index:
+            if has_index and has_updated:
+                # Reused rowids and missing index rows cannot mask expired jobs.
+                # A fresh update always overrides an old retention index date.
+                rows=db.execute(f'''SELECT rowid,{key},NULL FROM jobs
+                    WHERE rowid>? AND date(updated_at)<date(?) ORDER BY rowid LIMIT ?''',
+                    (cursor,cutoff,batch_size)).fetchall()
+            elif has_index:
                 rows = db.execute("SELECT i.cursor,j."+key+",NULL FROM jobs j JOIN runr_retention_index i ON i.source=? AND i.job_key=j."+key+" WHERE i.cursor>? AND i.retention_date IS NOT NULL AND date(i.retention_date)<date(?) ORDER BY i.cursor LIMIT ?", (source,cursor,cutoff,batch_size)).fetchall()
             else:
                 rows = db.execute(f"SELECT rowid,{key},{field} FROM jobs WHERE rowid>? ORDER BY rowid LIMIT ?", (cursor,batch_size)).fetchall()
@@ -73,6 +98,8 @@ def maintain(path, source, *, apply=False, batch_size=500, max_seconds=60, now=N
                     ids = json.dumps([r[0] for r in selected])
                     for table in related:
                         db.execute(f'DELETE FROM {table} WHERE {key} IN (SELECT value FROM json_each(?))',(ids,))
+                    if has_index:
+                        db.execute('DELETE FROM runr_retention_index WHERE source=? AND job_key IN (SELECT value FROM json_each(?))',(source,ids))
                     db.execute(f'DELETE FROM jobs WHERE {key} IN (SELECT value FROM json_each(?))',(ids,))
                     db.execute('INSERT OR REPLACE INTO runr_job_retention_progress VALUES(1,?)',(cursor,))
                 result['removed'] += len(selected)
@@ -99,10 +126,7 @@ def main():
         try: fcntl.flock(stream,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError: return 75
         streams.append(stream)
-    from scripts.build_producer_retention_index import build
-    for source in ('linkedin','employer'):
-        build(args.state_root/source/('master_'+source+'_jobs_state.db'),source,
-              seconds=min(15,args.max_seconds/4),batch_size=min(args.batch_size,100))
+
     result = [maintain(args.state_root/source/('master_'+source+'_jobs_state.db'),source,
                       apply=args.apply,batch_size=args.batch_size,max_seconds=args.max_seconds) for source in ('linkedin','employer')]
     rendered = json.dumps(result)

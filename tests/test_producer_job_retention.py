@@ -60,3 +60,15 @@ def test_wrongly_retired_recent_job_is_restored_without_old_or_blue_jobs(tmp_pat
     with sqlite3.connect(active) as db:
         assert db.execute('SELECT linkedin_job_id FROM jobs').fetchall()==[('recent',)]
         assert {r[0] for r in db.execute('SELECT job_key FROM runr_retired_jobs')}=={'old','blue'}
+
+
+def test_missing_index_expiry_and_fresh_update_protection(tmp_path):
+    path=tmp_path/'jobs.db'
+    with sqlite3.connect(path) as db:
+        db.execute('CREATE TABLE jobs(linkedin_job_id TEXT PRIMARY KEY,job_json TEXT,updated_at TEXT)')
+        db.execute('CREATE TABLE runr_retention_index(source TEXT,job_key TEXT,retention_date TEXT,title TEXT,cursor INTEGER,PRIMARY KEY(source,job_key))')
+        db.execute("INSERT INTO jobs VALUES('old','{}','2026-08-01'),('active','{}','2026-10-10')")
+        db.execute("INSERT INTO runr_retention_index VALUES('linkedin','active','2026-07-01','title',1)")
+    assert maintain(path,'linkedin',apply=True,now=datetime(2026,10,11,tzinfo=timezone.utc))['removed']==1
+    with sqlite3.connect(path) as db:
+        assert db.execute('SELECT linkedin_job_id FROM jobs').fetchall()==[('active',)]

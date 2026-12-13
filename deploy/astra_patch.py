@@ -9,7 +9,7 @@ import sys
 action,sha,base,unit,*files=sys.argv[1:]
 assert re.fullmatch('[a-f0-9]{40}',sha)
 assert re.fullmatch('astra-(acq|job-descriptions|storage-policy-database)-[a-f0-9]{12}',base)
-assert unit in ('job-lifecycle','catalog-storage-maintenance','job-descriptions','acquisition-publisher','job-availability','priority-employer',
+assert unit in ('producer-retention','job-lifecycle','catalog-storage-maintenance','job-descriptions','acquisition-publisher','job-availability','priority-employer',
                 'storage-policy-files','storage-policy-database','storage-policy-objects')
 root=Path(__file__).resolve().parents[1]
 src=Path('/srv/runr/releases')/base
