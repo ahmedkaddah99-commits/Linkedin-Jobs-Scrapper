@@ -3,7 +3,7 @@
 All catalog ingesters share a lock with garbage collection, so an old object
 cannot be removed between its reuse and the transaction that references it.
 """
-from contextlib import contextmanager
+from contextlib import closing, contextmanager, ExitStack
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 import json
@@ -269,8 +269,8 @@ def collect_evidence_garbage(path, storage, bucket, *, apply=False, max_seconds=
                              now=None, cursor_path=None, recovery_floor=None):
     """Only private/catalog/evidence, seven-day grace, live reference pins.
 
-    Resume listing across bounded runs. The exclusive ingestion lock covers
-    reference discovery and each deletion; a reused old key cannot race with GC.
+    Inventory uses one read snapshot. If any tracked orphan is eligible,
+    fence the entire reference scan and deletion against concurrent reuse.
     """
     current = now or datetime.now(timezone.utc)
     cutoff = current-timedelta(days=7)
@@ -278,10 +278,23 @@ def collect_evidence_garbage(path, storage, bucket, *, apply=False, max_seconds=
     prefix = 'private/catalog/evidence/'
     receipt = {'deleted_objects': 0, 'deleted_bytes': 0, 'apply': apply}
     orphan_path=Path(cursor_path).with_suffix('.orphans.sqlite3') if apply and cursor_path else ':memory:'
-    with catalog_lock(exclusive=True), sqlite3.connect(path) as db, sqlite3.connect(orphan_path) as orphans:
-        db.execute('PRAGMA query_only=ON')
-        references = referenced_evidence(db)
+    with closing(sqlite3.connect(orphan_path)) as orphans, ExitStack() as stack:
         orphans.execute('CREATE TABLE IF NOT EXISTS orphans(key TEXT PRIMARY KEY, first_unreferenced_at REAL NOT NULL) WITHOUT ROWID')
+        # Freeze the decision before reading any references. Even a concurrent
+        # cursor update must never turn an inventory pass into a deleting pass.
+        can_delete = bool(apply and orphans.execute(
+            'SELECT 1 FROM orphans WHERE first_unreferenced_at < ? LIMIT 1',
+            (delete_before,)).fetchone())
+        receipt['deletion_enabled'] = can_delete
+        started = time.monotonic()
+        if can_delete:
+            stack.enter_context(catalog_lock(exclusive=True))
+        acquired = time.monotonic()
+        receipt['lock_wait_seconds'] = round(acquired-started, 3)
+        with closing(sqlite3.connect(Path(path).resolve().as_uri()+'?mode=ro', uri=True)) as db:
+            db.execute('BEGIN')
+            references = referenced_evidence(db)
+        receipt['scan_seconds'] = round(time.monotonic()-acquired, 3)
         orphans.executemany('DELETE FROM orphans WHERE key=?',((key,) for key in references))
         orphans.commit()
         deadline = time.monotonic()+max_seconds
@@ -307,9 +320,11 @@ def collect_evidence_garbage(path, storage, bucket, *, apply=False, max_seconds=
                 orphans.executemany('INSERT OR IGNORE INTO orphans VALUES(?,?)',
                     ((o['Key'],current.timestamp()) for o in candidates))
                 orphans.commit()
-                candidates=[o for o in candidates if orphans.execute(
-                    'SELECT first_unreferenced_at FROM orphans WHERE key=?',(o['Key'],)).fetchone()[0]<delete_before]
-            if apply and candidates:
+                if can_delete:
+                    candidates=[o for o in candidates if orphans.execute(
+                        'SELECT 1 FROM orphans WHERE key=? AND first_unreferenced_at < ?',
+                        (o['Key'],delete_before)).fetchone()]
+            if can_delete and candidates:
                 response = storage.delete_objects(Bucket=bucket, Delete={
                     'Objects': [{'Key': o['Key']} for o in candidates], 'Quiet': True})
                 if response.get('Errors'):
