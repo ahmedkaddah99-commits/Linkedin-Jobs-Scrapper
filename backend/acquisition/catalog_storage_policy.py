@@ -88,16 +88,23 @@ def prune_observations(path, *, apply=False, max_seconds=90, batch_size=1000, no
                         FROM "{table}" r,json_tree(CASE WHEN json_valid(r."{name}") THEN r."{name}" ELSE '{{}}' END) tree
                         JOIN job_source_observations o ON o.observation_id=tree.value
                         WHERE tree.type='text' ''')
-        db.execute(f'''INSERT OR IGNORE INTO policy_pins SELECT observation_id
-            FROM job_source_observations WHERE cycle_id IN (
-                SELECT cycle_id FROM acquisition_cycles WHERE status NOT IN {_TERMINAL})''')
+        # The unique target/cycle/external index covers cycle_id and rowid.
+        # Avoid fetching hundreds of thousands of multi-page JSON records.
+        db.execute('CREATE TEMP TABLE live_rows(id INTEGER PRIMARY KEY)')
+        db.execute(f'''INSERT INTO live_rows SELECT rowid
+            FROM job_source_observations INDEXED BY sqlite_autoindex_job_source_observations_2
+            WHERE cycle_id IN (SELECT cycle_id FROM acquisition_cycles WHERE status NOT IN {_TERMINAL})''')
+        db.execute('''INSERT OR IGNORE INTO policy_pins SELECT observation_id
+            FROM job_source_observations WHERE rowid IN (SELECT id FROM live_rows)''')
+        db.execute('CREATE TEMP TABLE obsolete(id INTEGER PRIMARY KEY)')
+        db.execute('''INSERT INTO obsolete SELECT o.rowid FROM job_source_observations o
+            INDEXED BY idx_job_source_observations_pair_latest
+            WHERE observed_at<? AND NOT EXISTS(SELECT 1 FROM policy_pins p WHERE p.id=o.observation_id)''',(cutoff,))
+        receipt['candidate_count']=db.execute('SELECT count(*) FROM obsolete').fetchone()[0]
         db.commit()
-        # Indexed date range avoids pulling every large payload just to read a date.
-        candidate = '''SELECT o.rowid FROM job_source_observations o
-            WHERE observed_at<? AND NOT EXISTS(SELECT 1 FROM policy_pins p WHERE p.id=o.observation_id)
-            LIMIT ?'''
+        last = -1
         while time.monotonic() < deadline:
-            rows = db.execute(candidate, (cutoff, batch_size)).fetchall()
+            rows = db.execute('SELECT id FROM obsolete WHERE id>? ORDER BY id LIMIT ?', (last,batch_size)).fetchall()
             if not rows:
                 receipt['complete'] = True
                 break
@@ -116,6 +123,7 @@ def prune_observations(path, *, apply=False, max_seconds=90, batch_size=1000, no
             except BaseException:
                 db.rollback()
                 raise
+            last = rows[-1][0]
             receipt['deleted_observations'] += len(rows)
         receipt['pinned_observations'] = db.execute('SELECT count(*) FROM policy_pins').fetchone()[0]
         receipt['reusable_bytes'] = db.execute('PRAGMA freelist_count').fetchone()[0]*db.execute('PRAGMA page_size').fetchone()[0]

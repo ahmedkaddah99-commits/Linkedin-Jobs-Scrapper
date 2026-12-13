@@ -58,9 +58,11 @@ def main():
             raise RuntimeError('a verified off-host recovery copy within seven days is required')
     if args.mode=='database':
         receipt=prune_observations(args.db,apply=args.apply,max_seconds=args.max_seconds)
-        receipt['versions']=prune_versions(args.db,apply=args.apply)
-        receipt['cycles']=prune_cycle_history(args.db,apply=args.apply)
-        if args.apply:
+        # Drain the historical backlog before doing deeper scans.
+        if receipt.get('complete'):
+            receipt['versions']=prune_versions(args.db,apply=args.apply)
+            receipt['cycles']=prune_cycle_history(args.db,apply=args.apply)
+        if args.apply and 'cycles' in receipt:
             rollup=args.state_dir/'cycle-rollups.json'
             totals=json.loads(rollup.read_text()) if rollup.exists() else {'all_time':[0]*6,'days':{}}
             for day,*values in receipt['cycles']['daily_rollups']:
