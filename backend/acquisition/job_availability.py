@@ -4,7 +4,7 @@ from difflib import SequenceMatcher
 from urllib.parse import urlsplit, unquote
 from bs4 import BeautifulSoup
 
-RULES_VERSION='exact_url_availability_v5'
+RULES_VERSION='exact_url_availability_v6'
 
 
 def title_matches(expected, actual):
@@ -32,12 +32,12 @@ def assess_response(url, final_url, status, body, title, *, calibrated=False):
     text=' '.join(soup.stripped_strings)
     if status in (401,403,407,429) or re.search(r'captcha|verify you are human|access denied|enable javascript and cookies|checking your browser|sign in to your account',text,re.I):
         return {**result,'reason':'access_blocked'}
+    if url.rstrip('/') != final_url.rstrip('/') or urlsplit(url).path.rstrip('/') in ('','/jobs','/careers'):
+        return {**result,'reason':'not_exact_vacancy'}
     if status in (404,410):
         return {**result,'state':'missing' if calibrated else 'unverified','reason':'http_gone' if calibrated else 'uncalibrated_url_missing'}
     if status!=200:
         return {**result,'reason':'http_or_network_error'}
-    if urlsplit(url).path.rstrip('/')!=urlsplit(final_url).path.rstrip('/') and urlsplit(final_url).path.rstrip('/') in ('','/jobs','/careers'):
-        return {**result,'state':'missing' if calibrated else 'unverified','reason':'application_redirect_to_home'}
     closed=re.search(r'(?:this|the) (?:job|position|vacancy) (?:is no longer available|has been filled|has expired|is no longer accepting applications)|'
         r'(?:job|position) (?:not found|no longer available)|Diese Stelle wurde leider bereits besetzt|'
         r'(?:diese |die )?stelle (?:ist|wurde) (?:leider )?(?:bereits )?besetzt|'
@@ -56,9 +56,6 @@ def assess_response(url, final_url, status, body, title, *, calibrated=False):
     description=soup.select_one('[itemprop="description"], #job-description, .job-description, [data-automation-id="jobPostingDescription"]')
     if identity and ((description and len(description.get_text(' ',strip=True))>=80) or len(text)>=500):
         return {**result,'state':'active','reason':'matching_job_content','evidence':heading.get_text(' ',strip=True)[:250]}
-    # Only a previously working extractor can establish disappearance on a healthy response.
-    if calibrated and not identity and len(text)>=150 and urlsplit(final_url).hostname==urlsplit(url).hostname and not re.search(r'log.?in|sign.?in|anmelden|javascript',text,re.I):
-        return {**result,'state':'missing','reason':'calibrated_job_content_missing'}
     return result
 
 
@@ -66,7 +63,9 @@ def next_state(previous, observation):
     """Require independent missing checks; a transport failure never erases evidence."""
     previous=previous or {}
     state=observation['state']
-    if state=='missing' and not previous.get('last_success_at'):
+    if state=='missing' and previous.get('reason')!='http_gone':
+        previous={**previous,'missing_checks':0}
+    if state=='missing' and (not previous.get('last_success_at') or observation.get('reason')!='http_gone'):
         state='unverified'
     missing=(previous.get('missing_checks',0)+1) if state=='missing' else 0
     if state=='missing':state='deleted' if missing>=2 else 'unverified'
