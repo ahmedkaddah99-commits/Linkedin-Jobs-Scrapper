@@ -1,0 +1,104 @@
+{
+  "date_utc": "2026-12-13",
+  "branch": "astra/integration",
+  "core": "fff855b62d2e3d004ee234fed8d069597de26a8c",
+  "serving": "f93a7ba4ecdaccebd75f0f2dfb6fddde0f9d6233",
+  "collector": "5734ae393edc5bd423dbb3c33fc6a4fd91e978bc",
+  "enrichment": "5fa869753ba6f3d5e6dd908a45bd25c6ba867535",
+  "database_files": "66f11ddb59b57cdce83261c9b2d129a94c50d665",
+  "objects_and_receiver": "7124ec68f227977209194a3121a94a26458c26f1",
+  "observer": "3de89a051970c2fbe5447a7955d27751521a4ce4",
+  "storage_bytes": {
+    "root": [
+      189430304768,
+      91971186688
+    ],
+    "free": [
+      17453199360,
+      114912317440
+    ],
+    "sample_after": "15:32",
+    "catalog_compaction": [
+      31106183168,
+      5211144192
+    ],
+    "linkedin": [
+      359026688,
+      116555776
+    ],
+    "employer": [
+      346509312,
+      144084992
+    ],
+    "telemetry": [
+      62750720,
+      393216
+    ],
+    "alloy": [
+      4317184,
+      3416064
+    ],
+    "sample_1513": {
+      "objects": 9501016064,
+      "logs_shared": 1115324416,
+      "backup": 9164070912,
+      "exports": 2000154624,
+      "releases": 25893822464,
+      "collection_batches": 112226304
+    },
+    "first_sweep_net": 59846512640,
+    "superseded_backup_allocated": 10262872064,
+    "rehearsal_sweep_net": 6068957184,
+    "terminal_version_logical": 67560452
+  },
+  "restore": {
+    "generation": "20261213T122756Z",
+    "db_bytes": 31057977344,
+    "database_sha256": "8dae1757528587270b214ac0fc92a6491f505e879fd54a1789d6006359af2a2f",
+    "objects": 692969,
+    "pack_bytes": 5830136798,
+    "inventory_sha256": "49924347fee401dfac13368bd6cb0a67b9dcd84dfe6bb60c158f6559fff413a5",
+    "restore_distinct_references": 657837,
+    "absent_before_recovery": 3142,
+    "recovered_exact": 40,
+    "missing_in_restored_generation": 3102,
+    "missing_still_referenced_live_1513": 2667,
+    "object_sentinel_removed_bytes": 10,
+    "production_objects_deleted_at_sample": 0
+  },
+  "readback_1532": {
+    "snapshot": 163,
+    "membership": 163,
+    "customer_query": 163,
+    "feed_closed": 0,
+    "closed_pending": 0,
+    "application_lengths": [
+      3625,
+      221,
+      141,
+      132,
+      117
+    ],
+    "outsider_rows": 0,
+    "closed": 53,
+    "expired": 7956,
+    "added": 12,
+    "updated": 5,
+    "workday": 16,
+    "successfactors": 1,
+    "version_set_sha256": "6ca0a1990585322ff6e687f1b852c359a18de8f43a89575fb079e2d22d7bb14a",
+    "version_set_encoding": "SHA256 of concatenated sorted first 16 hex characters of SHA256 of each version ID",
+    "reused_on_replay": 0,
+    "openrouter_http": 402,
+    "r2_http": 403
+  },
+  "dashboard": {
+    "uid": "runr-e2e-jobs",
+    "version": 12,
+    "queries": 48,
+    "sections": 22,
+    "rules": 12,
+    "observer_sha256": "d5f21884cdc3f2f99ffdeff4021a448d2800587c48a9fc74d7cb7f60d88d764f",
+    "admission_sha256": "ab5cb5fe69a5977f00a120a92b620c45fab0cec56d607e0e94de55df3df66b18"
+  }
+}

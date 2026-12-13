@@ -25,6 +25,8 @@ Before restart, priority round 132 had 207 completed, 24 failed, 40 pending and 
 
 The last two batches coincided with database cleanup. Both hit the HTTP cap and reported 100 eligible exits with zero transport failures. The 1,184 attempts across these four samples moved 83,246,830 body bytes. At that mix and 330 batches/day, collection alone would use about 6.87 GB/day or 268 GB per 30 days with 30% reserve. This sensitivity check excludes availability, headers and tunnel traffic. The largest batch dominates, so it cannot predict a billing month. Investigate import contention before purchasing capacity. One live availability pass used 137 HTTP attempts, two retries and 7,001,043 bytes for 120 checks. Three routes cooled and 97 stayed eligible. No billing operation was performed.
 
+After compaction, another batch used 56 attempts and 10,936,219 bytes in 49.38 seconds with 7.88 seconds maximum wait. A capped batch used 500 attempts and 16,879,446 bytes in 325.2 seconds with 6.48 seconds wait. Another five-employer batch used 389 attempts, 3,705,369 bytes, one transport failure and one retry, with 99 exits eligible and one cooling. There were zero target throttles. The next observed capped batch showed all 100 eligible and 43,818,054 bytes. No individual address or credential was logged. Per-member long-run success rates and the account allowance remain unmeasured.
+
 ## Decision thresholds
 
 - Investigate if fewer than 70% of listed routes are eligible for 15 minutes, failover exceeds 10% on 200 attempts over one hour or any durable batch waits over an hour. Check provider authentication, tunnel errors, DNS, export freshness and HTTP status separately. One failed route receives a two-minute quarantine.
