@@ -12,12 +12,19 @@ from pathlib import Path
 import shutil
 import sqlite3
 import time
+import threading
 
+_lock_state = threading.local()
 
 @contextmanager
 def catalog_lock(*, exclusive=False):
     name = os.getenv('RUNR_CATALOG_MAINTENANCE_LOCK', '')
     if not name:
+        yield
+        return
+    if getattr(_lock_state,'name',None)==(os.getpid(),name):
+        if exclusive and not _lock_state.exclusive:
+            raise RuntimeError('cannot upgrade a catalog reader lock')
         yield
         return
     with open(name, 'a+b') as lock:
@@ -30,9 +37,12 @@ def catalog_lock(*, exclusive=False):
         else:
             import fcntl
             fcntl.flock(lock, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+        _lock_state.name=(os.getpid(),name)
+        _lock_state.exclusive=exclusive
         try:
             yield
         finally:
+            _lock_state.name=None
             if os.name == 'nt':
                 lock.seek(0); msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
 

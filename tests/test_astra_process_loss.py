@@ -29,7 +29,8 @@ os._exit(83)
 
 
 @pytest.mark.parametrize('mode,code',[('pre_commit',81),('mid_write',82),('post_commit',83)])
-def test_process_loss_replays_one_import(tmp_path,mode,code):
+def test_process_loss_replays_one_import(tmp_path,mode,code,monkeypatch):
+    monkeypatch.setenv('RUNR_CATALOG_MAINTENANCE_LOCK',str(tmp_path/'catalog.lock'))
     registry=tmp_path/'registry.db'
     catalog=tmp_path/'app.db'
     SqliteAcquisitionStore(catalog)

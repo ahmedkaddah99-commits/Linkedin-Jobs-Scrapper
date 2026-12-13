@@ -74,4 +74,9 @@ def main():
     store.complete_cycle(cycle_id,status='degraded',lease_owner='employer-focus',lease_token=cycle['lease_token'],error_code='focus_import_staged_for_enrichment')
     print(json.dumps({'status':'staged_for_enrichment','input_jobs':len(rows),'groups':len(groups),'cycle_id':cycle_id}),flush=True)
 
-if __name__=='__main__':main()
+if __name__=='__main__':
+    from backend.acquisition.catalog_storage_policy import catalog_lock
+    # Claim, staged writes, queue insert and completion must all share the
+    # maintenance fence, including recovery of an interrupted claim.
+    with catalog_lock():
+        main()
