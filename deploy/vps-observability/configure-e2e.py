@@ -102,6 +102,10 @@ def build():
          age('Restored backup · creation and verification age','recovery','recovery_seconds','measure'))
     pair(metric('Measured local storage','footprint','footprint_bytes','store','bytes'),
          ('Root disk growth over 1 hour','storage','delta(runr_e2e_disk_bytes{measure="used"}[1h])','bytes','Net change'))
+    pair(metric('Collection headroom by limit (bytes, zero holds collection)','footprint','collection_margin_bytes','store','bytes'),
+         metric('Service condition skipped (1 means held)','resources','service_condition_skip','component'))
+    pair(metric('Terminal jobs released in last completed DB pass','operations','terminal_released'),
+         metric('Last object sweep window (object counts)','operations','object_sweep','measure'))
     return dict(uid=UID,title='Runr · Acquisition lifecycle',schemaVersion=39,timezone='browser',
                 refresh='1m',time={'from':'now-1h','to':'now'},tags=['runr','e2e','vps'],panels=panels)
 

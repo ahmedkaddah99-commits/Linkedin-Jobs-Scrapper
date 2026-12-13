@@ -2277,6 +2277,202 @@
           "values": false
         }
       }
+    },
+    {
+      "id": 54,
+      "type": "stat",
+      "title": "Collection headroom by limit (bytes, zero holds collection)",
+      "description": "Collection headroom by limit (bytes, zero holds collection). Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
+      "gridPos": {
+        "x": 0,
+        "y": 119,
+        "w": 12,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(runr_e2e_collection_margin_bytes) and on(instance) (time()-runr_e2e_observer_timestamp_seconds < 300) and on(instance) (runr_e2e_section_up{stage=\"footprint\"} == 1)",
+          "legendFormat": "{{store}}",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "noValue": "Missing or stale",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 55,
+      "type": "stat",
+      "title": "Service condition skipped (1 means held)",
+      "description": "Service condition skipped (1 means held). Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
+      "gridPos": {
+        "x": 12,
+        "y": 119,
+        "w": 12,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(runr_e2e_service_condition_skip) and on(instance) (time()-runr_e2e_observer_timestamp_seconds < 300) and on(instance) (runr_e2e_section_up{stage=\"resources\"} == 1)",
+          "legendFormat": "{{component}}",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Missing or stale",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 56,
+      "type": "stat",
+      "title": "Terminal jobs released in last completed DB pass",
+      "description": "Terminal jobs released in last completed DB pass. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
+      "gridPos": {
+        "x": 0,
+        "y": 124,
+        "w": 12,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(runr_e2e_terminal_released) and on(instance) (time()-runr_e2e_observer_timestamp_seconds < 300) and on(instance) (runr_e2e_section_up{stage=\"operations\"} == 1)",
+          "legendFormat": "Terminal jobs released in last completed DB pass",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Missing or stale",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 57,
+      "type": "stat",
+      "title": "Last object sweep window (object counts)",
+      "description": "Last object sweep window (object counts). Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
+      "gridPos": {
+        "x": 12,
+        "y": 124,
+        "w": 12,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(runr_e2e_object_sweep) and on(instance) (time()-runr_e2e_observer_timestamp_seconds < 300) and on(instance) (runr_e2e_section_up{stage=\"operations\"} == 1)",
+          "legendFormat": "{{measure}}",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Missing or stale",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
     }
   ]
 }

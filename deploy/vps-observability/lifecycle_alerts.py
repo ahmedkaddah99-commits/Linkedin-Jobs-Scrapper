@@ -38,9 +38,12 @@ RULES={
  'sweep':('Retention missing or overdue','15m',
           '(time()-min(runr_e2e_sweep_seconds) > bool 10800) + (count(runr_e2e_sweep_seconds)< bool 3) or absent(runr_e2e_sweep_seconds)',
           'Check files, database and objects timers and current recovery proof. Three hours allows two hourly attempts.'),
- 'reserve':('Acquisition reserve below 16 GiB','10m',
+ 'capacity':('Collection near its disk or storage limit','10m',
+             '(min(runr_e2e_collection_margin_bytes{store=~"catalog|objects|exports"}) < bool 1073741824) + (min(runr_e2e_collection_margin_bytes{store="collections"}) < bool 134217728) + (min(runr_e2e_collection_margin_bytes{store="reserve"}) < bool 8589934592) or absent(runr_e2e_collection_margin_bytes)',
+             'Inspect the limiting store, active locks and backup acknowledgments. Collection stops at zero remaining margin.'),
+ 'reserve':('Critical customer disk reserve below 16 GiB','2m',
             'runr_e2e_disk_bytes{measure="free"} < bool 17179869184',
-            'Review growth, WAL and backup headroom. New collection stops at 10 GiB and serving retains 8 GiB.'),
+            'Review growth, WAL and backup headroom. Collection requires 48 GiB or two catalog copies plus 10 GiB, whichever is larger. Check for unrelated disk growth.'),
  'history':('Application vacancy snapshot missing','2m',
             '(runr_e2e_history_records{measure="missing"} > bool 0) or absent(runr_e2e_history_records{measure="missing"})',
             'Stop retention and verify owned references and the latest off-host restore.'),
@@ -71,7 +74,7 @@ def main():
         r.raise_for_status()
         rule['data'][0]['model']['expr']=expr
         rule.update(uid=uid,ruleGroup='Runr lifecycle',title=title,noDataState='Alerting' if key=='observer' else 'OK',
-                    execErrState='Alerting',labels={'runr_scope':'lifecycle','severity':'critical' if key in ('history','observer') else 'warning'},
+                    execErrState='Alerting',labels={'runr_scope':'lifecycle','severity':'critical' if key in ('history','observer','reserve') else 'warning'},
                     annotations={'summary':title,'description':message+' '+ORIGIN+'/d/runr-e2e-jobs'})
         rule['for']=delay
         pending.append(rule)

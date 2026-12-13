@@ -255,7 +255,8 @@ def resources(previous):
         result.append(point('service_present',int(values.get('LoadState')=='loaded'),component=component))
         if values.get('LoadState')!='loaded':continue
         result.append(point('service_running', int(values.get('ActiveState') in ('active','activating')), component=component))
-        result.append(point('service_failed', int(values.get('Result') not in (None,'','success') or values.get('ActiveState')=='failed'), component=component))
+        result.append(point('service_failed', int(values.get('Result') not in (None,'','success','exec-condition') or values.get('ActiveState')=='failed'), component=component))
+        result.append(point('service_condition_skip',int(values.get('Result')=='exec-condition'),component=component))
         for key, metric in [('MemoryCurrent','memory_bytes'),('MemoryPeak','memory_peak_bytes'),('MemoryMax','memory_limit_bytes'),('MemoryHigh','memory_high_bytes'),('TasksCurrent','tasks'),('TasksMax','task_limit'),('ExecMainStatus','last_exit_code')]:
             if values.get(key,'').isdigit():result.append(point('service_'+metric,int(values[key]),component=component))
         cpu_raw=values.get('CPUUsageNSec','')
@@ -352,7 +353,9 @@ def footprint():
     # The storage timer does the expensive inventory. Never walk millions of files per scrape.
     latest=json.loads((POLICY/'footprint.json').read_text())
     if not 0<=time.time()-latest['at']<10800:raise ValueError('stale footprint')
-    return [point('footprint_bytes',v,store=k) for k,v in latest['bytes'].items()
+    import astra_capacity
+    return [point('collection_margin_bytes',v,store=k) for k,v in astra_capacity.read().items()] + [
+            point('footprint_bytes',v,store=k) for k,v in latest['bytes'].items()
             if k in ('objects','telemetry','logs','backups','exports','releases','collections','alloy')]
 
 
@@ -389,6 +392,11 @@ def operations():
         info=json.loads(path.read_text())
         if not info.get('apply'):continue
         result.append(point('sweep_seconds',info['finished_at'],store=mode))
+        if mode=='database' and 'terminal' in info:
+            result.append(point('terminal_released',info['terminal']['released']))
+        if mode=='objects':
+            for key in ('listed_objects','unreferenced_old_objects','deleted_objects'):
+                result.append(point('object_sweep',info[key],measure=key))
         if 'reclaimed_bytes' in info:
             result.append(point('sweep_bytes',info['reclaimed_bytes'],store=mode))
     return result
