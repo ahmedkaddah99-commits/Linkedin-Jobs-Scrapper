@@ -592,6 +592,13 @@ def json_nodes(value):
 def extract(html, url):
     soup = BeautifulSoup(html, "lxml")
     jobs = []
+    if '/job/' in urlsplit(url).path and re.search(r'rmkcdn\.successfactors|/platform/js/j2w/|jobs2web\.com', html, re.I):
+        from backend.acquisition.successfactors_public import detail
+        raw = detail(html, url)
+        if raw:
+            return soup, [(_job_from_json_ld(raw, page_url=url, raw_html=''), raw, 'successfactors_public_detail')]
+        # Do not accept a brand introduction as a complete vacancy description.
+        return soup, []
     if urlsplit(url).hostname == 'about.puma.com' and re.match(r'^/(?:en|de)/jobs/', urlsplit(url).path):
         article = soup.select_one('article.job')
         schema = next((n for n in _json_ld_values(soup) if n.get('@type') == 'JobPosting' and n.get('title')), None)
@@ -1115,7 +1122,80 @@ def collect(row, t, out, probe=False, browser=False, exclude_blue_collar=False):
                     result["source_platform"] = "softgarden_feed"
             except Exception:
                 pass
-        if urlsplit(landing.url).hostname == 'jobs.lidl.de' and urlsplit(landing.url).path.rstrip('/') == '/suche':
+        from backend.acquisition import successfactors_public as sf_public
+        if sf_public.is_search(landing.text, landing.url):
+            ui_params = sf_public.app_params(landing.text)
+            result['method'] = 'successfactors_public_search_api' if ui_params is not None else 'successfactors_public_search_html'
+            listings = {};total = None;page_number = 0
+            current_url = landing.url
+            if ui_params is not None:
+                api = urljoin(landing.url, '/services/recruiting/v1/jobs')
+                result['discovered_public_feed'] = api
+                # Empty-query relevance ordering can repeat pages. The current
+                # UI exposes date ordering; use that when no order was chosen.
+                ui_params={**ui_params,'sortBy':ui_params.get('sortBy') or 'date'}
+                result['source_search_parameters'] = ui_params
+            while result['pages'] < maxpages:
+                if ui_params is not None:
+                    try:
+                        payload = get(api, json={**ui_params, 'pageNumber':page_number}).json()
+                        count,items = sf_public.api_listings(payload, landing.url, ui_params['locale'],
+                            classic=bool(re.search(r'isSRCSBEnabled\s*:\s*true',landing.text)),
+                            branded_host=bool(re.search(r'isBrandedHostName\s*=\s*[\'"]true[\'"]',landing.text)))
+                    except Exception as exc:
+                        if not listings:raise
+                        result['limitation']='successfactors_listing_request_failed: '+type(exc).__name__+': '+str(exc)[:100]+'; discovered jobs retained, completeness unproven'
+                        break
+                    next_url = ''
+                else:
+                    response = landing if page_number == 0 else get(current_url)
+                    count,items,next_url = sf_public.classic_page(response.text, current_url)
+                if total is None:total=count;result['source_reported_count']=total
+                if count != total:raise ValueError('successfactors_total_changed_during_pagination')
+                before=len(listings);listings.update(items)
+                result['unique_listings_seen']=len(listings)
+                if total is not None and len(listings)==total:
+                    result['pagination_complete']=True;break
+                if (total is not None and len(listings)>total) or len(listings)==before:
+                    result['limitation']='successfactors_repeated_or_invalid_page_before_total; discovered jobs retained, completeness unproven'
+                    break
+                if ui_params is None:
+                    if not next_url:
+                        if total is not None:
+                            result['limitation']='successfactors_missing_next_page_before_total; discovered jobs retained, completeness unproven'
+                            break
+                        result['limitation']='successfactors_source_total_not_exposed; completeness unproven'
+                        break
+                    current_url=next_url
+                page_number+=1
+                if probe:break
+            selected=[item for item in listings.values() if not excluded(item['title'],item['url'],'successfactors_listing')]
+            result['title_scope_excluded']=len(listings)-len(selected)
+            result['details_expected']=len(selected)
+            remaining=2 if probe else max(0,maxpages-result['pages'])
+            if len(selected)>remaining and not probe:
+                result['pagination_complete']=False;result['limitation']='page_limit_reached'
+            def sf_detail(item):
+                try:
+                    response=get(item['url'])
+                    if urlsplit(response.url).hostname!=urlsplit(landing.url).hostname:
+                        raise ValueError('successfactors_external_detail_redirect')
+                    raw=sf_public.detail(response.text,response.url,item['id'])
+                    if not raw:raise ValueError('successfactors_missing_full_vacancy_or_apply_action')
+                    raw=sf_public.with_listing_metadata(raw,item.get('listing',{}))
+                    raw={**raw,'source_listing':item}
+                    job=_job_from_json_ld(raw,page_url=response.url,raw_html='')
+                    record=add(job,raw,'successfactors_public_detail',response.url)
+                    if record:record['application_url']=raw['applicationUrl']
+                except Exception as exc:
+                    with result_lock:
+                        result['details_failed']+=1
+                        result.setdefault('detail_errors',[]).append({'job_id':item['id'],'url':item['url'],'reason':type(exc).__name__+': '+str(exc)[:100]})
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                list(pool.map(sf_detail,selected[:min(2,remaining)] if probe else selected[:remaining]))
+            if not result['limitation']:
+                result['limitation']='Public SuccessFactors UI search scope retained (query/location, brand, category and facets). Listing totals checked against distinct IDs. Complete vacancy blocks and exact apply actions collected; source-country evidence remains mandatory for catalog admission.'
+        elif urlsplit(landing.url).hostname == 'jobs.lidl.de' and urlsplit(landing.url).path.rstrip('/') == '/suche':
             result['method'] = 'lidl_public_search_api'
             params = dict(parse_qsl(urlsplit(row['career_url']).query))
             facets = json.loads(params.get('facets', '{}'))
