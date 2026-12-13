@@ -169,12 +169,11 @@ def test_transport_recovers_bad_cache_and_retries_cached_network_failure(tmp_pat
     path.write_text(prior, encoding="utf-8")
     calls = []
 
-    class Session:
-        def request(self, method, target, **kwargs):
-            calls.append(target)
-            return response(target, "restored public listing")
+    def send(method, target, *args):
+        calls.append(target)
+        return response(target, "restored public listing")
 
-    monkeypatch.setattr(runner.requests, "Session", Session)
+    monkeypatch.setattr("backend.acquisition.public_transport.send_once", send)
     assert transport.request(url).text == "restored public listing"
     assert transport.request(url).text == "restored public listing"
     assert calls == [url]

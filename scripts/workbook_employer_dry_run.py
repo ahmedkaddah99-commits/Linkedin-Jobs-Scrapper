@@ -93,6 +93,9 @@ FIELDS = [
     "date_collected",
     "source_platform",
     "source_tenant",
+    "is_listed",
+    "is_remote",
+    "application_url",
     "extraction_method",
     "deduplication_basis",
     "source_page",
@@ -435,95 +438,54 @@ def pending_resume_rows(rows, out):
 
 
 class Transport:
-    def __init__(self, out, cache_directory=None):
+    def __init__(self, out, cache_directory=None, *, webshare=False, max_attempts=5000, seconds=3600,
+                 cache_responses=True):
+        from backend.acquisition.public_transport import PublicClient
+        loader = None
+        if webshare:
+            from scripts.master_linkedin_jobs_catalog import load_webshare_proxies
+            loader = load_webshare_proxies
+        self.client = PublicClient(loader, max_attempts, seconds)
+        self.logs = self.client.logs
         self.out = out
         self.cache = Path(cache_directory) if cache_directory else out / "cache"
         self.cache.mkdir(exist_ok=True)
-        self.lock = threading.Lock()
-        self.hosts = {}
-        self.logs = []
-        self.inflight = {}
-        self.local = threading.local()
-        self.global_slots = threading.BoundedSemaphore(12)
+        self.cache_responses = cache_responses
+        self.keep_raw = not webshare
+        self.locks = [threading.Lock() for _ in range(128)]
 
     def request(self, url, **kw):
-        method = kw.get("method", "POST" if "json" in kw else "GET")
-        key = hashlib.sha256((method + url + json.dumps(kw.get("json"), sort_keys=True)).encode()).hexdigest()
-        with self.lock:
-            lock = self.inflight.setdefault(key, threading.Lock())
-        with lock:
-            return self._request(url, **kw)
-
-    def _request(self, url, **kw):
+        from backend.acquisition.public_transport import retry_delay
         method = kw.pop("method", "POST" if "json" in kw else "GET")
-        key = hashlib.sha256((method + url + json.dumps(kw.get("json"), sort_keys=True)).encode()).hexdigest()
+        payload = kw.pop("json", None)
+        if kw.get("params"):
+            url = requests.Request(method, url, params=kw.pop("params")).prepare().url
+        key = hashlib.sha256((method + url + json.dumps(payload, sort_keys=True)).encode()).hexdigest()
         path = self.cache / (key + ".json")
-        data = saved_json(path, "cache")
-        # A network outage is not a reusable HTTP response.
-        if data is None or data["status"] == 0:
-            host = urlsplit(url).netloc
-            with self.lock:
-                state = self.hosts.setdefault(host, (threading.Lock(), threading.BoundedSemaphore(2), [0.0]))
-            rate_lock, host_slots, last_start = state
-            with host_slots, self.global_slots:
-                with rate_lock:
-                    time.sleep(max(0, 0.35 - (time.monotonic() - last_start[0])))
-                    last_start[0] = time.monotonic()
-                if not getattr(self.local, "session", None):
-                    self.local.session = requests.Session()
-                    self.local.session.trust_env = False
-                s = self.local.session
-                try:
-                    r = s.request(
-                        method,
-                        url,
-                        timeout=(12, 35),
-                        headers={
-                            "User-Agent": "Runr-Employer-DryRun/1.0 (public vacancy collection)",
-                            "Accept": "application/json,text/html,application/xml;q=0.9,*/*;q=0.8",
-                        },
-                        **{k: v for k, v in kw.items() if k not in ("timeout", "allow_redirects")},
-                    )
-                    if r.status_code in (500, 502, 503, 504):
-                        time.sleep(2)
-                        r = s.request(
-                            method,
-                            url,
-                            timeout=(12, 35),
-                            **{k: v for k, v in kw.items() if k not in ("timeout", "allow_redirects")},
-                        )
-                    if not r.encoding or r.encoding.lower() == "iso-8859-1":
-                        r.encoding = r.apparent_encoding or "utf-8"
-                    data = {
-                        "url": r.url,
-                        "status": r.status_code,
-                        "body": r.text,
-                        "at": now(),
-                        "type": r.headers.get("Content-Type", ""),
-                    }
-                except requests.RequestException as exc:
-                    data = {"url": url, "status": 0, "body": "", "at": now(), "error": type(exc).__name__}
-                atomic_json(path, data)
-        with self.lock:
-            self.logs.append(
-                {
-                    "requested_url": url,
-                    "method": method,
-                    "resolved_url": data["url"],
-                    "status": data["status"],
-                    "at": data["at"],
-                    "cache_key": key,
-                    "error": data.get("error", ""),
-                }
-            )
+        with self.locks[int(key[:4], 16) % len(self.locks)]:
+            data = saved_json(path, "cache") if self.cache_responses else None
+            if (not data or data.get("expires", 0) <= time.time()
+                    or data.get("follow") != kw.get("allow_redirects", True)):
+                response = self.client.fetch(method, url, payload, **kw)
+                if not response.encoding or response.encoding.lower() == "iso-8859-1":
+                    response.encoding = response.apparent_encoding or "utf-8"
+                status = response.status_code
+                retry = response.headers.get("Retry-After", "")
+                ttl = 900 if status == 200 else retry_delay(retry) if retry or status in (429, 403) else 5
+                data = {"url": response.url, "status": status, "body": response.text if status == 200 else "",
+                        "at": now(), "type": response.headers.get("Content-Type", ""),
+                        "retry": retry, "expires": time.time() + ttl, "follow": kw.get("allow_redirects", True)}
+                if self.cache_responses and (self.keep_raw or status != 200 or "html" in data["type"]):
+                    atomic_json(path, data)
         r = requests.Response()
         r.status_code = data["status"]
         r.url = data["url"]
         r._content = data["body"].encode("utf-8")
         r.encoding = "utf-8"
-        if data["status"] == 0:
-            raise requests.ConnectionError(data.get("error", "network_error"))
-        if r.status_code >= 400:
+        if data.get("retry"):
+            r.headers["Retry-After"] = data["retry"]
+        r.headers["Content-Type"] = data["type"]
+        if not 200 <= r.status_code < 300:
             raise requests.HTTPError("HTTP_" + str(r.status_code), response=r)
         if BLOCK.search(r.text[:250000]):
             raise ValueError("access_challenge_no_bypass")
@@ -801,7 +763,7 @@ def db_html_jobposting(soup, url):
     }
 
 
-def normalized(row, job, raw, method, page, out):
+def normalized(row, job, raw, method, page, out, *, keep_raw=True):
     url = canonical(job.get("job_detail_url") or job.get("url") or job.get("link") or raw.get("url"), page)
     title = job.get("title") or raw.get("title")
     if not url or not title:
@@ -829,7 +791,7 @@ def normalized(row, job, raw, method, page, out):
     rawhash = hashlib.sha256(json.dumps(raw, ensure_ascii=False, sort_keys=True, default=str).encode()).hexdigest()
     rawfile = out / "raw_records" / (rawhash + ".json")
     rawfile.parent.mkdir(exist_ok=True)
-    if saved_json(rawfile) is None:
+    if keep_raw and saved_json(rawfile) is None:
         atomic_json(rawfile, raw)
     result = {
         k: row.get(k, "") for k in ("company_name", "rank", "batch", "company_website", "career_url", "scope_notes")
@@ -868,10 +830,17 @@ def normalized(row, job, raw, method, page, out):
         extraction_method=method,
         deduplication_basis="platform_tenant_stable_id" if uid else "canonical_url_fallback",
         source_page=page,
-        raw_record_file=str(rawfile.relative_to(out)),
+        raw_record_file=str(rawfile.relative_to(out)) if keep_raw else "",
         employer_match="exact_name" if employer.casefold() == row["company_name"].casefold() else "not_verified",
         country_scope="supplied_listing_scope",
     )
+    if job.get("source_ats") in {"lever", "greenhouse", "ashby"}:
+        result.update(source_platform=job["source_ats"], source_tenant=job["source_token"],
+                      application_url=job.get("application_url") or job.get("apply_link"))
+        for flag, key in (("is_listed", "isListed"), ("is_remote", "isRemote")):
+            if flag in job or key in raw:
+                value = job.get(flag, raw.get(key))
+                result[flag] = value if isinstance(value, bool) else None
     if method == "workday_cxs":
         result.update(
             date_posted=text(raw.get("datePosted")),
@@ -1073,20 +1042,13 @@ def collect(row, t, out, probe=False, browser=False, exclude_blue_collar=False):
         target = canonical(job.get("job_detail_url") or job.get("url") or job.get("link") or raw.get("url"), page)
         if excluded(job.get("title") or raw.get("title"), target, "detail_record"):
             return None
-        record = normalized(row, job, raw, method, page, out)
+        record = normalized(row, job, raw, method, page, out, keep_raw=getattr(t, "keep_raw", True))
         if record:
             jobs.append(record)
         return record
 
     def get(url, **kw):
-        for attempt in range(3):
-            try:
-                r = t.request(url, **kw)
-                break
-            except (requests.ConnectionError, requests.Timeout):
-                if attempt == 2:
-                    raise
-                time.sleep(2 * (attempt + 1))
+        r = t.request(url, **kw)
         with result_lock:
             result["pages"] += 1
             count = result["pages"]
@@ -1096,7 +1058,7 @@ def collect(row, t, out, probe=False, browser=False, exclude_blue_collar=False):
 
     try:
         endpoint = row["api_endpoint"]
-        if '/wday/cxs/' in endpoint or 'jobs.feed.json' in endpoint or detect_ats(row['career_url']) == 'personio':
+        if '/wday/cxs/' in endpoint or 'jobs.feed.json' in endpoint or detect_ats(row['career_url']) in ('personio', 'greenhouse', 'lever', 'ashby'):
             # Known public APIs/XML do not depend on a marketing page being reachable.
             # This response carries URL context only; source records still come
             # exclusively from the real API/XML requests in the branches below.
@@ -1752,14 +1714,16 @@ def collect(row, t, out, probe=False, browser=False, exclude_blue_collar=False):
                 "All portal employers retained with source legal employer; workbook association is not an exact legal-employer claim."
             )
         elif (
-            detect_ats(landing.url)
+            ("greenhouse" if detect_ats(row["career_url"]) == "greenhouse" else detect_ats(landing.url))
             in ("workday", "personio", "recruitee", "smartrecruiters", "greenhouse", "lever", "ashby")
             and not endpoint
         ):
             result["method"] = "existing_ats_router"
+            # Preserve a supplied official ATS board across a corporate redirect.
+            ats_url = row["career_url"] if detect_ats(row["career_url"]) == "greenhouse" else landing.url
             snap = fetch_ats_snapshot(
-                landing.url,
-                detect_ats(landing.url),
+                ats_url,
+                detect_ats(ats_url),
                 requester=t.request,
                 enabled=True,
                 max_pages=2 if probe else 1000,
@@ -1769,6 +1733,9 @@ def collect(row, t, out, probe=False, browser=False, exclude_blue_collar=False):
 
             def fill_ats_detail(j):
                 if excluded(j.get("title"), j.get("job_detail_url") or j.get("url") or j.get("link"), "ats_listing"):
+                    return
+                if j.get("source_ats") == "ashby" and j.get("is_listed") is not True:
+                    add(j, j.get("source_raw_payload") or j, "existing_ats_router", landing.url)
                     return
                 if len(plain(j.get("full_description") or j.get("description"))) < 150:
                     target = canonical(j.get("job_detail_url") or j.get("url") or j.get("link"), landing.url)
@@ -1783,6 +1750,7 @@ def collect(row, t, out, probe=False, browser=False, exclude_blue_collar=False):
                         ]
                         if details:
                             for detail, raw, method in details:
+                                detail = {**j, "full_description": detail.get("full_description") or detail.get("description")}
                                 add(detail, raw, "existing_ats_router_detail_" + method, response.url)
                             return
                     except Exception:
@@ -2114,6 +2082,9 @@ def main():
                         "job_detail_url",
                         "source_platform",
                         "source_tenant",
+    "is_listed",
+    "is_remote",
+    "application_url",
                         "employer_match",
                     )
                 }

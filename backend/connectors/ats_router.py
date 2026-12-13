@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from html import escape
 from datetime import datetime, timezone
 from collections.abc import Callable
 from typing import Any
@@ -133,6 +134,22 @@ def _normalize_greenhouse_job(job: dict[str, Any], board_token: str) -> dict[str
     }
 
 
+def _lever_description(job: dict[str, Any]) -> str:
+    """Retain opening/body, every section and closing in one HTML document."""
+    def block(html_key, plain_key):
+        return str(job.get(html_key) or "") or escape(str(job.get(plain_key) or ""))
+    opening = block("opening", "openingPlain")
+    body = block("descriptionBody", "descriptionBodyPlain")
+    parts = [opening, body] if opening or body else [block("description", "descriptionPlain")]
+    for section in job.get("lists") or []:
+        if not isinstance(section, dict):
+            continue
+        parts.extend(["<h2>" + escape(str(section.get("text") or "")) + "</h2>",
+                      str(section.get("content") or "")])
+    parts.append(block("additional", "additionalPlain"))
+    return "\n".join(part for part in parts if part)
+
+
 def _normalize_lever_job(job: dict[str, Any], company_slug: str) -> dict[str, Any]:
     job_detail_url = str(job.get("hostedUrl") or "").strip()
     application_url = str(job.get("applyUrl") or "").strip()
@@ -182,7 +199,7 @@ def _normalize_lever_job(job: dict[str, Any], company_slug: str) -> dict[str, An
         "source_timestamps": source_timestamps,
         "posted_time_text": posted_at,
         "posted_age_hours": _age_hours(posted_at),
-        "full_description": str(job.get("descriptionPlain") or job.get("description") or ""),
+        "full_description": _lever_description(job),
         "source_ats": "lever",
     }
 
@@ -226,6 +243,9 @@ def fetch_ats_snapshot(
         request_url = f"https://api.ashbyhq.com/posting-api/job-board/{quote(board_token, safe='')}"
         try:
             response = request(request_url, timeout=timeout_seconds, allow_redirects=False)
+            # C2 strict response: redirects are not valid API snapshots.
+            if response.status_code != 200:
+                raise ValueError(f"Unexpected API HTTP {response.status_code}")
             response.raise_for_status()
             payload = response.json()
             raw_jobs = payload.get("jobs") if isinstance(payload, dict) else None
@@ -241,7 +261,7 @@ def fetch_ats_snapshot(
                 continue
             job_url = str(job.get("jobUrl") or "").strip()
             apply_url = str(job.get("applyUrl") or "").strip()
-            if not job_url or not apply_url:
+            if not job_url or not apply_url or not job.get("id"):
                 continue
             jobs.append({
                 "job_id": str(job.get("id") or stable_manual_job_id(job_url, prefix="ashby")),
@@ -255,12 +275,16 @@ def fetch_ats_snapshot(
                 "department": str(job.get("department") or "").strip(),
                 "employment_type": str(job.get("employmentType") or "").strip(),
                 "full_description": str(job.get("descriptionPlain") or job.get("descriptionHtml") or ""),
+                "is_listed": job.get("isListed") if isinstance(job.get("isListed"), bool) else None,
+                "is_remote": job.get("isRemote") if isinstance(job.get("isRemote"), bool) else None,
                 "source_ats": "ashby", "source_raw_payload": dict(job),
             })
+        complete = bool(jobs) and len({job["job_id"] for job in jobs}) == len(raw_jobs)
+        jobs = list({job["job_id"]: job for job in jobs}.values())
         return {
-            "jobs": jobs, "status": "completed", "status_code": response.status_code,
-            "complete_snapshot": len(jobs) == len(raw_jobs), "pagination_complete": True,
-            "credible_evidence": True, "stop_reason": "pagination_complete",
+            "jobs": jobs, "status": "completed" if complete else "partial", "status_code": response.status_code,
+            "complete_snapshot": complete, "pagination_complete": complete,
+            "credible_evidence": complete, "stop_reason": "pagination_complete" if complete else "invalid_or_empty",
             "request_url": request_url, "resolved_url": str(getattr(response, "url", "") or request_url),
             "pages_fetched": 1, "requests_made": 1,
             "source_reported_count": len(raw_jobs),
@@ -279,7 +303,6 @@ def fetch_ats_snapshot(
         request_url = f"https://boards-api.greenhouse.io/v1/boards/{quote(board_token, safe='')}/jobs?content=true"
         jobs: list[dict[str, Any]] = []
         last_response = None
-        total_expected = 0
         total_reported = None
         pages_fetched = 0
         page_limit = max(1, min(20, int(max_pages)))
@@ -291,34 +314,43 @@ def fetch_ats_snapshot(
                 page_number = page_limit - page + 1
                 page_url = request_url if page_number == 1 else f"{request_url}&page={page_number}"
                 response = request(page_url, timeout=timeout_seconds, allow_redirects=False)
+                if response.status_code != 200:
+                    raise ValueError(f"Unexpected API HTTP {response.status_code}")
                 response.raise_for_status()
                 payload = response.json()
                 last_response = response
-                page_jobs = payload.get("jobs") if isinstance(payload, dict) else []
-                page_jobs = [item for item in (page_jobs or []) if isinstance(item, dict)]
+                page_jobs = payload.get("jobs") if isinstance(payload, dict) else None
+                if not isinstance(page_jobs, list) or any(not isinstance(item, dict) or not item.get("id") for item in page_jobs):
+                    raise ValueError("Malformed Greenhouse jobs list")
+                previous_ids = {str(item["id"]) for item in jobs}
+                page_ids = [str(item["id"]) for item in page_jobs]
+                if len(set(page_ids)) != len(page_ids) or previous_ids.intersection(page_ids):
+                    raise ValueError("Repeated Greenhouse posting ID")
                 jobs.extend(page_jobs)
                 pages_fetched += 1
                 meta = payload.get("meta") if isinstance(payload, dict) else {}
                 if isinstance(meta, dict) and "total" in meta:
-                    try:
-                        total_reported = int(meta.get("total") or 0)
-                        total_expected = total_reported
-                    except (TypeError, ValueError):
-                        pass
-                if not page_jobs or (total_expected and len(jobs) >= total_expected) or len(page_jobs) < 100:
+                    count = int(str(meta["total"]))
+                    if count < len(jobs) or total_reported not in (None, count):
+                        raise ValueError("Inconsistent Greenhouse total")
+                    total_reported = count
+                if not page_jobs and (not jobs or total_reported not in (None, len(jobs))):
+                    raise ValueError("Unexpected empty Greenhouse page")
+                if len(jobs) == total_reported or (total_reported is None and len(page_jobs) < 100):
                     pagination_complete = True
                     break
         except (requests.RequestException, ValueError) as exc:
             LOGGER.warning("Greenhouse API request failed for %s; falling through to proxy: %s", url, exc)
             return {
-                "jobs": [],
-                "status": "failed",
+                "jobs": [_normalize_greenhouse_job(job, board_token) for job in jobs],
+                "status": "partial" if jobs else "failed",
+                "stop_reason": "invalid_or_incomplete_page",
                 "complete_snapshot": False,
                 "credible_evidence": False,
                 "request_url": request_url,
                 "error": str(exc),
                 "pages_fetched": pages_fetched,
-                "requests_made": pages_fetched,
+                "requests_made": page_number,
                 "pagination_complete": False,
             }
         stop_reason = "pagination_complete" if pagination_complete else (
@@ -328,7 +360,7 @@ def fetch_ats_snapshot(
         )
         return {
             "jobs": [_normalize_greenhouse_job(job, board_token) for job in jobs or [] if isinstance(job, dict)],
-            "status": "completed",
+            "status": "completed" if pagination_complete else "partial",
             "status_code": int(getattr(last_response, "status_code", 200) or 200),
             "complete_snapshot": pages_fetched > 0 and pagination_complete,
             "pagination_complete": pagination_complete,
@@ -339,7 +371,7 @@ def fetch_ats_snapshot(
             "redirected": str(getattr(last_response, "url", "") or request_url).rstrip("/") != request_url.rstrip("/"),
             "pages_fetched": pages_fetched,
             "requests_made": pages_fetched,
-            "source_reported_count": total_expected or len(jobs),
+            "source_reported_count": total_reported or len(jobs),
             # Independent source-reported total (the ``meta.total`` value).  This
             # is the authoritative denominator for completeness reconciliation.
             "source_reported_total": total_reported,
@@ -358,6 +390,7 @@ def fetch_ats_snapshot(
             }
         request_url = f"https://api.lever.co/v0/postings/{quote(company_slug, safe='')}?mode=json"
         postings: list[dict[str, Any]] = []
+        seen_posting_ids: set[str] = set()
         last_response = None
         pages_fetched = 0
         page_limit = max(1, min(20, int(max_pages)))
@@ -366,13 +399,28 @@ def fetch_ats_snapshot(
         pagination_complete = False
         try:
             for page_number in range(1, page_limit + 1):
-                page_url = request_url if page_number == 1 else f"{request_url}&skip={100 * (page_number - 1)}"
+                page_url = f"{request_url}&limit={100}&skip={100 * (page_number - 1)}"
                 response = request(page_url, timeout=timeout_seconds, allow_redirects=False)
+                if response.status_code != 200:
+                    raise ValueError(f"Unexpected API HTTP {response.status_code}")
                 response.raise_for_status()
                 payload = response.json()
                 last_response = response
-                page_postings = payload if isinstance(payload, list) else []
-                postings.extend(item for item in page_postings if isinstance(item, dict))
+                if not isinstance(payload, list):
+                    raise ValueError("Lever response has no postings list")
+                page_postings = payload
+                if not page_postings and not postings:
+                    raise ValueError("Empty Lever response")
+                if len(page_postings) > 100:
+                    raise ValueError("Lever page exceeds requested limit")
+                for item in page_postings:
+                    if not isinstance(item, dict) or not item.get("id"):
+                        raise ValueError("Lever posting has no stable ID")
+                    posting_id = str(item["id"])
+                    if posting_id in seen_posting_ids:
+                        raise ValueError("Lever repeated posting ID; snapshot incomplete")
+                    seen_posting_ids.add(posting_id)
+                    postings.append(item)
                 pages_fetched += 1
                 if len(page_postings) < 100:
                     pagination_complete = True
@@ -380,14 +428,15 @@ def fetch_ats_snapshot(
         except (requests.RequestException, ValueError) as exc:
             LOGGER.warning("Lever API request failed for %s; falling through to proxy: %s", url, exc)
             return {
-                "jobs": [],
-                "status": "failed",
+                "jobs": [_normalize_lever_job(job, company_slug) for job in postings],
+                "status": "partial" if postings else "failed",
+                "stop_reason": "invalid_or_incomplete_page",
                 "complete_snapshot": False,
                 "credible_evidence": False,
                 "request_url": request_url,
                 "error": str(exc),
                 "pages_fetched": pages_fetched,
-                "requests_made": pages_fetched,
+                "requests_made": page_number,
                 "pagination_complete": False,
             }
         stop_reason = "pagination_complete" if pagination_complete else (
@@ -397,7 +446,7 @@ def fetch_ats_snapshot(
         )
         return {
             "jobs": [_normalize_lever_job(job, company_slug) for job in postings if isinstance(job, dict)],
-            "status": "completed",
+            "status": "completed" if pagination_complete else "partial",
             "status_code": int(getattr(last_response, "status_code", 200) or 200),
             "complete_snapshot": pages_fetched > 0 and pagination_complete,
             "pagination_complete": pagination_complete,

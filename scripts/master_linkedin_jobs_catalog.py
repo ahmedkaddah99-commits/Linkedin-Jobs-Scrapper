@@ -871,8 +871,11 @@ def load_webshare_proxies(
     seen_urls: set[str] = set()
     try:
         while request_url and request_url not in seen_urls:
+            if len(seen_urls) >= 20 or request_url.split("?")[0] != api_url.split("?")[0]:
+                raise ValueError("Webshare pagination limit or unsafe next URL")
             seen_urls.add(request_url)
-            response = session.get(request_url, headers={"Authorization": f"Token {key}"}, timeout=30)
+            response = session.get(request_url, headers={"Authorization": f"Token {key}"}, timeout=10,
+                                   allow_redirects=False)
             if response.status_code != 200:
                 raise ValueError(f"Webshare proxy API returned status {response.status_code}")
             payload = response.json()
@@ -891,6 +894,8 @@ def load_webshare_proxies(
     for item in results or []:
         if not isinstance(item, dict):
             continue
+        if item.get("valid") is False:
+            continue
         host = _clean(item.get("proxy_address"))
         port = _clean(item.get("port"))
         username = _clean(item.get("username"))
@@ -900,26 +905,6 @@ def load_webshare_proxies(
         auth = f"{quote(username, safe='')}:{quote(password, safe='')}@" if username or password else ""
         proxies.append(WebshareProxy(f"{host}:{port}", f"http://{auth}{host}:{port}"))
     if not proxies:
-        username = _clean(os.environ.get("WEBSHARE_PROXY_USERNAME"))
-        password = _clean(os.environ.get("WEBSHARE_PROXY_PASSWORD"))
-        if username and password:
-            fallback = (
-                "31.59.20.176:6754",
-                "31.56.127.193:7684",
-                "45.38.107.97:6014",
-                "198.105.121.200:6462",
-                "64.137.96.74:6641",
-                "198.23.243.226:6361",
-                "38.154.185.97:6370",
-                "84.247.60.125:6095",
-                "142.111.67.146:5611",
-                "191.96.254.138:6185",
-            )
-            return tuple(
-                _proxy_from_line(f"{host}:{username}:{password}")
-                for host in fallback
-                if _proxy_from_line(f"{host}:{username}:{password}")
-            )
         raise ValueError("Webshare proxy API returned no usable proxies")
     return tuple(proxies)
 

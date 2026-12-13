@@ -24,6 +24,7 @@ class AtsRouterTests(unittest.TestCase):
     @patch("backend.connectors.ats_router.requests.get")
     def test_fetch_greenhouse_jobs_returns_normalized_records(self, mock_get):
         response = MagicMock()
+        response.status_code = 200
         response.json.return_value = {
             "jobs": [
                 {
@@ -50,6 +51,7 @@ class AtsRouterTests(unittest.TestCase):
     @patch("backend.connectors.ats_router.requests.get")
     def test_fetch_lever_jobs_returns_normalized_records(self, mock_get):
         response = MagicMock()
+        response.status_code = 200
         response.json.return_value = [
             {
                 "id": "post-1",
