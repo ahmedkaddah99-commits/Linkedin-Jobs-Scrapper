@@ -947,8 +947,8 @@
     {
       "id": 23,
       "type": "stat",
-      "title": "Provider hold ? 1 blocked / 0 available",
-      "description": "Provider hold ? 1 blocked / 0 available. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
+      "title": "Provider hold - 1 blocked / 0 available",
+      "description": "Provider hold - 1 blocked / 0 available. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
       "gridPos": {
         "x": 0,
         "y": 49,
@@ -996,8 +996,8 @@
     {
       "id": 24,
       "type": "stat",
-      "title": "Reserved today ? USD, UTC",
-      "description": "Reserved today ? USD, UTC. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
+      "title": "Reserved today - USD, UTC",
+      "description": "Reserved today - USD, UTC. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
       "gridPos": {
         "x": 12,
         "y": 49,
@@ -1043,25 +1043,123 @@
       }
     },
     {
-      "type": "row",
-      "title": "05  Durable handoff and publication queue",
       "id": 25,
-      "collapsed": false,
+      "type": "stat",
+      "title": "Active current versions in enrichment",
+      "description": "Active current versions in enrichment. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
       "gridPos": {
         "x": 0,
         "y": 54,
-        "w": 24,
-        "h": 1
+        "w": 12,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(runr_e2e_active_enrichment_jobs) and on(instance) (time()-runr_e2e_observer_timestamp_seconds < 300) and on(instance) (runr_e2e_section_up{stage=\"operations\"} == 1)",
+          "legendFormat": "{{state}}",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Missing or stale",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        }
       }
     },
     {
       "id": 26,
       "type": "stat",
+      "title": "Acknowledged imports in the last hour including replays",
+      "description": "Acknowledged imports in the last hour including replays. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
+      "gridPos": {
+        "x": 12,
+        "y": 54,
+        "w": 12,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "grafanacloud-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(runr_e2e_delivery_last_hour) and on(instance) (time()-runr_e2e_observer_timestamp_seconds < 300) and on(instance) (runr_e2e_section_up{stage=\"operations\"} == 1)",
+          "legendFormat": "{{measure}}",
+          "instant": true,
+          "range": false,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "grafanacloud-prom"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Missing or stale",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "05  Durable handoff and publication queue",
+      "id": 27,
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 59,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 28,
+      "type": "stat",
       "title": "Unacknowledged employer batches",
       "description": "Unacknowledged employer batches. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
       "gridPos": {
         "x": 0,
-        "y": 55,
+        "y": 60,
         "w": 12,
         "h": 5
       },
@@ -1104,13 +1202,13 @@
       }
     },
     {
-      "id": 27,
+      "id": 29,
       "type": "stat",
       "title": "Pending delivery body size",
       "description": "Pending delivery body size. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
       "gridPos": {
         "x": 12,
-        "y": 55,
+        "y": 60,
         "w": 12,
         "h": 5
       },
@@ -1153,13 +1251,13 @@
       }
     },
     {
-      "id": 28,
+      "id": 30,
       "type": "stat",
       "title": "Oldest unacknowledged batch · absent if empty",
       "description": "Oldest unacknowledged batch · absent if empty. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
       "gridPos": {
         "x": 0,
-        "y": 60,
+        "y": 65,
         "w": 12,
         "h": 5
       },
@@ -1202,13 +1300,13 @@
       }
     },
     {
-      "id": 29,
+      "id": 31,
       "type": "stat",
       "title": "Current publication decisions",
       "description": "Current publication decisions. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
       "gridPos": {
         "x": 12,
-        "y": 60,
+        "y": 65,
         "w": 12,
         "h": 5
       },
@@ -1251,13 +1349,13 @@
       }
     },
     {
-      "id": 30,
+      "id": 32,
       "type": "stat",
       "title": "Oldest pending evaluation · absent if empty",
       "description": "Oldest pending evaluation · absent if empty. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
       "gridPos": {
         "x": 0,
-        "y": 65,
+        "y": 70,
         "w": 12,
         "h": 5
       },
@@ -1300,13 +1398,13 @@
       }
     },
     {
-      "id": 31,
+      "id": 33,
       "type": "stat",
       "title": "Last service result · 1 failed",
       "description": "Last service result · 1 failed. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
       "gridPos": {
         "x": 12,
-        "y": 65,
+        "y": 70,
         "w": 12,
         "h": 5
       },
@@ -1351,23 +1449,23 @@
     {
       "type": "row",
       "title": "06  Publication and customer visibility",
-      "id": 32,
+      "id": 34,
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 70,
+        "y": 75,
         "w": 24,
         "h": 1
       }
     },
     {
-      "id": 33,
+      "id": 35,
       "type": "stat",
       "title": "Current publication members",
       "description": "Current publication members. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
       "gridPos": {
         "x": 0,
-        "y": 71,
+        "y": 76,
         "w": 12,
         "h": 5
       },
@@ -1410,13 +1508,13 @@
       }
     },
     {
-      "id": 34,
+      "id": 36,
       "type": "stat",
       "title": "Discoverable through serving query",
       "description": "Discoverable through serving query. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
       "gridPos": {
         "x": 12,
-        "y": 71,
+        "y": 76,
         "w": 12,
         "h": 5
       },
@@ -1461,23 +1559,23 @@
     {
       "type": "row",
       "title": "07  Employer removal and reopening",
-      "id": 35,
+      "id": 37,
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 76,
+        "y": 81,
         "w": 24,
         "h": 1
       }
     },
     {
-      "id": 36,
+      "id": 38,
       "type": "stat",
       "title": "Current members plus retained closures",
       "description": "Current members plus retained closures. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
       "gridPos": {
         "x": 0,
-        "y": 77,
+        "y": 82,
         "w": 12,
         "h": 5
       },
@@ -1520,13 +1618,13 @@
       }
     },
     {
-      "id": 37,
+      "id": 39,
       "type": "stat",
       "title": "Canonical identities by lifecycle",
       "description": "Canonical identities by lifecycle. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
       "gridPos": {
         "x": 12,
-        "y": 77,
+        "y": 82,
         "w": 12,
         "h": 5
       },
@@ -1569,13 +1667,13 @@
       }
     },
     {
-      "id": 38,
+      "id": 40,
       "type": "stat",
       "title": "Last vacancy checks · actual requests",
       "description": "Last vacancy checks · actual requests. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Latest batch expires after 30 minutes. Missing groups have no reported data.",
       "gridPos": {
         "x": 0,
-        "y": 82,
+        "y": 87,
         "w": 12,
         "h": 5
       },
@@ -1618,13 +1716,13 @@
       }
     },
     {
-      "id": 39,
+      "id": 41,
       "type": "stat",
       "title": "Last vacancy checks · route pool",
       "description": "Last vacancy checks · route pool. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Latest batch expires after 30 minutes. Missing groups have no reported data.",
       "gridPos": {
         "x": 12,
-        "y": 82,
+        "y": 87,
         "w": 12,
         "h": 5
       },
@@ -1669,23 +1767,23 @@
     {
       "type": "row",
       "title": "08  Application history",
-      "id": 40,
+      "id": 42,
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 87,
+        "y": 92,
         "w": 24,
         "h": 1
       }
     },
     {
-      "id": 41,
+      "id": 43,
       "type": "stat",
       "title": "Owned references, unique versions and broken links",
       "description": "Owned references, unique versions and broken links. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
       "gridPos": {
         "x": 0,
-        "y": 88,
+        "y": 93,
         "w": 12,
         "h": 5
       },
@@ -1728,13 +1826,13 @@
       }
     },
     {
-      "id": 42,
+      "id": 44,
       "type": "stat",
       "title": "Last vacancy check batch",
       "description": "Last vacancy check batch. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Latest batch expires after 30 minutes. Missing groups have no reported data.",
       "gridPos": {
         "x": 12,
-        "y": 88,
+        "y": 93,
         "w": 12,
         "h": 5
       },
@@ -1779,23 +1877,23 @@
     {
       "type": "row",
       "title": "09  Retention and recovery",
-      "id": 43,
+      "id": 45,
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 93,
+        "y": 98,
         "w": 24,
         "h": 1
       }
     },
     {
-      "id": 44,
+      "id": 46,
       "type": "stat",
       "title": "Age of successful applied sweep",
       "description": "Age of successful applied sweep. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
       "gridPos": {
         "x": 0,
-        "y": 94,
+        "y": 99,
         "w": 12,
         "h": 5
       },
@@ -1838,13 +1936,13 @@
       }
     },
     {
-      "id": 45,
+      "id": 47,
       "type": "stat",
       "title": "Last applied sweep · net space reclaimed",
       "description": "Last applied sweep · net space reclaimed. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
       "gridPos": {
         "x": 12,
-        "y": 94,
+        "y": 99,
         "w": 12,
         "h": 5
       },
@@ -1887,13 +1985,13 @@
       }
     },
     {
-      "id": 46,
+      "id": 48,
       "type": "stat",
       "title": "Database allocation",
       "description": "Database allocation. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
       "gridPos": {
         "x": 0,
-        "y": 99,
+        "y": 104,
         "w": 12,
         "h": 5
       },
@@ -1936,13 +2034,13 @@
       }
     },
     {
-      "id": 47,
+      "id": 49,
       "type": "stat",
       "title": "SQLite WAL",
       "description": "SQLite WAL. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
       "gridPos": {
         "x": 12,
-        "y": 99,
+        "y": 104,
         "w": 12,
         "h": 5
       },
@@ -1985,13 +2083,13 @@
       }
     },
     {
-      "id": 48,
+      "id": 50,
       "type": "stat",
       "title": "Volume capacity",
       "description": "Volume capacity. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
       "gridPos": {
         "x": 0,
-        "y": 104,
+        "y": 109,
         "w": 12,
         "h": 5
       },
@@ -2034,13 +2132,13 @@
       }
     },
     {
-      "id": 49,
+      "id": 51,
       "type": "stat",
       "title": "Restored backup · creation and verification age",
       "description": "Restored backup · creation and verification age. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
       "gridPos": {
         "x": 12,
-        "y": 104,
+        "y": 109,
         "w": 12,
         "h": 5
       },
@@ -2083,13 +2181,13 @@
       }
     },
     {
-      "id": 50,
+      "id": 52,
       "type": "stat",
       "title": "Measured local storage",
       "description": "Measured local storage. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
       "gridPos": {
         "x": 0,
-        "y": 109,
+        "y": 114,
         "w": 12,
         "h": 5
       },
@@ -2132,13 +2230,13 @@
       }
     },
     {
-      "id": 51,
+      "id": 53,
       "type": "stat",
       "title": "Root disk growth over 1 hour",
       "description": "Root disk growth over 1 hour. Latest sample per series, refreshed each minute. Requires a successful stage and observer under five minutes old. Missing groups have no reported data.",
       "gridPos": {
         "x": 12,
-        "y": 109,
+        "y": 114,
         "w": 12,
         "h": 5
       },

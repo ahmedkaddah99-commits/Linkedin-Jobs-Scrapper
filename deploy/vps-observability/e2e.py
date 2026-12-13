@@ -359,16 +359,28 @@ def footprint():
 def operations():
     result=[]
     with connect(PRIORITY_DB) as db:
+        recent=db.execute("""SELECT count(*),COALESCE(sum(focus_jobs),0) FROM employer_collection_round_members
+            WHERE state='completed' AND finished_at>=? AND focus_jobs>0""",
+            ((datetime.now(timezone.utc)-timedelta(hours=1)).isoformat(),)).fetchone()
+        result.extend(point('delivery_last_hour',value,measure=key)
+                      for key,value in zip(('batches','observations'),recent))
         stamp=db.execute('SELECT max(finished_at) FROM employer_collection_round_members WHERE usable_jobs>0').fetchone()[0]
         if stamp:
             result.append(point('last_useful_seconds',datetime.fromisoformat(stamp).timestamp()))
     with connect(DB) as db:
+        active={}
+        for state,count in db.execute("""SELECT q.state,count(*) FROM job_enrichment_queue q
+            JOIN canonical_jobs j ON j.current_version_id=q.version_id WHERE j.lifecycle_state='active'
+            GROUP BY q.state"""):
+            label=state if state in {'completed','pending','processing','review_required','inactive','superseded','failed'} else 'other'
+            active[label]=active.get(label,0)+count
+        result.extend(point('active_enrichment_jobs',n,state=k) for k,n in active.items())
         stamp=db.execute("SELECT min(evaluated_at) FROM acquisition_publication_queue WHERE status='pending'").fetchone()[0]
         if stamp:
             result.append(point('oldest_pending_seconds',datetime.fromisoformat(stamp).timestamp()))
     for role in ('linkedin','employer'):
         result.append(point('owner_pause',int(Path('/etc/runr',role+'-owner-paused.json').exists()),source=role))
-    for role in ('priority-employer','job-availability','acquisition-publisher','storage-policy-files','storage-policy-database','storage-policy-objects'):
+    for role in ('priority-employer','job-availability','acquisition-publisher','job-descriptions','job-lifecycle','catalog-storage-maintenance','storage-policy-files','storage-policy-database','storage-policy-objects'):
         state=subprocess.check_output(['systemctl','show','runr-'+role+'.timer','-p','ActiveState','--value'],text=True,timeout=4).strip()
         result.append(point('timer_active',int(state=='active'),component=role))
     for mode in ('files','database','objects'):

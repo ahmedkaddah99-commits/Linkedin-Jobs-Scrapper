@@ -71,8 +71,10 @@ def build():
     row('04  Enrichment')
     pair(metric('Published current versions by processing state','enrichment','enrichment_jobs','state'),
          metric('AI calls today · UTC','budget','ai_calls_today','state'))
-    pair(metric('Provider hold ? 1 blocked / 0 available','provider','enrichment_held','reason'),
-         metric('Reserved today ? USD, UTC','budget','ai_reserved_dollars_today','state','currencyUSD'))
+    pair(metric('Provider hold - 1 blocked / 0 available','provider','enrichment_held','reason'),
+         metric('Reserved today - USD, UTC','budget','ai_reserved_dollars_today','state','currencyUSD'))
+    pair(metric('Active current versions in enrichment','operations','active_enrichment_jobs','state'),
+         metric('Acknowledged imports in the last hour including replays','operations','delivery_last_hour','measure'))
     row('05  Durable handoff and publication queue')
     pair(metric('Unacknowledged employer batches','outbox','outbox_batches'),
          metric('Pending delivery body size','outbox','outbox_bytes','','bytes'))
