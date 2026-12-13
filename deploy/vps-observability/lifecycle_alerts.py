@@ -10,6 +10,10 @@ PROM='https://prometheus-prod-65-prod-eu-west-2.grafana.net/api/prom/api/v1/quer
 FRESH='(time()-runr_e2e_observer_timestamp_seconds < 300)'
 # Short spikes do not page the owner. Missing exporter data has one dedicated rule.
 RULES={
+ 'sections':('Lifecycle stage instrumentation unavailable','10m',
+             '(min(runr_e2e_section_up) == bool 0) + (count(runr_e2e_section_up)< bool 22) or absent(runr_e2e_section_up)',
+             'Inspect the failed observer section before interpreting lifecycle totals or publishing.'),
+
  'enrichment':('Enrichment credit check failed or payment required','15m',
                '(runr_e2e_enrichment_held == bool 1) or absent(runr_e2e_enrichment_held)',
                'Check OpenRouter credit balance, worker binding and service logs. Pending versions remain queued.'),
@@ -32,7 +36,7 @@ RULES={
           '(max(runr_e2e_collector_pool{measure="eligible"}) / clamp_min(max(runr_e2e_collector_pool{measure="listed"}),1) < bool 0.7) and on() (time()-max(runr_e2e_collector_seconds)<1800)',
           'Check pool refresh, proxy authentication and quarantine. Target throttles are separate.'),
  'sweep':('Retention missing or overdue','15m',
-          '(time()-min(runr_e2e_sweep_seconds) > bool 10800) or absent(runr_e2e_sweep_seconds) or (count(runr_e2e_sweep_seconds)<3)',
+          '(time()-min(runr_e2e_sweep_seconds) > bool 10800) + (count(runr_e2e_sweep_seconds)< bool 3) or absent(runr_e2e_sweep_seconds)',
           'Check files, database and objects timers and current recovery proof. Three hours allows two hourly attempts.'),
  'reserve':('Acquisition reserve below 16 GiB','10m',
             'runr_e2e_disk_bytes{measure="free"} < bool 17179869184',

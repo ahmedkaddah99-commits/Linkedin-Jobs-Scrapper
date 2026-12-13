@@ -4,7 +4,7 @@ The block scan is only a speed optimization. Every output object must match an
 inventory key and plaintext digest. Fetch split or inline objects through S3.
 """
 import argparse
-import gzip
+import zlib
 import hashlib
 import json
 from pathlib import Path
@@ -21,11 +21,10 @@ HEADER = struct.Struct('>32sI')
 
 
 def verify(blob):
-    import io
-    with gzip.GzipFile(fileobj=io.BytesIO(blob)) as gz:
-        body = gz.read(MAX+1)
-    if len(body)>MAX:
-        raise ValueError('oversized envelope')
+    decoder=zlib.decompressobj(31)
+    body=decoder.decompress(blob,MAX+1)
+    if len(body)>MAX or not decoder.eof or decoder.unused_data:
+        raise ValueError('invalid or oversized gzip envelope')
     return hashlib.sha256(body).digest()
 
 
@@ -44,6 +43,11 @@ def send():
     print('metadata inventory',len(keys),file=sys.stderr,flush=True)
     out=sys.stdout.buffer
     out.write(HEADER.pack(hashlib.sha256(b''.join(sorted(keys))).digest(),len(keys)))
+    out.flush()
+    skip=int.from_bytes(sys.stdin.buffer.read(4),'big')
+    if skip>len(keys):raise ValueError('invalid resume count')
+    for _ in range(skip):
+        keys.remove(sys.stdin.buffer.read(32))
     z=ctypes.CDLL(ctypes.util.find_library('zstd'))
     z.ZSTD_decompress.restype=ctypes.c_size_t
     z.ZSTD_decompress.argtypes=[ctypes.c_void_p,ctypes.c_size_t,ctypes.c_void_p,ctypes.c_size_t]
@@ -66,7 +70,7 @@ def send():
                 blob=dst[:n]
             try:
                 key=verify(blob)
-            except (OSError,ValueError,EOFError):
+            except (OSError,ValueError,EOFError,zlib.error):
                 continue
             emit(key,blob)
     if len(keys)>5000:raise RuntimeError('unsupported block layout')
@@ -91,24 +95,41 @@ def receive(folder,release):
     if shutil.disk_usage(folder).free<24<<30:raise RuntimeError('receiver reserve')
     path=folder/'evidence.pending'
     if not re.fullmatch('[0-9a-f]{12}',release):raise ValueError('bad release')
-    with subprocess.Popen(['ssh','runr-vps','cd /srv/runr/releases/astra-acq-'+release+
-        ' && sudo -n nice -n 15 /opt/runr/.venv/bin/python - --send'],stdin=subprocess.PIPE,stdout=subprocess.PIPE) as process:
-        process.stdin.write(Path(__file__).read_bytes())
-        process.stdin.close()
+    prior=set()
+    if path.exists():
+        with path.open('rb',buffering=4<<20) as inp:
+            inp.read(HEADER.size)
+            while h:=inp.read(HEADER.size):
+                key,size=HEADER.unpack(h)
+                if not 0<size<=MAX or key in prior or len(inp.read(size))!=size:
+                    raise ValueError('invalid pending prefix')
+                prior.add(key)
+        print('parsed resume prefix',len(prior),flush=True)
+    script=Path(__file__).read_bytes()
+    command=("cd /srv/runr/releases/astra-acq-"+release+
+        " && sudo -n nice -n 15 /opt/runr/.venv/bin/python -c 'import sys;exec(sys.stdin.buffer.read("+
+        str(len(script))+"))' --send")
+    with subprocess.Popen(['ssh','-o','ServerAliveInterval=20','runr-vps',command],
+                          stdin=subprocess.PIPE,stdout=subprocess.PIPE) as process:
+        process.stdin.write(script)
+        process.stdin.flush()
         expected,count=HEADER.unpack(process.stdout.read(HEADER.size))
-        with path.open('wb') as out:
+        process.stdin.write(len(prior).to_bytes(4,'big'))
+        process.stdin.write(b''.join(prior))
+        process.stdin.close()
+        with path.open('r+b' if prior else 'wb') as out:
             out.write(HEADER.pack(expected,count))
-            for i in range(count):
+            out.seek(0,2)
+            for i in range(len(prior),count):
                 key,size=HEADER.unpack(process.stdout.read(HEADER.size))
                 if not 0<size<=MAX or out.tell()+size>16<<30:raise RuntimeError('evidence byte cap')
                 blob=process.stdout.read(size)
                 if len(blob)!=size or verify(blob)!=key:raise ValueError('transport mismatch')
-                out.write(HEADER.pack(key,size))
-                out.write(blob)
+                out.write(HEADER.pack(key,size)+blob)
                 if (i+1)%50000==0:print('received',i+1,flush=True)
         if process.wait()!=0:raise RuntimeError('sender failed')
     seen=set()
-    with path.open('rb') as inp:
+    with path.open('rb',buffering=4<<20) as inp:
         if HEADER.unpack(inp.read(HEADER.size))!=(expected,count):raise ValueError('header mismatch')
         for _ in range(count):
             key,size=HEADER.unpack(inp.read(HEADER.size))
