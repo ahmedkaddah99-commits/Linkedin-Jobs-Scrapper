@@ -42,7 +42,8 @@ def stage(role):
     if dest.exists():raise RuntimeError('release exists '+role)
     if role=='web':
         dest.mkdir()
-        run('cp','-a',str(old/'frontend'),str(dest/'frontend'))
+        for directory in ('frontend','docs','backend'):
+            run('cp','-a',str(old/directory),str(dest/directory))
         files=['frontend/src/pages/TrackerPage.jsx','frontend/src/pages/appliedJobs.css']
     else:
         run('cp','-al',str(old),str(dest))
@@ -75,8 +76,8 @@ def stage(role):
                  VITE_REPLACE_LEGACY_JOBS_NAV='1',VITE_E2E_AUTH='0',VITE_E2E_ADMIN='0',
                  RUNR_RELEASE_COMMIT=sha,RUNR_RELEASE_BRANCH='astra/integration')
         # Preserve the served dependency tree, build as the existing unprivileged user.
-        run('sudo','-u','runr','env',*[k+'='+v for k,v in env.items()],'npm','run','test:production-build',
-            cwd=dest/'frontend',stdout=subprocess.DEVNULL)
+        run('sudo','-u','runr','--preserve-env='+','.join(env),'npm','run','test:production-build',
+            cwd=dest/'frontend',env={**os.environ,**env},stdout=subprocess.DEVNULL)
         dist=dest/'frontend/dist'
         assert json.loads((dist/'runr-release.json').read_text())['commit']==sha
         assert all('e2e-token' not in p.read_text() for p in (dist/'assets').glob('*.js'))
