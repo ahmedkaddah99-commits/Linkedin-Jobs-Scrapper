@@ -72,3 +72,21 @@ def test_missing_index_expiry_and_fresh_update_protection(tmp_path):
     assert maintain(path,'linkedin',apply=True,now=datetime(2026,10,11,tzinfo=timezone.utc))['removed']==1
     with sqlite3.connect(path) as db:
         assert db.execute('SELECT linkedin_job_id FROM jobs').fetchall()==[('active',)]
+
+
+def test_diagnostic_expiry_respects_current_jobs_and_incomplete_runs(tmp_path):
+    from scripts.maintain_producer_jobs import terminal_diagnostics
+    with sqlite3.connect(tmp_path/'details.db') as db:
+        db.executescript("""
+        CREATE TABLE runs(run_id TEXT PRIMARY KEY,status TEXT,started_at TEXT,finished_at TEXT);
+        CREATE TABLE jobs(linkedin_job_id TEXT PRIMARY KEY);
+        INSERT INTO jobs VALUES('current');
+        CREATE TABLE detail_queue(run_id TEXT,linkedin_job_id TEXT,status TEXT);
+        INSERT INTO runs VALUES('old','PARTIAL','2026-08-01','2026-08-01'),('work','RUNNING','2026-08-02',''),
+            ('last','FINISHED','2026-09-09','2026-09-09'),('now','RUNNING','2026-10-09','');
+        INSERT INTO detail_queue VALUES('old','expired','RETRY'),('old','current','DONE'),
+            ('work','queued','RETRY'),('last','recent','DONE');
+        """)
+        assert terminal_diagnostics(db,'2026-10-01',apply=False)['expired_detail_retries']==1
+        assert terminal_diagnostics(db,'2026-10-01',apply=True)['detail_queue']==1
+        assert {r[0] for r in db.execute('SELECT linkedin_job_id FROM detail_queue')}=={'current','queued','recent'}

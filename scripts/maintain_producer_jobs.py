@@ -12,6 +12,31 @@ from backend.acquisition.job_lifecycle import exclusion_reason
 from backend.application.catalog_job_filters import profession_override
 
 
+def terminal_diagnostics(db, cutoff, *, apply, limit=20000):
+    """Old completed runs have no accepted import to replay. Retain the schedule."""
+    expired="""SELECT run_id FROM runs WHERE status IN ('FINISHED','FAILED','PARTIAL')
+        AND date(finished_at)<date(?) AND run_id NOT IN
+        (SELECT run_id FROM runs ORDER BY started_at DESC LIMIT 2)"""
+    tables={r[0] for r in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+    if 'runs' not in tables:return {}
+    result={}
+    with db:
+        for table in ('search_cards','detail_attempts','detail_queue','search_pages'):
+            if table not in tables:continue
+            clause=f'run_id IN ({expired})'
+            if table!='search_pages':
+                clause+=f' AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.linkedin_job_id={table}.linkedin_job_id)'
+            if table=='detail_queue':
+                clause+=" AND status IN ('DONE','QUARANTINED','RETRY','TRANSFERRED')"
+            batch=f'SELECT rowid FROM {table} WHERE {clause} LIMIT ?'
+            if table=='detail_queue':
+                result['expired_detail_retries']=db.execute(f"SELECT count(*) FROM detail_queue WHERE status='RETRY' AND rowid IN ({batch})",(cutoff,limit)).fetchone()[0]
+            result[table]=db.execute(f'SELECT count(*) FROM ({batch})',(cutoff,limit)).fetchone()[0]
+            if apply:
+                db.execute(f'DELETE FROM {table} WHERE rowid IN ({batch})',(cutoff,limit))
+    return result
+
+
 def maintain(path, source, *, apply=False, batch_size=500, max_seconds=60, now=None):
     if source not in ('linkedin','employer') or not 1 <= batch_size <= 1000 or max_seconds <= 0:
         raise ValueError('invalid producer maintenance bounds')
@@ -42,6 +67,8 @@ def maintain(path, source, *, apply=False, batch_size=500, max_seconds=60, now=N
             if table in tables and key in {r[1] for r in db.execute('PRAGMA table_info('+table+')')}:
                 related.append(table)
     deadline = time.monotonic()+max_seconds
+    if source=='linkedin':
+        result['terminal_diagnostics']=terminal_diagnostics(db,(current-timedelta(days=30)).date().isoformat(),apply=apply)
     if apply and has_index:
         # Old auxiliary records can survive a previous primary-only purge.
         # Use tombstones only when the source row is still absent.
@@ -55,7 +82,10 @@ def maintain(path, source, *, apply=False, batch_size=500, max_seconds=60, now=N
                 AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.{key}=i.job_key) LIMIT ?)''',(source,batch_size*2))
             # Keep the identity until its auxiliary rows have also drained.
             for table in related:
-                db.execute(f'CREATE INDEX IF NOT EXISTS idx_runr_retention_{table} ON {table}({key})')
+                indexed=any([r[2] for r in db.execute(f'pragma index_info("{idx[1]}")')][:1]==[key]
+                            for idx in db.execute(f'pragma index_list("{table}")'))
+                if not indexed:
+                    db.execute(f'CREATE INDEX IF NOT EXISTS idx_runr_retention_{table} ON {table}({key})')
             clear=''.join(f' AND NOT EXISTS(SELECT 1 FROM {table} t WHERE t.{key}=r.job_key)' for table in related)
             db.execute(f'''DELETE FROM runr_retired_jobs WHERE rowid IN (
                 SELECT r.rowid FROM runr_retired_jobs r WHERE retired_at<? {clear} LIMIT ?)''',
