@@ -8,13 +8,13 @@ import sys
 
 action,sha,base,unit,*files=sys.argv[1:]
 assert re.fullmatch('[a-f0-9]{40}',sha)
-assert re.fullmatch('astra-(priority-employer|job-availability|acq|job-descriptions|storage-policy-files|storage-policy-database|producer-retention|storage-policy-objects)-[a-f0-9]{12}',base)
+assert re.fullmatch('astra-(acquisition-publisher|priority-employer|job-availability|acq|job-descriptions|storage-policy-files|storage-policy-database|producer-retention|storage-policy-objects)-[a-f0-9]{12}',base)
 assert unit in ('producer-retention','job-lifecycle','catalog-storage-maintenance','job-descriptions','acquisition-publisher','job-availability','priority-employer',
                 'storage-policy-files','storage-policy-database','storage-policy-objects')
 root=Path(__file__).resolve().parents[1]
 src=Path('/srv/runr/releases')/base
 dest=src.parent/('astra-'+unit+'-'+sha[:12])
-conf=Path('/etc/systemd/system')/('runr-'+unit+'.service.d')/('z'*(95 if base=='astra-storage-policy-objects-7124ec68f227' else 94 if base=='astra-priority-employer-b273f14f6d71' else 93 if base=='astra-priority-employer-3f11de7a030d' else 92 if base=='astra-priority-employer-38e99fee655d' else 91 if base=='astra-priority-employer-e7e6fa36bca9' else 90 if base=='astra-priority-employer-603747d46d76' else 89 if base=='astra-priority-employer-86d6d95663b4' else 88 if base in ('astra-priority-employer-9a1a61dd4d49','astra-job-availability-9a1a61dd4d49') else 87 if base in ('astra-priority-employer-5734ae393edc','astra-storage-policy-database-66f11ddb59b5') else 86 if base in ('astra-storage-policy-files-66f11ddb59b5','astra-priority-employer-66f11ddb59b5','astra-storage-policy-database-6fc7da2a6893','astra-job-descriptions-1339e2e428f6') else 85 if not base.startswith('astra-acq-') else 84)+'-astra.conf')
+conf=Path('/etc/systemd/system')/('runr-'+unit+'.service.d')/('z'*(96 if base in ('astra-job-descriptions-5fa869753ba6','astra-acquisition-publisher-f93a7ba4ecda') else 95 if base=='astra-storage-policy-objects-7124ec68f227' else 94 if base=='astra-priority-employer-b273f14f6d71' else 93 if base=='astra-priority-employer-3f11de7a030d' else 92 if base=='astra-priority-employer-38e99fee655d' else 91 if base=='astra-priority-employer-e7e6fa36bca9' else 90 if base=='astra-priority-employer-603747d46d76' else 89 if base=='astra-priority-employer-86d6d95663b4' else 88 if base in ('astra-priority-employer-9a1a61dd4d49','astra-job-availability-9a1a61dd4d49') else 87 if base in ('astra-priority-employer-5734ae393edc','astra-storage-policy-database-66f11ddb59b5') else 86 if base in ('astra-storage-policy-files-66f11ddb59b5','astra-priority-employer-66f11ddb59b5','astra-storage-policy-database-6fc7da2a6893','astra-job-descriptions-1339e2e428f6') else 85 if not base.startswith('astra-acq-') else 84)+'-astra.conf')
 unit='runr-'+unit+'.service'
 def prop(name):
     return subprocess.check_output(['systemctl','show',unit,'-p',name,'--value'],text=True).strip()
@@ -48,6 +48,9 @@ elif action=='install':
         with release.open('a') as stream:
             stream.write('RUNR_TRANSPORT_COOLDOWNS=/srv/runr/state/astra-transport-cooldowns.sqlite3\n')
     conf.write_text(f'[Service]\nWorkingDirectory={dest}\nEnvironmentFile={release}\n')
+    if unit=='runr-job-descriptions.service' and base=='astra-job-descriptions-5fa869753ba6':
+        with conf.open('a') as stream:
+            stream.write('ExecStart=\nExecStart=/usr/bin/flock -E 75 -n /srv/runr/state/description-worker.lock /opt/runr/.venv/bin/python scripts/process_catalog_enrichment.py --focus-only --workers 4 --max-jobs 512 --runtime-seconds 900 --monthly-budget 5 --ledger /srv/runr/state/nemo-enrichment-usage.sqlite3\n')
     run('systemctl','daemon-reload')
     if prop('WorkingDirectory')!=str(dest):
         conf.unlink()

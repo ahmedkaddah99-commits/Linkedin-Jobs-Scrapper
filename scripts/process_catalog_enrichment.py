@@ -116,16 +116,26 @@ def credits_available():
         "Authorization":"Bearer "+os.environ["OPENROUTER_API_KEY"]})
     with urlopen(request,timeout=10) as response:
         data=json.load(response)["data"]
-    return float(data["total_credits"])>float(data["total_usage"])
+    if not float(data["total_credits"])>float(data["total_usage"]):
+        return False
+    request=Request("https://openrouter.ai/api/v1/key",headers={
+        "Authorization":"Bearer "+os.environ["OPENROUTER_API_KEY"]})
+    with urlopen(request,timeout=10) as response:
+        key=json.load(response)["data"]
+    if key.get("limit_reset") != "monthly" or not 0 < float(key["limit"]) <= 5:
+        raise ValueError("monthly provider ceiling missing")
+    return float(key["limit_remaining"]) > 0
 
 
 class NemoClient:
-    """Bound daily cost before calls and retain a durable local usage ledger."""
+    """Bound monthly cost before calls and retain a durable local usage ledger."""
     def __init__(self, ledger: Path, budget: float):
         self.lock = threading.Lock()
         self.local = threading.local()
         self.payment_required = threading.Event()
-        self.budget = budget
+        if not math.isfinite(budget) or budget <= 0:
+            raise ValueError('invalid monthly budget')
+        self.budget = min(budget, 5.0)
         ledger.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(ledger, check_same_thread=False)
         self.db.execute("CREATE TABLE IF NOT EXISTS calls(id TEXT PRIMARY KEY,day TEXT,reserved REAL,cost REAL,state TEXT)")
@@ -155,7 +165,7 @@ class NemoClient:
         try:
             result = self(prompt)
         except RuntimeError as error:
-            if str(error) in ('daily_budget_exhausted','provider_http_402'):
+            if str(error) in ('monthly_budget_exhausted','provider_http_402'):
                 with self.lock:
                     self.db.execute('DELETE FROM version_requests WHERE version_id=? AND content_hash=?', (version_id, content_hash))
                     self.db.commit()
@@ -207,7 +217,7 @@ class NemoClient:
         try:
             result = self(prompt)
         except RuntimeError as error:
-            if str(error) in ('daily_budget_exhausted','provider_http_402'):
+            if str(error) in ('monthly_budget_exhausted','provider_http_402'):
                 with self.lock:
                     self.db.execute('DELETE FROM stage_requests WHERE version_id=? AND content_hash=? AND stage=?', (version_id, content_hash, stage))
                     self.db.commit()
@@ -239,24 +249,27 @@ class NemoClient:
     def remaining(self) -> float:
         day = datetime.now(timezone.utc).date().isoformat()
         with self.lock:
-            used = self.db.execute("SELECT COALESCE(SUM(COALESCE(cost,reserved)),0) FROM calls WHERE day=?", (day,)).fetchone()[0]
+            used = self.db.execute("SELECT COALESCE(SUM(COALESCE(cost,reserved)),0) FROM calls WHERE day>=? AND day<?", (day[:7]+"-01",day[:7]+"-32")).fetchone()[0]
         return self.budget - used
 
     def __call__(self, prompt: str, *, response_format: dict | None = None, max_tokens: int = 8192) -> dict:
-        day = datetime.now(timezone.utc).date().isoformat()
         # UTF-8 bytes upper-bound input tokens; reserve the entire output cap.
         selected_model,prompt_price,completion_price=getattr(self.local,'model_override',None) or (NEMO_MODEL,0.03,0.03)
         format=response_format or getattr(self.local,'response_format',None) or {"type":"json_object"}
         self.local.model_override=None
         self.local.response_format=None
-        reserve = ((len(prompt.encode())+len(json.dumps(format).encode())+256)*prompt_price+max_tokens*completion_price)/1_000_000 if selected_model!=NEMO_MODEL else (len(prompt.encode())+8192)*0.03/1_000_000
+        reserve = ((len(prompt.encode())+len(json.dumps(format).encode())+512)*prompt_price
+                   + max_tokens*completion_price)/1_000_000
         identity = uuid4().hex
-        with self.lock:
-            used = self.db.execute("SELECT COALESCE(SUM(COALESCE(cost,reserved)),0) FROM calls WHERE day=?", (day,)).fetchone()[0]
+        with self.lock, self.db:
+            # The write lock serializes independent clients as well as threads.
+            self.db.execute("BEGIN IMMEDIATE")
+            day = datetime.now(timezone.utc).date().isoformat()
+            used = self.db.execute("SELECT COALESCE(SUM(COALESCE(cost,reserved)),0) FROM calls WHERE day>=? AND day<?",
+                                   (day[:7]+"-01",day[:7]+"-32")).fetchone()[0]
             if used + reserve > self.budget:
-                raise RuntimeError("daily_budget_exhausted")
+                raise RuntimeError("monthly_budget_exhausted")
             self.db.execute("INSERT INTO calls VALUES (?,?,?,NULL,'reserved')", (identity, day, reserve))
-            self.db.commit()
         body = {"model": selected_model, "messages": [{"role": "user", "content": prompt}],
                 "temperature": 0, "max_tokens": max_tokens, "response_format": format,
                 "provider": {"sort": "throughput", "require_parameters": True,
@@ -427,7 +440,7 @@ def run_gap_pass(row, token, generate):
         execute("UPDATE job_enrichment_queue SET missing_fields_json=?,gap_pass_error_code='' WHERE version_id=? AND lease_token=?",
                 (json.dumps(gaps),row['current_version_id'],token))
     except Exception as exc:
-        if str(exc)=='daily_budget_exhausted':
+        if str(exc)=='monthly_budget_exhausted':
             execute("UPDATE job_enrichment_queue SET gap_pass_attempted=0 WHERE version_id=? AND lease_token=?",
                     (row['current_version_id'],token))
             raise
@@ -515,7 +528,7 @@ def process(row: dict, token: str, generate) -> str:
     except Exception as exc:
         if getattr(exc, 'partial', None):
             save_stage(row, token, exc.partial)
-        code = str(exc) if str(exc) in {"source_missing", "source_incomplete","provider_http_402"} else ("daily_budget_exhausted" if str(exc) == "daily_budget_exhausted" else type(exc).__name__)
+        code = str(exc) if str(exc) in {"source_missing", "source_incomplete","provider_http_402"} else ("monthly_budget_exhausted" if str(exc) == "monthly_budget_exhausted" else type(exc).__name__)
         if isinstance(exc, HTTPError):
             code = "provider_http_" + str(exc.code)
         elif isinstance(exc, ValueError) and str(exc) in {
@@ -631,13 +644,13 @@ def main() -> int:
     parser.add_argument("--workers", type=int, default=16)
     parser.add_argument("--max-jobs", type=int, default=512)
     parser.add_argument("--runtime-seconds", type=int, default=900)
-    parser.add_argument("--daily-budget", type=float, default=10)
+    parser.add_argument("--monthly-budget", type=float, default=5)
     parser.add_argument('--focus-only', action='store_true',
                         help='Only verified German business candidates, including unpublished staging versions.')
     parser.add_argument("--ledger", type=Path, default=Path("/srv/runr/state/nemo-enrichment-usage.sqlite3"))
     args = parser.parse_args()
     FOCUS_ONLY = args.focus_only
-    if not 1 <= args.workers <= 32 or not 1 <= args.max_jobs <= 10000 or args.daily_budget <= 0:
+    if not 1 <= args.workers <= 32 or not 1 <= args.max_jobs <= 10000 or not 0 < args.monthly_budget <= 5:
         parser.error("invalid worker, job or budget limit")
     for key in ("OPENROUTER_API_KEY",):
         if not os.environ.get(key):
@@ -670,7 +683,7 @@ def main() -> int:
     if not available:
         print(json.dumps({'event':'enrichment_held','reason':state}),flush=True)
         return 75
-    generate = NemoClient(args.ledger, args.daily_budget)
+    generate = NemoClient(args.ledger, args.monthly_budget)
     print(json.dumps({'requeued_cached_rejections': requeue_repairable(generate, args.max_jobs)}),flush=True)
     started = time.monotonic()
     counts: dict[str, int] = {}
@@ -687,11 +700,11 @@ def main() -> int:
         while True:
             stop_claiming = (shutdown.is_set() or generate.payment_required.is_set() or exhausted or attempted + len(pending) >= args.max_jobs
                              or time.monotonic() - started >= args.runtime_seconds
-                             or counts.get("daily_budget_exhausted", 0))
+                             or counts.get("monthly_budget_exhausted", 0))
             slots = args.workers - len(pending)
             if not stop_claiming and slots and time.monotonic() >= next_claim:
                 if generate.remaining() < 0.005:
-                    counts["daily_budget_exhausted"] = counts.get("daily_budget_exhausted", 0) + 1
+                    counts["monthly_budget_exhausted"] = counts.get("monthly_budget_exhausted", 0) + 1
                     stop_claiming = True
                 else:
                     try:

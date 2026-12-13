@@ -50,7 +50,7 @@ commands = {
     'runr-acquisition-publisher': '/bin/sh '+str(release / 'deploy/run-acquisition-publisher.sh'),
     'runr-acquisition-manifest-refresh': '/bin/sh '+str(release / 'deploy/refresh-acquisition-manifest.sh'),
     'runr-catalog-publication': '/usr/bin/flock -E 75 -n /srv/runr/state/locks/publisher.lock /opt/runr/.venv/bin/python scripts/process_catalog_publication.py --max-seconds 120 --batch-size 500',
-    'runr-job-descriptions': '/usr/bin/flock -E 75 -n /srv/runr/state/description-worker.lock /opt/runr/.venv/bin/python scripts/process_catalog_enrichment.py --workers 16 --max-jobs 4096 --runtime-seconds 1800 --daily-budget 10',
+    'runr-job-descriptions': '/usr/bin/flock -E 75 -n /srv/runr/state/description-worker.lock /opt/runr/.venv/bin/python scripts/process_catalog_enrichment.py --workers 16 --max-jobs 4096 --runtime-seconds 1800 --monthly-budget 5',
     'runr-job-descriptions-rules': '/usr/bin/flock -E 75 -n /srv/runr/state/description-worker.lock /opt/runr/.venv/bin/python scripts/backfill_published_job_descriptions_rules.py --limit 2000 --page-size 5 --cursor-file /srv/runr/state/description-rules-cursor.json',
     'runr-profile-job-facts': '/usr/bin/flock -E 75 -n /srv/runr/state/profile-job-facts.lock /opt/runr/.venv/bin/python scripts/process_profile_job_facts.py --max-jobs 4096 --runtime-seconds 180',
     'runr-catalog-storage-maintenance': '/bin/sh '+str(release / 'deploy/run-catalog-storage-maintenance.sh'),
