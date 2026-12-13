@@ -111,11 +111,20 @@ def execute(sql: str, args=()) -> list[dict]:
     return [dict(zip(names, map(decode, row))) for row in value["rows"]]
 
 
+def credits_available():
+    request=Request("https://openrouter.ai/api/v1/credits",headers={
+        "Authorization":"Bearer "+os.environ["OPENROUTER_API_KEY"]})
+    with urlopen(request,timeout=10) as response:
+        data=json.load(response)["data"]
+    return float(data["total_credits"])>float(data["total_usage"])
+
+
 class NemoClient:
     """Bound daily cost before calls and retain a durable local usage ledger."""
     def __init__(self, ledger: Path, budget: float):
         self.lock = threading.Lock()
         self.local = threading.local()
+        self.payment_required = threading.Event()
         self.budget = budget
         ledger.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(ledger, check_same_thread=False)
@@ -146,7 +155,7 @@ class NemoClient:
         try:
             result = self(prompt)
         except RuntimeError as error:
-            if str(error) == 'daily_budget_exhausted':
+            if str(error) in ('daily_budget_exhausted','provider_http_402'):
                 with self.lock:
                     self.db.execute('DELETE FROM version_requests WHERE version_id=? AND content_hash=?', (version_id, content_hash))
                     self.db.commit()
@@ -198,7 +207,7 @@ class NemoClient:
         try:
             result = self(prompt)
         except RuntimeError as error:
-            if str(error) == 'daily_budget_exhausted':
+            if str(error) in ('daily_budget_exhausted','provider_http_402'):
                 with self.lock:
                     self.db.execute('DELETE FROM stage_requests WHERE version_id=? AND content_hash=? AND stage=?', (version_id, content_hash, stage))
                     self.db.commit()
@@ -254,8 +263,20 @@ class NemoClient:
                              "max_price": {"prompt": prompt_price, "completion": completion_price}}}
         request = Request("https://openrouter.ai/api/v1/chat/completions", data=json.dumps(body).encode(),
                           headers={"Authorization": "Bearer " + os.environ["OPENROUTER_API_KEY"], "Content-Type": "application/json"})
-        with urlopen(request, timeout=120) as response:
-            payload = json.load(response)
+        try:
+            if self.payment_required.is_set():
+                raise RuntimeError("provider_http_402")
+            with urlopen(request, timeout=120) as response:
+                payload = json.load(response)
+        except (HTTPError,RuntimeError) as error:
+            if getattr(error,"code",None)!=402 and str(error)!="provider_http_402":
+                raise
+            self.payment_required.set()
+            with self.lock:
+                self.db.execute("UPDATE calls SET cost=0,state=? WHERE id=?",
+                                ('payment_required' if isinstance(error,HTTPError) else 'held',identity))
+                self.db.commit()
+            raise RuntimeError("provider_http_402") from None
         usage = payload.get("usage") or {}
         cost = usage.get("cost")
         if not isinstance(cost, (int, float)) or not math.isfinite(cost) or cost < 0:
@@ -494,7 +515,7 @@ def process(row: dict, token: str, generate) -> str:
     except Exception as exc:
         if getattr(exc, 'partial', None):
             save_stage(row, token, exc.partial)
-        code = str(exc) if str(exc) in {"source_missing", "source_incomplete"} else ("daily_budget_exhausted" if str(exc) == "daily_budget_exhausted" else type(exc).__name__)
+        code = str(exc) if str(exc) in {"source_missing", "source_incomplete","provider_http_402"} else ("daily_budget_exhausted" if str(exc) == "daily_budget_exhausted" else type(exc).__name__)
         if isinstance(exc, HTTPError):
             code = "provider_http_" + str(exc.code)
         elif isinstance(exc, ValueError) and str(exc) in {
@@ -623,6 +644,25 @@ def main() -> int:
             parser.error("missing " + key)
     validate_release_provenance()
     execute('SELECT 1')  # Fail before reserving provider spend on a bad binding.
+    # Never claim work or create uncertain spend records during a billing hold.
+    marker=args.ledger.with_name('enrichment-credit.json')
+    if marker.is_file():
+        last=json.loads(marker.read_text())
+        if last.get('state')!='available' and 0<=time.time()-last['at']<900:
+            print(json.dumps({'event':'enrichment_held','reason':last.get('state')}),flush=True)
+            return 75
+    try:
+        available=credits_available()
+        state='available' if available else 'payment_required'
+    except Exception:
+        available=False
+        state='credit_check_failed'
+    temporary=marker.with_suffix('.tmp')
+    temporary.write_text(json.dumps({'state':state,'at':time.time()}))
+    temporary.replace(marker)
+    if not available:
+        print(json.dumps({'event':'enrichment_held','reason':state}),flush=True)
+        return 75
     generate = NemoClient(args.ledger, args.daily_budget)
     print(json.dumps({'requeued_cached_rejections': requeue_repairable(generate, args.max_jobs)}),flush=True)
     started = time.monotonic()
@@ -638,7 +678,7 @@ def main() -> int:
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         pending = set()
         while True:
-            stop_claiming = (shutdown.is_set() or exhausted or attempted + len(pending) >= args.max_jobs
+            stop_claiming = (shutdown.is_set() or generate.payment_required.is_set() or exhausted or attempted + len(pending) >= args.max_jobs
                              or time.monotonic() - started >= args.runtime_seconds
                              or counts.get("daily_budget_exhausted", 0))
             slots = args.workers - len(pending)
@@ -681,6 +721,10 @@ def main() -> int:
     signal.signal(signal.SIGTERM, previous_termination)
     print(json.dumps({"attempted": attempted, "seconds": round(time.monotonic() - started, 2),
                       "shutdown_drained":shutdown.is_set(), **counts}), flush=True)
+    if generate.payment_required.is_set():
+        temporary.write_text(json.dumps({'state':'payment_required','at':time.time()}))
+        temporary.replace(marker)
+        return 75
     return 0
 
 

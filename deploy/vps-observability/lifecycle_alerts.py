@@ -10,6 +10,9 @@ PROM='https://prometheus-prod-65-prod-eu-west-2.grafana.net/api/prom/api/v1/quer
 FRESH='(time()-runr_e2e_observer_timestamp_seconds < 300)'
 # Short spikes do not page the owner. Missing exporter data has one dedicated rule.
 RULES={
+ 'enrichment':('Enrichment credit check failed or payment required','15m',
+               '(runr_e2e_enrichment_held == bool 1) or absent(runr_e2e_enrichment_held)',
+               'Check OpenRouter credit balance, worker binding and service logs. Pending versions remain queued.'),
  'observer':('Lifecycle telemetry older than five minutes','5m',
              '(time()-runr_e2e_observer_timestamp_seconds > bool 300) or absent(runr_e2e_observer_timestamp_seconds)',
              'Check runr-e2e-observer.timer, Alloy and remote write. Ignore old stage samples.'),

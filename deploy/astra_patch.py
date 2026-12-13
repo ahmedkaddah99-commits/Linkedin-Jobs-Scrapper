@@ -8,13 +8,13 @@ import sys
 
 action,sha,base,unit,*files=sys.argv[1:]
 assert re.fullmatch('[a-f0-9]{40}',sha)
-assert re.fullmatch('astra-acq-[a-f0-9]{12}',base)
+assert re.fullmatch('astra-(acq|job-descriptions)-[a-f0-9]{12}',base)
 assert unit in ('job-descriptions','acquisition-publisher','job-availability','priority-employer',
                 'storage-policy-files','storage-policy-database','storage-policy-objects')
 root=Path(__file__).resolve().parents[1]
 src=Path('/srv/runr/releases')/base
 dest=src.parent/('astra-'+unit+'-'+sha[:12])
-conf=Path('/etc/systemd/system')/('runr-'+unit+'.service.d')/('z'*84+'-astra.conf')
+conf=Path('/etc/systemd/system')/('runr-'+unit+'.service.d')/('z'*(85 if base.startswith('astra-job-') else 84)+'-astra.conf')
 unit='runr-'+unit+'.service'
 def prop(name):
     return subprocess.check_output(['systemctl','show',unit,'-p',name,'--value'],text=True).strip()
@@ -42,6 +42,7 @@ elif action=='install':
     marker.unlink()
     marker.write_text(json.dumps(manifest))
     release=dest/'astra-patch.env'
+    release.unlink(missing_ok=True)
     release.write_text('RUNR_RELEASE_COMMIT='+sha+'\nRENDER_GIT_COMMIT='+sha+'\n')
     conf.write_text(f'[Service]\nWorkingDirectory={dest}\nEnvironmentFile={release}\n')
     run('systemctl','daemon-reload')

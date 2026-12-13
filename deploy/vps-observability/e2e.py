@@ -220,6 +220,14 @@ def storage():
     return result
 
 
+def provider():
+    receipt=json.loads((PRIORITY_DB.parent/'enrichment-credit.json').read_text())
+    if not 0<=time.time()-receipt['at']<1800:raise ValueError('stale credit status')
+    if receipt['state'] not in ('payment_required','credit_check_failed','available'):
+        raise ValueError('unknown credit status')
+    return [point('enrichment_held',int(receipt['state']!='available'),reason=receipt['state'])]
+
+
 def budget():
     day = datetime.now(timezone.utc).date().isoformat()
     with connect(Path('/srv/runr/state/nemo-enrichment-usage.sqlite3')) as db:
@@ -419,7 +427,7 @@ def main():
     sections=state.get('sections',{})
     now=time.time()
     logs=[]
-    for name,fn in [('footprint',footprint),('collector',collector),('outbox',outbox),('operations',operations),('history',lifecycle),('recovery',recovery),('transport',transport),('eligibility',eligibility),('collection',collection),('employer_rounds',employer_rounds),('availability',availability),('collector_limits',collector_limits),('sources',sources),('catalog',catalog),('gate',gate),('enrichment',enrichment),('visibility',visibility),('budget',budget),('storage',storage)]:
+    for name,fn in [('provider',provider),('footprint',footprint),('collector',collector),('outbox',outbox),('operations',operations),('history',lifecycle),('recovery',recovery),('transport',transport),('eligibility',eligibility),('collection',collection),('employer_rounds',employer_rounds),('availability',availability),('collector_limits',collector_limits),('sources',sources),('catalog',catalog),('gate',gate),('enrichment',enrichment),('visibility',visibility),('budget',budget),('storage',storage)]:
         start=time.monotonic()
         try:
             metrics=fn();sections[name]={'up':1,'timestamp':time.time(),'metrics':metrics}
