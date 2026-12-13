@@ -53,6 +53,9 @@ def stage(role):
             files+=[str(p.relative_to(root)) for p in (root/'scripts').glob('*.py')]
         else:
             files=[f for f in files if not f.startswith(('backend/connectors/','backend/acquisition/employer_portals','backend/acquisition/xing_queries','backend/acquisition/public_transport','backend/acquisition/successfactors_public','backend/acquisition/employer_rounds'))]
+        if role=='worker':
+            # The worker does not serve routes and runs an older, separately configured API package.
+            files=[f for f in files if not f.startswith(('backend/api/','backend/profiles/'))]
         files+=['deploy/astra_migrate.py']
     hashes={}
     for f in files:
