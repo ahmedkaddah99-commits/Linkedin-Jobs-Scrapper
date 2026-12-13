@@ -2,11 +2,7 @@
   "date_utc": "2026-12-13",
   "branch": "astra/integration",
   "core": "fff855b62d2e3d004ee234fed8d069597de26a8c",
-  "serving": "f93a7ba4ecdaccebd75f0f2dfb6fddde0f9d6233",
   "collector": "e2948331f43c5093ec212e4b65d4df302e148ce1",
-  "enrichment": "5fa869753ba6f3d5e6dd908a45bd25c6ba867535",
-  "objects_and_receiver": "7124ec68f227977209194a3121a94a26458c26f1",
-  "observer": "b1ad5b5a872590d3ccbe2ec3a0f70ce9afdaa1ce",
   "storage_bytes": {
     "root": [
       189430304768,
@@ -71,12 +67,15 @@
     "inventory_sha256": "49924347fee401dfac13368bd6cb0a67b9dcd84dfe6bb60c158f6559fff413a5",
     "restore_distinct_references": 657837,
     "absent_before_recovery": 3142,
-    "recovered_exact": 40,
-    "missing_in_restored_generation": 3102,
+    "missing_in_restored_generation": 0,
     "missing_still_referenced_live_1513": 2667,
     "object_sentinel_removed_bytes": 10,
     "production_objects_deleted_at_sample": 0,
-    "current_evidence": {
+    "partial_archive_scanned": 99765,
+    "partial_archive_matched": 0,
+    "pack_sha256": "155c17aafcb1c2015d49ce952daccdbb6f76311a1a83916007377b63fabe5acf",
+    "repeat_acks": 4,
+    "current_evidence_before_recovery": {
       "referenced": 33676,
       "verified": 31009,
       "bytes": 246647401,
@@ -85,10 +84,21 @@
       "replay_downloads": 0,
       "inventory_sha256": "a6532f73138c3a1428cdf5f5e06d92758e5e56a2675f8a8c96d7192c2c33ebfc"
     },
-    "partial_archive_scanned": 99765,
-    "partial_archive_matched": 0,
-    "pack_sha256": "155c17aafcb1c2015d49ce952daccdbb6f76311a1a83916007377b63fabe5acf",
-    "repeat_acks": 4
+    "recovered_first_pass": 40,
+    "recovered_exact": 3142,
+    "r2_recovered": 3102,
+    "supplemental_bytes": 36389057,
+    "supplemental_inventory_sha256": "33b4c49a8590cc21219c03bfd25c004585f7a5131cba5bf92090d0ec91a8bc70",
+    "join": {
+      "referenced": 657837,
+      "missing": 0,
+      "objects": 692969,
+      "hydrated": 47,
+      "supplemental": 3142,
+      "inventory_sha256": "49924347fee401dfac13368bd6cb0a67b9dcd84dfe6bb60c158f6559fff413a5",
+      "checked_at": 1797196588.4537003
+    },
+    "legacy_missing_at_ack": 0
   },
   "readback_1532": {
     "snapshot": 163,
@@ -116,22 +126,7 @@
     "openrouter_http": 402,
     "r2_http": 403
   },
-  "dashboard": {
-    "uid": "runr-e2e-jobs",
-    "version": 15,
-    "queries": 51,
-    "sections": 22,
-    "rules": 14,
-    "observer_sha256": "816974a80231ba9330ecbce8d2f2b5d8db805bb2e932c463b0117119b837d66e",
-    "admission_sha256": "ab5cb5fe69a5977f00a120a92b620c45fab0cec56d607e0e94de55df3df66b18",
-    "reconciled_rejections": {
-      "unconfirmed": 133,
-      "pending": 47,
-      "experience": 41
-    }
-  },
   "catalog_exclusions": "9a8abfb5ed68c3f3f1c136c3436ff418481f783e",
-  "evidence_receiver": "c73085e6c98b28a54b2a8d78c553c9a40f5f6e88",
   "readback_1644": {
     "snapshot": 153,
     "membership": 153,
@@ -206,7 +201,6 @@
   "observer_reasons": "11563039aac14a311159b1e5da77afffa57efda5",
   "files": "b1ad5b5a872590d3ccbe2ec3a0f70ce9afdaa1ce",
   "database_files_base": "66f11ddb59b57cdce83261c9b2d129a94c50d665",
-  "database": "5dc70bfcece44b394fbf1e337c02bf61ff93ca89",
   "readback_1730": {
     "snapshot": 147,
     "membership": 147,
@@ -232,8 +226,6 @@
   },
   "collector_base": "3f11de7a030d198304da5f5bd0e81c05fe45d0c0",
   "collector_resume": "b273f14f6d71ba8de8ae9adfaceba9640c8d7bd5",
-  "server_backup": "449fc1139e3e70ba1fad355bc4478c183a5c1ba8",
-  "receiver": "9231702130f3c95175515911a337b91699c190e2",
   "round_133": {
     "elapsed_seconds": 14325.399,
     "attempted": 275,
@@ -285,5 +277,122 @@
       "partial_twice": 29,
       "unproven_zero_twice": 4
     }
+  },
+  "earlier_revisions": {
+    "serving": "f93a7ba4ecdaccebd75f0f2dfb6fddde0f9d6233",
+    "enrichment": "5fa869753ba6f3d5e6dd908a45bd25c6ba867535",
+    "objects_and_receiver": "7124ec68f227977209194a3121a94a26458c26f1",
+    "observer": "b1ad5b5a872590d3ccbe2ec3a0f70ce9afdaa1ce",
+    "database": "5dc70bfcece44b394fbf1e337c02bf61ff93ca89",
+    "server_backup": "449fc1139e3e70ba1fad355bc4478c183a5c1ba8",
+    "receiver": "9231702130f3c95175515911a337b91699c190e2",
+    "evidence_receiver": "c73085e6c98b28a54b2a8d78c553c9a40f5f6e88"
+  },
+  "api": "478b8be97009b2ee18e08c2e75c7dc608b6a60ba",
+  "publisher": "478b8be97009b2ee18e08c2e75c7dc608b6a60ba",
+  "worker": "f93a7ba4ecdaccebd75f0f2dfb6fddde0f9d6233",
+  "web": "e0a87a6e2965d5ef93c66e2b17ed2a958d41627e",
+  "objects": "58a1d1bf78b79d033d80f5e3e94e6c622d4fac6b",
+  "enrichment": "de3405b413b42f51552026d6887d65e6555f05b2",
+  "observer": "87330a94ee950dcf7d1221b6c9dd950e0c63357a",
+  "database": "a2f776df7f2b04c53b39a2b1d8a10ec97432b3bd",
+  "server_backup": "ff5014148683ec82e54a003317a0be9b604169f6",
+  "receiver": "ff5014148683ec82e54a003317a0be9b604169f6",
+  "dashboard_v15": {
+    "uid": "runr-e2e-jobs",
+    "version": 15,
+    "queries": 51,
+    "sections": 22,
+    "rules": 14,
+    "observer_sha256": "816974a80231ba9330ecbce8d2f2b5d8db805bb2e932c463b0117119b837d66e",
+    "admission_sha256": "ab5cb5fe69a5977f00a120a92b620c45fab0cec56d607e0e94de55df3df66b18",
+    "reconciled_rejections": {
+      "unconfirmed": 133,
+      "pending": 47,
+      "experience": 41
+    }
+  },
+  "dashboard": {
+    "uid": "runr-e2e-jobs",
+    "version": 16,
+    "queries": 53,
+    "rows": 9,
+    "rules": 14,
+    "healthy_queries": 14,
+    "alert_firing_at_2054": "Recurring employer failures across two attempts",
+    "observer_sha256": "d2bda36ca4120ee349385b688b9422ba31f06034168368e6214af536846fdd55"
+  },
+  "readback_2053": {
+    "active_head": 1263,
+    "snapshot": 1263,
+    "without_summary": 447,
+    "pending_without_summary": 180,
+    "review_without_summary": 267,
+    "closed_visible": 0,
+    "closed_pending_enrichment": 0,
+    "openrouter_monthly_limit": 5,
+    "openrouter_monthly_used": 1.45623467,
+    "worker_recorded": 1.458106,
+    "worker_reserved_unsettled": 0.155342,
+    "received_calls": 2857
+  },
+  "readback_2054": {
+    "browse_total": 1268,
+    "first_page": 10,
+    "has_next": true,
+    "pending_original_lengths": [
+      880,
+      3585,
+      2155,
+      3550
+    ],
+    "jobs_asset_sha256": "53cfa0da235e1e50b8707f2e926f64a03442039d2547bd21e9490616b8c7a09d",
+    "disk_used": 81842601984,
+    "disk_available": 125040902144
+  },
+  "readback_2101": {
+    "expired_restored": 14,
+    "restored_id_and_last_seen_sha256": "33065c781bbf783f5237d736b77684a2e5861f73c888a28e6b2cf5333ef26b88",
+    "empty_queue_removed": [
+      500,
+      500,
+      116
+    ],
+    "empty_pending_after": 0
+  },
+  "readback_2104": {
+    "active_head": 1310,
+    "browse": 1310,
+    "customer_query": 1310,
+    "without_summary": 444,
+    "closed_visible": 0,
+    "excluded_visible": 0,
+    "source_join_missing": 0,
+    "original_text_matches": 25,
+    "sample_sources": {
+      "custom": 13,
+      "successfactors": 10,
+      "workday": 2
+    },
+    "provider_used_at_2103": 1.55718899,
+    "provider_remaining_at_2103": 3.44281101
+  },
+  "readback_211645": {
+    "active_head": 1336,
+    "browse": 1336,
+    "customer_query": 1336,
+    "without_summary": 443,
+    "closed_visible": 0,
+    "excluded_visible": 0,
+    "source_join_missing": 0,
+    "original_text_matches": 25,
+    "sample_sources": {
+      "custom": 17,
+      "successfactors": 6,
+      "workday": 2
+    },
+    "provider_used": 1.62641639,
+    "provider_remaining": 3.37358361,
+    "empty_pending": 0
   }
 }
