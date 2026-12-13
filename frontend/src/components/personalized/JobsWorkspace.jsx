@@ -210,6 +210,9 @@ function ReadableJob({ job, company, detailsLoaded, detailError, onPrepare, onHi
     ];
   const placeholder = descriptionPlaceholder(job, detailsLoaded, detailError);
   const available = hasRunrDescription(job);
+  const employerText = detailsLoaded && !detailError
+    ? String(job.originalPosting?.description_text || job.originalPosting?.description || job.description || "").trim()
+    : "";
   const itemsFor = (key) => Array.isArray(summary[key]) ? summary[key].filter((item) => typeof (typeof item === "string" ? item : item?.text) === "string" && (typeof item === "string" ? item : item.text).trim()) : [];
   const responsibilities = itemsFor("responsibilities");
   const required = itemsFor("required_qualifications");
@@ -228,7 +231,10 @@ function ReadableJob({ job, company, detailsLoaded, detailError, onPrepare, onHi
       {required.length || preferred.length ? <section className="jobs-reading__section" id="job-qualifications"><h2><Icon>target</Icon>Qualifications</h2><QualificationTags job={job} confirmations={confirmations} onChange={onConfirmations} />{required.length ? <div className="jobs-reading__qualification"><h3>Required</h3>{list(required)}</div> : null}{preferred.length ? <div className="jobs-reading__qualification"><h3>Preferred</h3>{list(preferred)}</div> : null}</section> : null}
       {benefits.length ? <section className="jobs-reading__section" id="job-benefits"><h2><Icon>redeem</Icon>Benefits</h2>{list(benefits)}</section> : null}
       {applicationDetails.length ? <section className="jobs-reading__section" id="job-application-details"><h2><Icon>assignment</Icon>Application details</h2>{list(applicationDetails)}</section> : null}
-    </> : <section className="jobs-reading__section jobs-reading__pending" role="status"><Icon>hourglass_top</Icon><div><h2>{placeholder.title}</h2><p>{placeholder.text}</p></div></section>}
+    </> : employerText ? <section className="jobs-reading__section" id="job-overview">
+      <h2>Employer description</h2>
+      <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{employerText}</p>
+    </section> : <section className="jobs-reading__section jobs-reading__pending" role="status"><Icon>hourglass_top</Icon><div><h2>{placeholder.title}</h2><p>{placeholder.text}</p></div></section>}
     <section className="jobs-reading__section jobs-reading__company"><h2><Icon>business</Icon>Company</h2><div><CompanyMark company={job.company} large logoUrl={job.companyLogoUrl} monogram={job.companyMonogram} /><span><strong>{company?.name || job.company}</strong>{companyDescription ? <p>{companyDescription}</p> : null}</span></div></section>
   </article>;
 }

@@ -221,7 +221,41 @@ def browse_release():
         reload_api(src)
         raise
 
-if action.startswith('browse-'):browse_release()
+def detail_release():
+    name='frontend/src/components/personalized/JobsWorkspace.jsx'
+    sources['web']='astra-web-478b8be97009'
+    old=base/sources['web']
+    new=paths['web']
+    assert digest(old/name)=='16daf165ff8c0fd25ddaeec1f2dd21c9ecc58419089a2234fa376cff37cdb60e'
+    body=(old/name).read_text()
+    for before,after in [('  const available = hasRunrDescription(job);', '  const available = hasRunrDescription(job);\n  const employerText = detailsLoaded && !detailError\n    ? String(job.originalPosting?.description_text || job.originalPosting?.description || job.description || "").trim()\n    : "";'), ('    </> : <section className="jobs-reading__section jobs-reading__pending"', '    </> : employerText ? <section className="jobs-reading__section" id="job-overview">\n      <h2>Employer description</h2>\n      <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{employerText}</p>\n    </section> : <section className="jobs-reading__section jobs-reading__pending"')]:
+        assert body.count(before)==1
+        body=body.replace(before,after)
+    if action=='detail-stage':
+        stage('web',{name:body.encode()})
+        return
+    assert (new/name).read_text()==body
+    assert json.loads((new/'frontend/dist/runr-release.json').read_text())['commit']==sha
+    assert any('Employer description' in f.read_text() and 'Browse all jobs' in f.read_text()
+               for f in (new/'frontend/dist/assets').glob('*.js'))
+    if action=='detail-rollback':
+        old,new=new,old
+    else:
+        assert action=='detail-activate'
+    text=nginx.read_text()
+    assert str(old) in text and str(new) not in text
+    replace(nginx,text.replace(str(old),str(new)))
+    try:
+        run('nginx','-t')
+        run('systemctl','reload','nginx')
+    except BaseException:
+        replace(nginx,text)
+        run('systemctl','reload','nginx')
+        raise
+
+
+if action.startswith('detail-'):detail_release()
+elif action.startswith('browse-'):browse_release()
 elif action=='stage':
     for role in sources:stage(role)
 elif action=='check':migrate('check')
