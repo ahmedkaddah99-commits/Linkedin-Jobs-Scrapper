@@ -472,7 +472,7 @@ class Transport:
                 status = response.status_code
                 retry = response.headers.get("Retry-After", "")
                 ttl = 900 if status == 200 else retry_delay(retry) if retry or status in (429, 403) else 5
-                data = {"url": response.url, "status": status, "body": response.text if status == 200 else "",
+                data = {"url": response.url, "status": status, "body": response.text if status == 200 or not self.cache_responses else "",
                         "at": now(), "type": response.headers.get("Content-Type", ""),
                         "retry": retry, "expires": time.time() + ttl, "follow": kw.get("allow_redirects", True)}
                 if self.cache_responses and (self.keep_raw or status != 200 or "html" in data["type"]):
@@ -485,6 +485,8 @@ class Transport:
         if data.get("retry"):
             r.headers["Retry-After"] = data["retry"]
         r.headers["Content-Type"] = data["type"]
+        if not self.cache_responses and BLOCK.search(r.text[:250000]):
+            raise ValueError("access_challenge_no_bypass")
         if not 200 <= r.status_code < 300:
             raise requests.HTTPError("HTTP_" + str(r.status_code), response=r)
         if BLOCK.search(r.text[:250000]):

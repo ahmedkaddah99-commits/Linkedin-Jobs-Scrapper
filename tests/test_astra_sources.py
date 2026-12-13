@@ -152,3 +152,15 @@ def test_pin_tls_and_revalidate_redirect(monkeypatch):
     with pytest.raises(ValueError, match="nonpublic"):
         public.PublicClient().fetch("GET", req.url)
     assert len(calls) == 2
+
+
+def test_uncached_availability_preserves_exact_error(monkeypatch, tmp_path):
+    t = Transport(tmp_path, cache_responses=False)
+    replies = iter([response("This role has closed", 410), response("Access denied", 404)])
+    monkeypatch.setattr(public, "send_once", lambda *args: next(replies))
+    with pytest.raises(requests.HTTPError) as error:
+        t.request("https://example.org/jobs/1", allow_redirects=False)
+    assert "closed" in error.value.response.text
+    with pytest.raises(ValueError, match="challenge"):
+        t.request("https://example.org/jobs/1", allow_redirects=False)
+    assert len(t.logs) == 2 and not any(t.cache.iterdir())
