@@ -51,6 +51,10 @@ class PinnedAdapter(requests.adapters.HTTPAdapter):
         return target, options
 
 
+class ResponseBudgetExceeded(requests.RequestException):
+    pass
+
+
 def send_once(method, url, payload, proxy, timeout, byte_limit, deadline, headers):
     request = requests.Request(method, url, json=payload, headers=headers).prepare()
     request.headers["Host"] = urlsplit(request.url).netloc
@@ -61,10 +65,22 @@ def send_once(method, url, payload, proxy, timeout, byte_limit, deadline, header
                                 proxies={"https": proxy} if proxy else {})
         with response:
             content = bytearray()
-            for chunk in response.iter_content(65536):
-                content.extend(chunk)
-                if len(content) > byte_limit or time.monotonic() > deadline:
-                    raise requests.Timeout("response_budget_exhausted")
+            try:
+                for chunk in response.iter_content(min(65536, byte_limit)):
+                    if (len(content) + len(chunk) > byte_limit or response.raw.tell() > byte_limit
+                            or time.monotonic() > deadline):
+                        raise ResponseBudgetExceeded("response_budget_exhausted")
+                    content.extend(chunk)
+            except requests.RequestException as exc:
+                response.wire_bytes = response.raw.tell() or len(content)
+                # A throttle header remains authoritative even on a truncated body.
+                if response.status_code in (403, 429) or (
+                    response.status_code >= 500 and response.headers.get("Retry-After")
+                ):
+                    content.clear()
+                else:
+                    exc.response = response
+                    raise
             response._content = bytes(content)
             response._content_consumed = True
             response.wire_bytes = response.raw.tell() or len(content)
@@ -144,7 +160,8 @@ class PublicClient:
         self.lock = threading.Lock()
         self.hosts = {}
         self.logs = []
-        self.attempts = self.received = 0
+        self.budget = threading.Condition(self.lock)
+        self.attempts = self.received = self.reserved = 0
         self.slots = threading.BoundedSemaphore(12)
 
     def fetch(self, method, url, payload=None, allow_redirects=True, timeout=35, headers=None):
@@ -179,12 +196,17 @@ class PublicClient:
                     route, proxy = self.pool.take()
                 else:
                     route, proxy = None, None
-                start = time.monotonic()
-                with self.lock:
+                with self.budget:
+                    start = time.monotonic()
                     if start >= deadline or self.attempts >= self.max_attempts or self.received >= self.max_bytes:
                         raise ValueError("request_budget_exhausted")
+                    limit = min(32 << 20, self.max_bytes - self.received - self.reserved)
+                    if limit <= 0:
+                        # Release all slots before retrying admission and recheck source cooldown.
+                        self.budget.wait(timeout=min(1, deadline-start))
+                        continue
+                    self.reserved += limit
                     self.attempts += 1
-                    limit = min(32 << 20, self.max_bytes - self.received)
                 entry = dict(host=host, method=method, status=0, bytes=0, retry=retries,
                              redirect=redirects, proxy=bool(proxy), error="")
                 try:
@@ -198,6 +220,10 @@ class PublicClient:
                     raise ValueError(str(exc)) from None
                 except requests.RequestException as exc:
                     entry["error"] = type(exc).__name__
+                    if exc.response is not None:
+                        entry.update(status=exc.response.status_code, bytes=getattr(exc.response, "wire_bytes", 0))
+                    if isinstance(exc, ResponseBudgetExceeded):
+                        raise ValueError("response_budget_exhausted") from None
                     if proxy and isinstance(exc, (requests.ConnectionError, requests.Timeout)):
                         self.pool.quarantine(route)
                     if retries < 2 and isinstance(exc, (requests.ConnectionError, requests.Timeout)):
@@ -206,9 +232,11 @@ class PublicClient:
                     raise requests.ConnectionError(entry["error"]) from None
                 finally:
                     entry["duration_ms"] = round((time.monotonic()-start)*1000)
-                    with self.lock:
+                    with self.budget:
+                        self.reserved -= limit
                         self.received += entry["bytes"]
                         self.logs.append(entry)
+                        self.budget.notify_all()
                 status = response.status_code
                 retry = response.headers.get("Retry-After", "")
                 if status in (403, 429) or (status >= 500 and retry):
