@@ -3,11 +3,10 @@
   "branch": "astra/integration",
   "core": "fff855b62d2e3d004ee234fed8d069597de26a8c",
   "serving": "f93a7ba4ecdaccebd75f0f2dfb6fddde0f9d6233",
-  "collector": "603747d46d76a1602be8d211a8a7b4711e64bf7a",
+  "collector": "3f11de7a030d198304da5f5bd0e81c05fe45d0c0",
   "enrichment": "5fa869753ba6f3d5e6dd908a45bd25c6ba867535",
-  "database_files": "66f11ddb59b57cdce83261c9b2d129a94c50d665",
   "objects_and_receiver": "7124ec68f227977209194a3121a94a26458c26f1",
-  "observer": "666b52cc2bf3b7e562e939606cb2e27b71a52c24",
+  "observer": "b1ad5b5a872590d3ccbe2ec3a0f70ce9afdaa1ce",
   "storage_bytes": {
     "root": [
       189430304768,
@@ -54,7 +53,14 @@
       7310983168,
       3479281664
     ],
-    "obsolete_producers_net": 10790170624
+    "obsolete_producers_net": 10790170624,
+    "sample_1730": {
+      "used": 81207132160,
+      "free": 125676371968,
+      "telemetry": 757760,
+      "alloy": 2125824,
+      "release_upload_duplicates_removed": 5042176
+    }
   },
   "restore": {
     "generation": "20261213T122756Z",
@@ -78,7 +84,9 @@
       "new_objects": 3837,
       "replay_downloads": 0,
       "inventory_sha256": "a6532f73138c3a1428cdf5f5e06d92758e5e56a2675f8a8c96d7192c2c33ebfc"
-    }
+    },
+    "partial_archive_scanned": 99765,
+    "partial_archive_matched": 0
   },
   "readback_1532": {
     "snapshot": 163,
@@ -108,12 +116,17 @@
   },
   "dashboard": {
     "uid": "runr-e2e-jobs",
-    "version": 13,
-    "queries": 49,
+    "version": 15,
+    "queries": 51,
     "sections": 22,
-    "rules": 12,
-    "observer_sha256": "81e32a6082532c70975d9daf348c60377afc352ece4c42c74ca6965d07fb4b7e",
-    "admission_sha256": "ab5cb5fe69a5977f00a120a92b620c45fab0cec56d607e0e94de55df3df66b18"
+    "rules": 14,
+    "observer_sha256": "816974a80231ba9330ecbce8d2f2b5d8db805bb2e932c463b0117119b837d66e",
+    "admission_sha256": "ab5cb5fe69a5977f00a120a92b620c45fab0cec56d607e0e94de55df3df66b18",
+    "reconciled_rejections": {
+      "unconfirmed": 133,
+      "pending": 47,
+      "experience": 41
+    }
   },
   "catalog_exclusions": "9a8abfb5ed68c3f3f1c136c3436ff418481f783e",
   "evidence_receiver": "c73085e6c98b28a54b2a8d78c553c9a40f5f6e88",
@@ -157,5 +170,62 @@
       "distinct_source_ids": 138
     },
     "proxy_eligible": 100
+  },
+  "bosch": "38e99fee655d1353deb3aab6bc020f35243876b8",
+  "workday": "e7e6fa36bca94a01a4d84dacd0d418923dc167a7",
+  "readback_1703": {
+    "membership": 148,
+    "snapshot": 148,
+    "customer_query": 148,
+    "served_current_versions_since_1130": 30,
+    "closed_in_feed": 0,
+    "closed_pending": 0,
+    "outsider": 0
+  },
+  "collector_checks": {
+    "workday_live": [
+      25,
+      22,
+      3
+    ],
+    "xing_live_chars": 4030,
+    "bosch_live_root_http": 404,
+    "bosch_saved_detail_chars": 3827,
+    "stepstone_live": "timeout",
+    "stepstone_saved_detail_chars": [
+      5242,
+      5625,
+      3869,
+      2336,
+      5666
+    ],
+    "tests_passed": 138
+  },
+  "observer_reasons": "11563039aac14a311159b1e5da77afffa57efda5",
+  "files": "b1ad5b5a872590d3ccbe2ec3a0f70ce9afdaa1ce",
+  "database_files_base": "66f11ddb59b57cdce83261c9b2d129a94c50d665",
+  "database": "5dc70bfcece44b394fbf1e337c02bf61ff93ca89",
+  "readback_1730": {
+    "snapshot": 147,
+    "membership": 147,
+    "customer_query": 147,
+    "current_recent_details": 30,
+    "closed_pending": 0,
+    "closed_visible": 0,
+    "excluded_visible": 0,
+    "outsider": 0,
+    "staged_observations_per_cycle": [
+      14,
+      5,
+      9,
+      18,
+      32
+    ],
+    "outbox_batches": 0,
+    "active_pending": 4378,
+    "active_review": 5733,
+    "paired": 18,
+    "twice_partial": 12,
+    "twice_failed": 2
   }
 }
