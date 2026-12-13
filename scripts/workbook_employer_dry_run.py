@@ -214,8 +214,12 @@ def deduplicate(records):
     removed = 0
     for j in records:
         key = identity(j)
-        url = canonical(j["job_detail_url"])
+        url = (j["source_platform"], j["source_tenant"], canonical(j["job_detail_url"]))
+        if not j["job_id"]:
+            key = ("url", *url)
         prior = by_id.get(key) or by_url.get(url)
+        if prior and j["job_id"] and prior.get("job_id") and prior["job_id"] != j["job_id"]:
+            prior = None
         if prior is None:
             prior = dict(j)
             result.append(prior)
@@ -230,7 +234,12 @@ def deduplicate(records):
                 refs.append(j["raw_record_file"])
                 prior["additional_raw_record_files"] = json.dumps(sorted(set(refs)))
             for k in FIELDS:
-                if not prior.get(k) and j.get(k):
+                if k in ("is_listed", "is_remote"):
+                    if k in j and k not in prior:
+                        prior[k] = j[k]
+                    elif k in j and prior[k] is not j[k]:
+                        prior[k] = False if k == "is_listed" and False in (prior[k], j[k]) else None
+                elif not prior.get(k) and j.get(k):
                     prior[k] = j[k]
         by_id[key] = prior
         by_url[url] = prior
@@ -1015,7 +1024,9 @@ def collect(row, t, out, probe=False, browser=False, exclude_blue_collar=False):
     def excluded(title, target, stage):
         if row.get('_business_candidates_only'):
             from backend.acquisition.employer_focus import review_title_candidate
-            if not review_title_candidate(text(title)):
+            if text(title).strip() and not review_title_candidate(text(title)):
+                with result_lock:
+                    result["title_scope_exclusions"] = result.get("title_scope_exclusions", 0) + 1
                 return True
         if not exclude_blue_collar:
             return False
@@ -1047,8 +1058,15 @@ def collect(row, t, out, probe=False, browser=False, exclude_blue_collar=False):
         if excluded(job.get("title") or raw.get("title"), target, "detail_record"):
             return None
         record = normalized(row, job, raw, method, page, out, keep_raw=getattr(t, "keep_raw", True))
-        if record:
-            jobs.append(record)
+        with result_lock:
+            if record:
+                jobs.append(record)
+            if not record or (
+                row.get("_business_candidates_only")
+                and ("is_listed" not in record or record["is_listed"] is True)
+                and len(plain(record["description"])) < 80
+            ):
+                result["incomplete_records"] = result.get("incomplete_records", 0) + 1
         return record
 
     def get(url, **kw):
@@ -1519,12 +1537,13 @@ def collect(row, t, out, probe=False, browser=False, exclude_blue_collar=False):
         elif "/wday/cxs/" in endpoint:
             result["method"] = "workday_cxs"
             body = {"appliedFacets": {}, "searchText": "", "limit": 20, "offset": 0}
-            listing_params = dict(parse_qsl(urlsplit(row["career_url"]).query))
-            for name, value in listing_params.items():
+            for name, value in parse_qsl(urlsplit(row["career_url"]).query):
                 if name in ("q", "searchText"):
+                    if body["searchText"] and value != body["searchText"]:
+                        raise ValueError("workday_conflicting_search_terms")
                     body["searchText"] = value
-                elif name not in ("source", "locationHierarchy1", "locationHierarchy2"):
-                    body["appliedFacets"][name] = value.split(",")
+                elif name != "source":
+                    body["appliedFacets"].setdefault(name, []).extend(value.split(","))
             total = None
             count = 0
             listpages = 0
@@ -1543,7 +1562,11 @@ def collect(row, t, out, probe=False, browser=False, exclude_blue_collar=False):
                 details = []
                 for item in listings:
                     p = item.get("externalPath", "")
-                    if not p or p in seen:
+                    if not isinstance(p, str) or not p.startswith("/job/"):
+                        result["invalid_paths"] = result.get("invalid_paths", 0) + 1
+                        continue
+                    if p in seen:
+                        result["duplicate_paths"] = result.get("duplicate_paths", 0) + 1
                         continue
                     seen.add(p)
                     fresh += 1
@@ -1599,11 +1622,13 @@ def collect(row, t, out, probe=False, browser=False, exclude_blue_collar=False):
                     list(pool.map(fetch_detail, details[:2] if probe else details))
                 # Later pages report total=0, and offsets beyond the final
                 # result can reset to page one. Retain the FIRST count.
-                if total is not None and int(total) > 0 and count >= int(total):
-                    result["pagination_complete"] = True
+                if total is not None and count > int(total):
+                    raise ValueError("workday_more_listings_than_total")
+                if total is not None and int(total) > 0 and count == int(total):
+                    result["pagination_complete"] = not (result.get("invalid_paths") or result.get("duplicate_paths"))
                     break
                 if not listings:
-                    result["pagination_complete"] = total is not None and count >= int(total)
+                    result["pagination_complete"] = False
                     break
                 if not fresh:
                     raise ValueError("workday_repeated_page")
@@ -1921,6 +1946,7 @@ def collect(row, t, out, probe=False, browser=False, exclude_blue_collar=False):
         result["status"] = (
             "complete"
             if result["pagination_complete"] and not result["details_failed"]
+            and not result.get("incomplete_records") and (jobs or exclusions or result.get("title_scope_exclusions"))
             else "partial"
             if jobs or exclusions
             else "zero_unproven"
@@ -2062,26 +2088,14 @@ def main():
         status["source_platform"] = source["source_platform"]
         status["platform_detection_basis"] = source["platform_detection_basis"]
         for j in data["jobs"]:
-            j["source_platform"] = source["source_platform"]
-        if (
-            status["source_platform"] == "workday"
-            and status.get("collection_scope") == "supplied_listing_all_countries"
-            and "workday_repeated_page" in status.get("error", "")
-            and not status.get("details_failed")
-            and status.get("records_before_role_filter", len(data["jobs"])) == status.get("source_reported_count")
-        ):
-            status.update(
-                status="complete",
-                pagination_complete=True,
-                boundary_behavior=status.pop("error"),
-                completion_evidence="First-page count matched every collected listing; out-of-range offset reset to page one.",
-            )
+            if not j.get("source_platform"):
+                j["source_platform"] = source["source_platform"]
         statuses.append(status)
         status["unique_jobs_collected"] = len(deduplicate(data["jobs"])[0])
         for j in data["jobs"]:
             associations.append(
                 {
-                    k: j[k]
+                    k: j.get(k)
                     for k in (
                         "company_name",
                         "rank",
@@ -2090,9 +2104,9 @@ def main():
                         "job_detail_url",
                         "source_platform",
                         "source_tenant",
-    "is_listed",
-    "is_remote",
-    "application_url",
+                        "is_listed",
+                        "is_remote",
+                        "application_url",
                         "employer_match",
                     )
                 }

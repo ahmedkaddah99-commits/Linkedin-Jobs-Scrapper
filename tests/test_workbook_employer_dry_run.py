@@ -693,3 +693,58 @@ def test_db_malformed_json_uses_only_explicit_job_text_and_metadata():
     assert "Actual tasks" in raw["description"]
     assert "Unrelated" not in raw["description"]
     assert db_html_jobposting(soup, "https://other.example/job") is None
+
+
+def test_workday_preserves_repeated_location_facets_and_only_rejects_known_titles(tmp_path):
+    row = company()
+    row['_business_candidates_only'] = True
+    row['career_url'] += '?q=Sales&locationHierarchy1=de&locationHierarchy2=berlin&locationHierarchy2=hamburg'
+    seen = []
+
+    class Transport:
+        def request(self, url, **kw):
+            seen.append(url)
+            if 'json' in kw:
+                assert kw['json']['appliedFacets'] == {'locationHierarchy1': ['de'], 'locationHierarchy2': ['berlin', 'hamburg']}
+                assert kw['json']['searchText'] == 'Sales'
+                return response(url, {'total': 2, 'jobPostings': [
+                    {'externalPath': '/job/Berlin/Role_1'},
+                    {'externalPath': '/job/Berlin/Role_2', 'title': 'Ausbildung im Vertrieb'}]})
+            return response(url, {'jobPostingInfo': {'title': 'Sales Manager', 'jobReqId': '1',
+                'jobDescription': 'Business development in Berlin. ' * 5, 'externalUrl': url}})
+
+    status, jobs = collect(row, Transport(), tmp_path)
+    assert status['status'] == 'complete' and status['title_scope_exclusions'] == 1
+    assert len(seen) == 2 and seen[1].endswith('Role_1')
+    assert len(jobs) == 1
+
+
+def test_empty_or_malformed_or_incomplete_workday_never_reports_complete(tmp_path):
+    for case in ('empty', 'duplicate', 'incomplete', 'missing_path', 'over_total'):
+        row = dict(company(), _business_candidates_only=True)
+        class Transport:
+            def request(self, url, **kw):
+                if 'json' in kw:
+                    items = [{'externalPath': '/job/Berlin/Role_1', 'title': 'Sales Manager'}]
+                    if case == 'empty':
+                        items.clear()
+                    if case == 'duplicate':
+                        items *= 2
+                    if case == 'missing_path':
+                        items.append({})
+                    return response(url, {'total': int(case not in ('empty', 'over_total')), 'jobPostings': items})
+                return response(url, {'jobPostingInfo': {'title': 'Sales Manager', 'jobReqId': '1',
+                    'externalUrl': url, 'jobDescription': '' if case == 'incomplete' else 'Business development. ' * 6}})
+        status, jobs = collect(row, Transport(), tmp_path)
+        assert status['status'] == ('zero_unproven' if case == 'empty' else 'partial'), case
+        assert len(jobs) == int(case != 'empty')
+
+
+def test_duplicate_export_keeps_unknown_and_hidden_flags_and_distinct_board_ids():
+    row = dict(source_platform="ashby", source_tenant="a", job_id="1",
+               job_detail_url="https://example.org/shared", is_listed=True, is_remote=True)
+    records, removed = deduplicate([row, dict(row, is_listed=False, is_remote=None),
+                                    dict(row, job_id="2"), dict(row, source_tenant="b")])
+    assert removed == 1 and len(records) == 3
+    assert records[0]["is_listed"] is False and records[0]["is_remote"] is None
+    assert records[1]["is_listed"] is True and records[2]["is_listed"] is True
