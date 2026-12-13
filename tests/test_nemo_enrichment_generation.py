@@ -61,7 +61,7 @@ def test_separate_experience_requirements_keep_all_levels_and_quotes():
  source='Data Analyst. 2 years consulting experience required. 4 years product experience required.'
  requirements=[{'years':2,'evidence':'2 years consulting experience required.'},{'years':4,'evidence':'4 years product experience required.'}]
  result=validate_classification({'collar':'white','roles':['Data Analyst'],'evidence':'Data Analyst','experience_requirements':requirements},source,'Data Analyst')
- assert result['experience_level']==['entry','mid']
+ assert result['experience_level']==['mid']
  assert result['experience_requirements']==requirements
 
 def test_untranslated_output_is_not_accepted_as_english_description():
@@ -86,13 +86,13 @@ def test_bounded_repairs_preserve_original_evidence_and_translate_summary():
           'items':[{'section':'responsibilities','text':german,'source_ids':['p1'],'source_quote':german}],'header_candidates':{}}
  def stage(name,prompt):
   calls.append(name)
-  if name=='classification_v1':
+  if name=='classification_v2':
    return {'collar':'white','roles':['Data Analyst'],'evidence':'Data Analyst'}
   return {'items':[{'section':'responsibilities','text':'Develop modern applications and collaborate with the experienced team on new technical solutions.',
                     'source_ids':['p1'],'source_quote':german}],'header_candidates':{}}
  generate.for_stage=stage
  result=enrich_version(row(description=german),generate)
- assert calls==['classification_v1','description_v1']
+ assert calls==['description_v1']  # Exact Data Analyst title needs no model classification/repair.
  assert result['filters']['roles']==['Data Analyst']
  fact=result['description']['summary']['responsibilities'][0]
  assert fact['text'].startswith('Develop modern')

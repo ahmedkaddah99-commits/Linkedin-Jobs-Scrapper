@@ -1,0 +1,53 @@
+"""Install a scoped, immutable patch over an Astra acquisition release."""
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+action,sha,base,unit,*files=sys.argv[1:]
+assert re.fullmatch('[a-f0-9]{40}',sha)
+assert re.fullmatch('astra-acq-[a-f0-9]{12}',base)
+assert unit in ('job-descriptions','acquisition-publisher','job-availability','priority-employer',
+                'storage-policy-files','storage-policy-database','storage-policy-objects')
+root=Path(__file__).resolve().parents[1]
+src=Path('/srv/runr/releases')/base
+dest=src.parent/('astra-'+unit+'-'+sha[:12])
+conf=Path('/etc/systemd/system')/('runr-'+unit+'.service.d')/('z'*84+'-astra.conf')
+unit='runr-'+unit+'.service'
+def prop(name):
+    return subprocess.check_output(['systemctl','show',unit,'-p',name,'--value'],text=True).strip()
+def run(*args):
+    subprocess.run(args,check=True)
+if action=='rollback':
+    assert str(dest) in conf.read_text()
+    conf.unlink()
+    run('systemctl','daemon-reload')
+    assert prop('WorkingDirectory')==str(src)
+elif action=='install':
+    assert prop('WorkingDirectory')==str(src) and not conf.exists() and not dest.exists()
+    run('cp','-al',str(src),str(dest))
+    manifest={'commit':sha,'base_release':str(src),'files':{}}
+    for name in files:
+        assert name.startswith(('scripts/','backend/')) and name.endswith('.py')
+        target=dest/name
+        assert target.resolve().is_relative_to(dest)
+        body=(root/name).read_bytes()
+        compile(body,name,'exec')
+        target.unlink(missing_ok=True)
+        target.write_bytes(body)
+        manifest['files'][name]=hashlib.sha256(body).hexdigest()
+    marker=dest/'storage-policy-overlay.json'
+    marker.unlink()
+    marker.write_text(json.dumps(manifest))
+    release=dest/'astra-patch.env'
+    release.write_text('RUNR_RELEASE_COMMIT='+sha+'\nRENDER_GIT_COMMIT='+sha+'\n')
+    conf.write_text(f'[Service]\nWorkingDirectory={dest}\nEnvironmentFile={release}\n')
+    run('systemctl','daemon-reload')
+    if prop('WorkingDirectory')!=str(dest):
+        conf.unlink()
+        run('systemctl','daemon-reload')
+        raise RuntimeError('override rejected')
+    print(manifest)
+else:raise ValueError(action)

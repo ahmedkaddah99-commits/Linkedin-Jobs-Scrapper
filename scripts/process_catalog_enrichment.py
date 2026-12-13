@@ -297,7 +297,7 @@ def claim(limit: int, *, maintain: bool = True) -> tuple[str, list[dict]]:
         WHERE q.state='pending' AND q.next_attempt_at<=?
         AND EXISTS(SELECT 1 FROM canonical_jobs j
             WHERE j.canonical_job_id=q.canonical_job_id AND j.current_version_id=q.version_id
-            AND j.lifecycle_state<>'expired')
+            AND j.lifecycle_state='active')
         AND """ + queue_scope_sql() + """
         ORDER BY q.next_attempt_at,q.version_id LIMIT ?)
         AND state='pending' RETURNING version_id""", (token, lease, timestamp, timestamp, limit))
@@ -432,6 +432,12 @@ def process(row: dict, token: str, generate) -> str:
                     (now(), row["current_version_id"], token))
             return "superseded"
         payload = json.loads(row.get('version_payload_json') or '{}')
+        from backend.acquisition.listing_visibility import publication_visibility_reason
+        blocked=publication_visibility_reason(payload)
+        if blocked:
+            execute("UPDATE job_enrichment_queue SET state='inactive',error_code=?,lease_token='',lease_expires_at='',updated_at=? WHERE version_id=? AND lease_token=?",
+                    (blocked,now(),row['current_version_id'],token))
+            return blocked
         if FOCUS_ONLY:
             from backend.acquisition.employer_focus import scope_reason
             reason = scope_reason(row)
@@ -444,10 +450,18 @@ def process(row: dict, token: str, generate) -> str:
             execute("UPDATE job_enrichment_queue SET state='superseded',error_code=?,lease_token='',lease_expires_at='',updated_at=? WHERE version_id=? AND lease_token=?",
                     (reason, now(), row['current_version_id'], token))
             return reason
-        request = (lambda prompt: generate.for_version(row['current_version_id'], row['content_hash'], prompt)) if isinstance(generate, NemoClient) else generate
+        def guarded_call(callback,*args):
+            valid=execute("""SELECT 1 FROM job_enrichment_queue q JOIN canonical_jobs j
+                ON j.canonical_job_id=q.canonical_job_id AND j.current_version_id=q.version_id
+                WHERE q.version_id=? AND q.content_hash=? AND q.lease_token=?
+                AND q.state='processing' AND q.lease_expires_at>? AND j.lifecycle_state='active'""",
+                (row['current_version_id'],row['content_hash'],token,now()))
+            if not valid:raise RuntimeError('enrichment_claim_changed')
+            return callback(row['current_version_id'],row['content_hash'],*args)
+        request = (lambda prompt: guarded_call(generate.for_version,prompt)) if isinstance(generate, NemoClient) else generate
         if isinstance(generate, NemoClient):
             generate.local.focus_title=row['title'] if FOCUS_ONLY else None
-            request.for_stage = lambda stage, prompt: generate.for_stage(row['current_version_id'], row['content_hash'], stage, prompt)
+            request.for_stage = lambda stage, prompt: guarded_call(generate.for_stage,stage,prompt)
             request.cached_stage = lambda stage: generate.cached_stage(row['current_version_id'], row['content_hash'], stage)
         if row.get('filters_ready'):
             existing=execute('SELECT filters_json FROM job_filter_intelligence WHERE version_id=? AND content_hash=?',(row['current_version_id'],row['content_hash']))
@@ -529,7 +543,7 @@ def requeue_repairable(generate, limit):
         WHERE q.state='review_required' AND (q.error_code IN
             ('filter_validation_failed','filter_response_identity_mismatch','description_output_not_english','description_has_no_supported_facts')
             OR q.error_code LIKE 'language_%')
-        AND j.lifecycle_state<>'expired'
+        AND j.lifecycle_state='active'
         AND ''' + queue_scope_sql() + '''
         ORDER BY q.updated_at LIMIT ?''', (limit,))
     selected=[]
@@ -579,7 +593,7 @@ def requeue_repairable(generate, limit):
         JOIN canonical_jobs j ON j.canonical_job_id=q.canonical_job_id AND j.current_version_id=q.version_id
         JOIN job_description_intelligence d ON d.version_id=q.version_id AND d.content_hash=q.content_hash
         WHERE q.state='completed' AND d.provider IN ('rules','runr_rules')
-        AND q.error_code<>'blue_collar_excluded' AND j.lifecycle_state<>'expired'
+        AND q.error_code<>'blue_collar_excluded' AND j.lifecycle_state='active'
         AND ''' + queue_scope_sql() + '''
         LIMIT ?''', (limit,))
     needs_translation=[row['version_id'] for row in native if not usable_rule_summary(row['summary_json'])]
