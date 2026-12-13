@@ -3,7 +3,7 @@
   "branch": "astra/integration",
   "core": "fff855b62d2e3d004ee234fed8d069597de26a8c",
   "serving": "f93a7ba4ecdaccebd75f0f2dfb6fddde0f9d6233",
-  "collector": "9a1a61dd4d49129e40cd6a69d64b01c6e425a5e2",
+  "collector": "603747d46d76a1602be8d211a8a7b4711e64bf7a",
   "enrichment": "5fa869753ba6f3d5e6dd908a45bd25c6ba867535",
   "database_files": "66f11ddb59b57cdce83261c9b2d129a94c50d665",
   "objects_and_receiver": "7124ec68f227977209194a3121a94a26458c26f1",
@@ -130,5 +130,32 @@
     "excluded_employers": 555,
     "targets_quarantined": 521,
     "matching_enabled": 0
+  },
+  "transport_and_availability": "86d6d95663b4d5e99e37821ac5d65d33e459bd8a",
+  "readback_1653": {
+    "snapshot": 153,
+    "membership": 153,
+    "customer_query": 153,
+    "closed_in_feed": 0,
+    "closed_pending": 0,
+    "outbox": 0,
+    "closure_proofs": {
+      "explicit": 18,
+      "http_gone": 31,
+      "verified_job_api_gone": 4
+    },
+    "pending": 4075,
+    "review_required": 5901,
+    "priority_batch": {
+      "employers": 5,
+      "complete": 3,
+      "partial": 2,
+      "requests": 186,
+      "bytes": 15638805,
+      "imports": 4,
+      "observations": 138,
+      "distinct_source_ids": 138
+    },
+    "proxy_eligible": 100
   }
 }

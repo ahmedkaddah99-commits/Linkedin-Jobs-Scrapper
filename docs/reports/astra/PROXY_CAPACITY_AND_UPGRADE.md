@@ -27,6 +27,8 @@ The last two batches coincided with database cleanup. Both hit the HTTP cap and 
 
 After compaction, another batch used 56 attempts and 10,936,219 bytes in 49.38 seconds with 7.88 seconds maximum wait. A capped batch used 500 attempts and 16,879,446 bytes in 325.2 seconds with 6.48 seconds wait. Another five-employer batch used 389 attempts, 3,705,369 bytes, one transport failure and one retry, with 99 exits eligible and one cooling. There were zero target throttles. The next observed capped batch showed all 100 eligible and 43,818,054 bytes. No individual address or credential was logged. Per-member long-run success rates and the account allowance remain unmeasured.
 
+The 16:50 production batch used 186 requests, 15,638,805 body bytes and 130.60 seconds. Four imports stored 138 distinct source IDs. That is 1.35 requests and 113,325 body bytes per imported observation, including the cost of the fifth employer. These are observations before paid admission. Three employers were complete and two partial. All 100 routes were eligible with no retries or throttles. The preceding availability sample showed 99 eligible and one cooling. Across processes, the shared cooldown store now preserves source holds and route failures. The live paired direct control returned 731 Greenhouse and 30 Ashby listings.
+
 ## Decision thresholds
 
 - Investigate if fewer than 70% of listed routes are eligible for 15 minutes, failover exceeds 10% on 200 attempts over one hour or any durable batch waits over an hour. Check provider authentication, tunnel errors, DNS, export freshness and HTTP status separately. One failed route receives a two-minute quarantine.
