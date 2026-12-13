@@ -17,6 +17,18 @@ def release_terminal_jobs(path, *, apply=False, now=None, limit=500):
         db.execute("BEGIN IMMEDIATE" if apply else "BEGIN")
         if db.execute(_REPLAY_ACTIVE).fetchone():
             return dict(result, held="reprocessing")
+        # Before the release fix, the projection trigger recreated pending
+        # work after the version disappeared. Never touch published rows.
+        if apply:
+            result["empty_pending_removed"] = db.execute("""
+                DELETE FROM acquisition_publication_queue WHERE canonical_job_id IN (
+                    SELECT q.canonical_job_id FROM acquisition_publication_queue q
+                    JOIN canonical_jobs j USING(canonical_job_id)
+                    WHERE q.status='pending' AND q.version_id='' AND j.current_version_id=''
+                    AND j.lifecycle_state IN ('closed','expired')
+                    AND NOT EXISTS (SELECT 1 FROM acquisition_publication_jobs a
+                                    WHERE a.canonical_job_id=j.canonical_job_id)
+                    LIMIT ?)""", (limit,)).rowcount
         db.execute("CREATE TEMP TABLE candidates(id TEXT PRIMARY KEY) WITHOUT ROWID")
         db.execute(
             """INSERT INTO candidates SELECT canonical_job_id FROM canonical_jobs
@@ -137,6 +149,9 @@ def release_terminal_jobs(path, *, apply=False, now=None, limit=500):
         result["released"] = db.execute(
             "UPDATE canonical_jobs SET current_version_id='' WHERE canonical_job_id IN candidates"
         ).rowcount
+        # Clearing current_version_id fires publication_recovery_changed.
+        # A newer observation will enqueue its own nonempty version.
+        db.execute("DELETE FROM acquisition_publication_queue WHERE canonical_job_id IN candidates AND version_id=''")
         for guard in guards:
             db.execute(guard)
         result["logical_bytes"] = result["body_bytes"]

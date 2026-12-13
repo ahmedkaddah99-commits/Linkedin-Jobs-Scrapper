@@ -29,10 +29,13 @@ def test_terminal_release_preserves_order_and_reopens(tmp_path, monkeypatch, sta
     assert release_terminal_jobs(path, apply=True, now=NOW)["released"] == 1
     assert release_terminal_jobs(path, apply=True, now=NOW)["released"] == 0
     with sqlite3.connect(path) as db:
+        assert not db.execute("SELECT 1 FROM acquisition_publication_queue").fetchone()
         assert not referenced_evidence(db)
         assert not db.execute("SELECT 1 FROM job_posting_versions").fetchone()
         with pytest.raises(sqlite3.IntegrityError):
             db.execute("UPDATE job_source_observations SET payload_json='{}'")
+        db.execute("INSERT INTO acquisition_publication_queue(canonical_job_id) SELECT canonical_job_id FROM canonical_jobs")
+    assert release_terminal_jobs(path, apply=True, now=NOW)["empty_pending_removed"] == 1
     late = _snapshot("late")
     late["observed_at"] = "2026-10-07T12:00:00+00:00"
     store.ingest_snapshots_bulk([late])
@@ -42,6 +45,7 @@ def test_terminal_release_preserves_order_and_reopens(tmp_path, monkeypatch, sta
     new["observed_at"] = "2026-12-14T12:00:00+00:00"
     store.ingest_snapshots_bulk([new])
     with sqlite3.connect(path) as db:
+        assert db.execute("SELECT status FROM acquisition_publication_queue WHERE version_id!=''").fetchone()==('pending',)
         assert db.execute(
             "SELECT description FROM canonical_jobs j JOIN job_posting_versions v ON j.current_version_id=v.version_id WHERE j.lifecycle_state='active'"
         ).fetchall() == [("Build Python systems",)]
