@@ -38,3 +38,17 @@ def test_gate_labels_from_publisher_are_finite():
         assert label('{"code":["bad"]}') == label("untrusted") == "other"
         assert 'runr-acquisition-publisher.service' in command.call_args.args[0]
         command.assert_called_once()
+
+
+def test_monthly_enrichment_budget_counts_unsettled_reservations():
+    db=sqlite3.connect(':memory:')
+    db.executescript("""
+        CREATE TABLE calls(day,state,reserved,cost);
+        INSERT INTO calls VALUES(date('now','start of month'),'reserved',0.125,NULL),
+             (date('now'),'received',2,0.25), (date('now'),'payment_required',1,0),
+             (date('now','start of month','-1 day'),'received',5,5);
+    """)
+    fn=observer['budget']
+    with patch.dict(fn.__globals__,{'connect':lambda _:db}), patch('subprocess.check_output',return_value='worker --monthly-budget 5'):
+        assert {p['labels']['measure']:p['value'] for p in fn() if p['name'].endswith('ai_month_dollars')} == {
+            'recorded':0.25,'uncertain_and_inflight':0.125,'remaining':4.625,'limit':5}

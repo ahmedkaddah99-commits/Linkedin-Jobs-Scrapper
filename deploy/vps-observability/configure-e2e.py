@@ -38,7 +38,7 @@ def build():
                     +'Missing groups have no reported data.',
                 gridPos=dict(x=index*12,y=y,w=24//len(items),h=5),datasource=ds,
                 targets=[dict(refId='A',expr=expr,legendFormat=legend,instant=True,range=False,datasource=ds)],
-                fieldConfig=dict(defaults=dict(unit=unit,noValue='Missing or stale',decimals=1 if unit=='s' else 0),overrides=[]),
+                fieldConfig=dict(defaults=dict(unit=unit,noValue='Missing or stale',decimals=3 if unit=='currencyUSD' else 1 if unit=='s' else 0),overrides=[]),
                 options=dict(colorMode='none',graphMode='none',textMode='value_and_name',
                     reduceOptions=dict(calcs=['last'],fields='',values=False))))
         y += 5
@@ -74,10 +74,12 @@ def build():
     pair(metric('Published current versions by processing state','enrichment','enrichment_jobs','state'),
          metric('AI calls today · UTC','budget','ai_calls_today','state'))
     pair(metric('Provider hold - 1 blocked / 0 available','provider','enrichment_held','reason'),
-         metric('Reserved today - USD, UTC','budget','ai_reserved_dollars_today','state','currencyUSD'))
+         metric('Recorded today - USD, UTC','budget','ai_recorded_cost_dollars_today','state','currencyUSD'))
     pair(metric('Active current versions in enrichment','operations','active_enrichment_jobs','state'),
          age('Oldest unfinished active version since creation','operations','waiting_version_seconds','state'))
-    pair(metric('Acknowledged imports in the last hour including replays','operations','delivery_last_hour','measure'))
+    pair(metric('Settled employers with focused jobs in the last hour','operations','delivery_last_hour','measure'),
+         metric('Published jobs by current version summary storage','enrichment','published_summary_coverage','state'))
+    pair(metric('Enrichment USD this UTC month - remaining includes outstanding holds','budget','ai_month_dollars','measure','currencyUSD'))
     row('05  Durable handoff and publication queue')
     pair(metric('Unacknowledged employer batches','outbox','outbox_batches'),
          metric('Pending delivery body size','outbox','outbox_bytes','','bytes'))

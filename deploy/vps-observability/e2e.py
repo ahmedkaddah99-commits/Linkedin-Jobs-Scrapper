@@ -110,6 +110,12 @@ def enrichment():
     result = []
     with connect(DB) as db:
         head = db.execute('SELECT publication_id FROM acquisition_publication_head WHERE head_id=1').fetchone()[0]
+        for state,count in db.execute('''SELECT CASE WHEN d.version_id IS NULL THEN 'source_only' ELSE 'summary_stored' END,count(*)
+            FROM acquisition_publication_jobs a JOIN canonical_jobs j USING(canonical_job_id)
+            JOIN job_posting_versions v ON v.version_id=j.current_version_id
+            LEFT JOIN job_description_intelligence d ON d.version_id=v.version_id AND d.content_hash=v.content_hash
+            WHERE a.publication_id=? GROUP BY 1''',(head,)):
+            result.append(point('published_summary_coverage', count, state=state))
         for state, count in db.execute('''SELECT q.state,count(*) FROM job_enrichment_queue q
             JOIN canonical_jobs j ON j.current_version_id=q.version_id
             JOIN acquisition_publication_jobs a ON a.canonical_job_id=j.canonical_job_id
@@ -263,17 +269,26 @@ def budget():
     day = datetime.now(timezone.utc).date().isoformat()
     with connect(Path('/srv/runr/state/nemo-enrichment-usage.sqlite3')) as db:
         rows = db.execute('SELECT state,count(*),sum(reserved),sum(cost) FROM calls WHERE day=? GROUP BY state', (day,)).fetchall()
-    result = []
+        charged, uncertain = db.execute("""SELECT coalesce(sum(cost),0),
+            coalesce(sum(CASE WHEN cost IS NULL THEN reserved ELSE 0 END),0)
+            FROM calls WHERE day>=? AND day<?""",(day[:7]+'-01',day[:7]+'-32')).fetchone()
+    result = [point('ai_month_dollars',charged,measure='recorded'),
+              point('ai_month_dollars',uncertain,measure='uncertain_and_inflight')]
     for state, count, reserved, cost in rows:
         result.extend([point('ai_calls_today', count, state=state), point('ai_reserved_dollars_today', reserved or 0, state=state),
                        point('ai_recorded_cost_dollars_today', cost or 0, state=state)])
     # The limit is read from the installed service, not assumed from old docs.
     command = subprocess.check_output(['systemctl', 'show', 'runr-job-descriptions.service', '-p', 'ExecStart', '--value'], text=True)
     import re
-    for flag, name in [('daily-budget', 'daily_dollars'), ('workers', 'workers'), ('max-jobs', 'jobs_per_run'), ('runtime-seconds', 'runtime_seconds')]:
+    for flag, name in [('monthly-budget', 'monthly_dollars'), ('workers', 'workers'), ('max-jobs', 'jobs_per_run'), ('runtime-seconds', 'runtime_seconds')]:
         match = re.search(r'--' + flag + r'\s+(\d+(?:\.\d+)?)', command)
         if match:
             result.append(point('configured_limit', float(match[1]), component='enrichment', limit=name))
+            if flag=='monthly-budget':
+                result.append(point('ai_month_dollars', float(match[1]), measure='limit'))
+                result.append(point('ai_month_dollars', float(match[1])-charged-uncertain, measure='remaining'))
+        elif flag=='monthly-budget':
+            raise ValueError('missing monthly cap')
     return result
 
 
