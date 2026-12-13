@@ -3,6 +3,7 @@
 Run using the project Python 3.12.7. The user's existing SSH key supplies access;
 no private key or provider secret is copied into this script or task arguments.
 """
+from contextlib import closing
 import argparse
 import gzip
 import hashlib
@@ -58,7 +59,7 @@ def pull(args,command,receipt):
                 digest.update(chunk);size+=len(chunk);target.write(chunk)
         if digest.hexdigest()!=receipt['database_sha256'] or size!=receipt['database_bytes']:
             raise RuntimeError('restored database hash mismatch')
-        with sqlite3.connect('file:'+restored.resolve().as_posix()+'?mode=ro',uri=True) as db:
+        with closing(sqlite3.connect('file:'+restored.resolve().as_posix()+'?mode=ro',uri=True)) as db:
             if db.execute('PRAGMA integrity_check').fetchall()!=[('ok',)]:raise RuntimeError('restore integrity check failed')
             if db.execute('PRAGMA foreign_key_check').fetchone() is not None:raise RuntimeError('restore foreign keys invalid')
         receipt.update(integrity_check='ok',foreign_key_violations=0,full_offhost_readback_verified=True)

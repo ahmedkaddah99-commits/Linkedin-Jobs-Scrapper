@@ -28,7 +28,7 @@ def main():
         if not os.getenv('RUNR_CATALOG_MAINTENANCE_LOCK'):
             raise RuntimeError('shared ingestion/maintenance lock must be configured')
         recovery=json.loads((args.state_dir/'recovery-verified.json').read_text())
-        if not recovery.get('full_offhost_readback_verified') or time.time()-recovery['verified_at']>7*86400:
+        if not recovery.get('full_offhost_readback_verified') or not 0 <= time.time()-recovery['created_at'] <= 7*86400 or not 0 <= time.time()-recovery['verified_at'] <= 7*86400:
             raise RuntimeError('a verified off-host recovery copy within seven days is required')
     if args.mode=='database':
         receipt=prune_observations(args.db,apply=args.apply,max_seconds=args.max_seconds)
