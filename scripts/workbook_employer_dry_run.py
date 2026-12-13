@@ -1664,28 +1664,61 @@ def collect(row, t, out, probe=False, browser=False, exclude_blue_collar=False):
             index = query["queryKey"][1]
             params = query["queryKey"][2]
             payload = query["state"]["data"]["pages"][0]
+            company = text(row.get("company_name")).strip()
+            scoped = "filter company=" in text(row.get("scope_notes")).casefold() or company.casefold() == "bosch rexroth ag"
+            filters = {}
+            for name, value in parse_qsl(urlsplit(row["career_url"]).query):
+                if name != "filter":
+                    continue
+                field, _, expected = value.partition(":")
+                if field not in ("company", "businessUnit") or not expected:
+                    raise ValueError("bosch_unknown_filter")
+                filters.setdefault(field, set()).add(expected.strip().casefold())
             all_items = []
+            total = int(payload["totalHits"])
+            result.update(source_reported_count=total, other_legal_employer_records_excluded=0,
+                          listing_filter_excluded=0, unique_listings_seen=0)
             page = 0
-            while page < maxpages:
-                all_items.extend(payload["jobs"])
-                result["source_reported_count"] = payload["totalHits"]
-                nxt = payload.get("nextPage")
-                if nxt is None:
-                    result["pagination_complete"] = len(all_items) == int(payload["totalHits"])
+            for step in range(maxpages):
+                try:
+                    if int(payload["totalHits"]) != total or not isinstance(payload["jobs"], list):
+                        raise ValueError("bosch_listing_drift")
+                    for wrapped in payload["jobs"]:
+                        data = wrapped["data"]
+                        key = text(data.get("idFS")) or canonical(data.get("applicationUrl"))
+                        if not key or key in seen:
+                            raise ValueError("bosch_missing_or_repeated_id")
+                        seen.add(key)
+                        result["unique_listings_seen"] = len(seen)
+                        if scoped and text(data.get("company")).strip().casefold() != company.casefold():
+                            result["other_legal_employer_records_excluded"] += 1
+                            continue
+                        if any(text(data.get(k)).strip().casefold() not in values for k, values in filters.items()):
+                            result["listing_filter_excluded"] += 1
+                            continue
+                        all_items.append(wrapped)
+                    nxt = payload.get("nextPage")
+                    if nxt is None:
+                        result["pagination_complete"] = len(seen) == total and total > 0
+                        if not result["pagination_complete"]:
+                            result["limitation"] = "bosch_count_not_confirmed"
+                        break
+                    if not payload["jobs"] or int(nxt) <= page:
+                        raise ValueError("bosch_pagination_stalled")
+                    if probe or step + 1 >= maxpages:
+                        result["limitation"] = "page_limit_reached"
+                        break
+                    page = int(nxt)
+                    endpoint = "https://jobs.bosch.de/api/filter/query?" + urlencode(
+                        {"indexName": index, "page": page, "q": params.get("searchQuery", ""),
+                         "filter": quote(json.dumps(params.get("filter", {}), separators=(",", ":")), safe="")}
+                    )
+                    payload = get(endpoint).json()
+                except Exception as exc:
+                    if not all_items:
+                        raise
+                    result["limitation"] = "bosch_incomplete_page_" + type(exc).__name__
                     break
-                if probe:
-                    break
-                page = int(nxt)
-                endpoint = "https://jobs.bosch.de/api/filter/query?" + urlencode(
-                    {
-                        "indexName": index,
-                        "page": page,
-                        "q": params.get("searchQuery", ""),
-                        "filter": quote(json.dumps(params.get("filter", {}), separators=(",", ":")), safe=""),
-                    }
-                )
-                payload = get(endpoint).json()
-            result["other_legal_employer_records_excluded"] = 0
 
             def fetch_bosch_detail(wrapped):
                 data = wrapped["data"]
@@ -1698,6 +1731,8 @@ def collect(row, t, out, probe=False, browser=False, exclude_blue_collar=False):
                             data["idFS"]
                         )
                         raw = get(detail_url).json()
+                        if text(raw.get("id")) != text(data["idFS"]):
+                            raise ValueError("bosch_detail_identity_mismatch")
                         sections = raw.get("jobAd", {}).get("sections", {})
                         desc = "\n\n".join(text(s.get("text")) for s in sections.values() if isinstance(s, dict))
                         raw = {
@@ -1723,6 +1758,10 @@ def collect(row, t, out, probe=False, browser=False, exclude_blue_collar=False):
                         }
                         record = add(j, raw, "bosch_public_api_smartrecruiters_detail", detail_url)
                         if record:
+                            flags = [item[k] for item, k in ((data,"online"),(raw,"active")) if k in item]
+                            if flags:
+                                record["is_listed"] = (False if any(x is False for x in flags) else
+                                                       True if all(x is True for x in flags) else None)
                             record.update(
                                 country=text(data.get("country")),
                                 region=text(data.get("state")),
@@ -1743,9 +1782,7 @@ def collect(row, t, out, probe=False, browser=False, exclude_blue_collar=False):
 
             with ThreadPoolExecutor(max_workers=4) as pool:
                 list(pool.map(fetch_bosch_detail, all_items[:2] if probe else all_items))
-            result["limitation"] = (
-                "All portal employers retained with source legal employer; workbook association is not an exact legal-employer claim."
-            )
+            result["bosch_scope"] = "legal_employer" if scoped else "filtered" if filters else "group_portal"
         elif (
             ("greenhouse" if detect_ats(row["career_url"]) == "greenhouse" else detect_ats(landing.url))
             in ("workday", "personio", "recruitee", "smartrecruiters", "greenhouse", "lever", "ashby")

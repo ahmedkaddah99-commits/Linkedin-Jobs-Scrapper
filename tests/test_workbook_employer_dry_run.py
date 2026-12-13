@@ -748,3 +748,45 @@ def test_duplicate_export_keeps_unknown_and_hidden_flags_and_distinct_board_ids(
     assert removed == 1 and len(records) == 3
     assert records[0]["is_listed"] is False and records[0]["is_remote"] is None
     assert records[1]["is_listed"] is True and records[2]["is_listed"] is True
+
+
+def test_bosch_scope_pagination_and_current_detail_identity(tmp_path):
+    for case in ('scoped', 'unit', 'duplicate', 'stalled', 'drift', 'mismatch', 'cap', 'hidden', 'unknown'):
+        row = dict(company(), company_name="Bosch Rexroth AG", career_url="https://jobs.bosch.de/",
+                   api_endpoint="", source_platform="custom", _business_candidates_only=True)
+        if case == 'unit':
+            row.update(company_name="Bosch Home Comfort Group", career_url=row["career_url"]+"?filter=businessUnit%3AHome+Comfort")
+        if case == 'cap':
+            row['_max_pages'] = 1
+        calls = []
+
+        def item(key, company, unit):
+            return {'data': {'company': company, 'title': 'Product Manager', 'businessUnit': unit, 'country': 'Deutschland',
+                             'online': True, 'idFS': key, 'applicationUrl': 'https://jobs.smartrecruiters.com/BoschGroup/'+key}}
+
+        class Transport:
+            def request(self, url, **kw):
+                calls.append(url)
+                if url == row['career_url']:
+                    page = {'jobs': [item('1', 'Bosch Rexroth AG', 'Mobility'), item('2', 'Other GmbH', 'Home Comfort')],
+                            'totalHits': 3, 'nextPage': 0 if case == 'stalled' else 1}
+                    query = {'queryKey': ['joblist', 'jobs', {}], 'state': {'data': {'pages': [page]}}}
+                    state = {'props': {'pageProps': {'dehydratedState': {'queries': [query]}}}}
+                    return response(url, '<script id="__NEXT_DATA__">'+json.dumps(state)+'</script>')
+                if '/api/filter/query?' in url:
+                    return response(url, {'jobs': [item('1' if case=='duplicate' else '3', 'Bosch Rexroth AG', 'Mobility')],
+                                          'totalHits': 4 if case=='drift' else 3, 'nextPage': None})
+                key = url.rsplit('/', 1)[1]
+                return response(url, {'id': 'wrong' if key=='3' and case=='mismatch' else key,
+                    'active': None if case=='unknown' else case!='hidden', 'name': 'Product Manager',
+                    'jobAd': {'sections': {'jobDescription': {'text': 'Manage customer relationships. ' * 8}}}})
+
+        status, jobs = collect(row, Transport(), tmp_path)
+        assert status['status'] == ('partial' if case in ('duplicate','stalled','drift','mismatch','cap') else 'complete'), case
+        assert {j['job_id'] for j in jobs} == ({'2'} if case=='unit' else {'1'} if status['status']=='partial' else {'1','3'})
+        if case!='unit':
+            assert not any(url.endswith('/2') for url in calls)
+        if case in ('cap','stalled'):
+            assert len(calls)==2
+        if case in ('unknown','hidden'):
+            assert all(j['is_listed'] is (None if case=='unknown' else False) for j in jobs)
