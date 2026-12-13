@@ -360,7 +360,7 @@ def prune_directories(root, *, keep=2, days=0, protected=(), apply=False, now=No
             continue
         if (folder/'storage-policy.json').exists():
             info=json.loads((folder/'storage-policy.json').read_text())
-            if not over_budget and info.get('failed') and current-info['completed_at'] < 7*86400:
+            if not over_budget and info.get('failed') and current-info['completed_at'] < 86400:
                 continue
         assert folder.parent==root and not folder.is_symlink()
         if apply:
@@ -435,11 +435,11 @@ def prune_operational_files(*, apply=False, root=Path('/srv/runr')):
         recent=[p for p in rounds.iterdir() if p.is_dir() and time.time()-p.stat().st_mtime<1200]
         receipt['collection_batches']=prune_directories(rounds,keep=2,days=1,protected=[*evidence,*recent],apply=apply,max_bytes=1024**3)
         # A registry receipt can pin an old directory. It pins only its compact
-        # status, never failed raw payloads beyond the seven-day diagnostic limit.
+        # status, never failed raw payloads beyond the 24-hour diagnostic limit.
         compacted=[]
-        for folder in {Path(p).resolve() for p in evidence}:
+        for folder in {Path(p).resolve() for p in evidence} | {p.parent.resolve() for p in rounds.glob('*/storage-policy.json') if not p.parent.is_symlink()}:
             if folder.parent!=rounds.resolve() or not folder.is_dir() or folder.is_symlink():continue
-            if time.time()-folder.stat().st_mtime<7*86400:continue
+            if time.time()-folder.stat().st_mtime<86400:continue
             policy=folder/'storage-policy.json'
             if policy.exists() and json.loads(policy.read_text()).get('payloads_discarded_after_import'):continue
             if apply:finish_collection_batch(folder)

@@ -2276,44 +2276,8 @@ class SqliteAcquisitionStore(_SqliteStore):
             """,
             (batch_id,) * 5,
         )
-        connection.execute(
-            """
-            UPDATE canonical_jobs AS job
-            SET lifecycle_state=CASE
-                    WHEN EXISTS (SELECT 1 FROM job_source_states s
-                                 WHERE s.canonical_job_id=job.canonical_job_id
-                                   AND s.lifecycle_state='active') THEN 'active'
-                    WHEN EXISTS (SELECT 1 FROM job_source_states s
-                                 WHERE s.canonical_job_id=job.canonical_job_id
-                                   AND s.lifecycle_state='stale') THEN 'stale'
-                    WHEN EXISTS (SELECT 1 FROM job_source_states s
-                                 WHERE s.canonical_job_id=job.canonical_job_id)
-                     AND NOT EXISTS (SELECT 1 FROM job_source_states s
-                                     WHERE s.canonical_job_id=job.canonical_job_id
-                                       AND s.lifecycle_state!='closed') THEN 'closed'
-                    ELSE 'unknown'
-                END,
-                updated_at=CASE
-                    WHEN updated_at>(SELECT MAX(target.observed_at)
-                                     FROM acquisition_ingest_targets target
-                                     JOIN job_source_states s ON s.target_id=target.target_id
-                                     WHERE target.batch_id=?
-                                       AND s.canonical_job_id=job.canonical_job_id)
-                    THEN updated_at
-                    ELSE COALESCE((SELECT MAX(target.observed_at)
-                                   FROM acquisition_ingest_targets target
-                                   JOIN job_source_states s ON s.target_id=target.target_id
-                                   WHERE target.batch_id=?
-                                     AND s.canonical_job_id=job.canonical_job_id), updated_at)
-                END
-            WHERE job.canonical_job_id IN (
-                SELECT state.canonical_job_id FROM acquisition_ingest_targets target
-                JOIN job_source_states state ON state.target_id=target.target_id
-                WHERE target.batch_id=?
-            )
-            """,
-            (batch_id,) * 3,
-        )
+        # Recompute lifecycle once, after present rows have updated source states.
+        # An old closed source must not undo a newer accepted reopening.
         connection.execute(
             """
             INSERT OR IGNORE INTO canonical_job_external_ids (
@@ -2456,7 +2420,8 @@ class SqliteAcquisitionStore(_SqliteStore):
                                    WHERE target.batch_id=?
                                      AND s.canonical_job_id=job.canonical_job_id), updated_at)
                 END
-            WHERE job.canonical_job_id IN (
+            WHERE job.lifecycle_state NOT IN ('expired','closed')
+              AND job.canonical_job_id IN (
                 SELECT state.canonical_job_id FROM acquisition_ingest_targets target
                 JOIN job_source_states state ON state.target_id=target.target_id
                 WHERE target.batch_id=?

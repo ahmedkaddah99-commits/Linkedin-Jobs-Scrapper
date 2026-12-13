@@ -90,6 +90,7 @@ def test_incremental_publication_updates_only_affected_task_counts():
     connection = sqlite3.connect(":memory:")
     connection.execute("CREATE TABLE acquisition_publication_jobs(publication_id TEXT, canonical_job_id TEXT)")
     connection.execute("CREATE TABLE job_source_observations(cycle_id TEXT, target_id TEXT, canonical_job_id TEXT)")
+    connection.execute("CREATE VIEW job_source_cycle_observations AS SELECT * FROM job_source_observations")
     connection.execute("CREATE TABLE acquisition_tasks(cycle_id TEXT, target_id TEXT, jobs_published INTEGER, updated_at TEXT)")
     connection.executemany(
         "INSERT INTO acquisition_publication_jobs VALUES (?, ?)",
@@ -1090,7 +1091,7 @@ def _manifest(tmp_path):
     return path
 
 
-def _seed_producer_states(tmp_path, *, employer_title="Employer Platform Engineer"):
+def _seed_producer_states(tmp_path, *, employer_title="Business Development Analyst"):
     linkedin_path = tmp_path / "linkedin" / "master_linkedin_jobs_state.db"
     linkedin = StateStore(linkedin_path)
     linkedin.start_run("li-run-1", mode="daily", input_sha256="fixture")
@@ -1104,7 +1105,7 @@ def _seed_producer_states(tmp_path, *, employer_title="Employer Platform Enginee
             "linkedin_job_id": "li-job-1",
             "linkedin_job_url": "https://www.linkedin.com/jobs/view/li-job-1",
             "apply_url_canonical": "https://alpha.example/jobs/li-job-1/apply",
-            "job_title": "LinkedIn Backend Engineer",
+            "job_title": "Business Development Associate",
             "description": "Build resilient backend services with a collaborative engineering team and clear ownership across the product.",
             "location": "Berlin, Germany",
             "employment_type": "full_time",
@@ -1126,7 +1127,7 @@ def _seed_producer_states(tmp_path, *, employer_title="Employer Platform Enginee
             "linkedin_job_id": "li-job-listing-only",
             "linkedin_job_url": "https://www.linkedin.com/jobs/view/li-job-listing-only",
             "apply_url_canonical": "",
-            "job_title": "LinkedIn Listing Only",
+            "job_title": "Business Development Representative",
         }
     )
     linkedin.close()

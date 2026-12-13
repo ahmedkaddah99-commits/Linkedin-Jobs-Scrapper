@@ -8,13 +8,13 @@ import sys
 
 action,sha,base,unit,*files=sys.argv[1:]
 assert re.fullmatch('[a-f0-9]{40}',sha)
-assert re.fullmatch('astra-(acq|job-descriptions|storage-policy-database|producer-retention|storage-policy-objects)-[a-f0-9]{12}',base)
+assert re.fullmatch('astra-(priority-employer|acq|job-descriptions|storage-policy-database|producer-retention|storage-policy-objects)-[a-f0-9]{12}',base)
 assert unit in ('producer-retention','job-lifecycle','catalog-storage-maintenance','job-descriptions','acquisition-publisher','job-availability','priority-employer',
                 'storage-policy-files','storage-policy-database','storage-policy-objects')
 root=Path(__file__).resolve().parents[1]
 src=Path('/srv/runr/releases')/base
 dest=src.parent/('astra-'+unit+'-'+sha[:12])
-conf=Path('/etc/systemd/system')/('runr-'+unit+'.service.d')/('z'*(85 if not base.startswith('astra-acq-') else 84)+'-astra.conf')
+conf=Path('/etc/systemd/system')/('runr-'+unit+'.service.d')/('z'*(86 if base=='astra-storage-policy-database-6fc7da2a6893' else 85 if not base.startswith('astra-acq-') else 84)+'-astra.conf')
 unit='runr-'+unit+'.service'
 def prop(name):
     return subprocess.check_output(['systemctl','show',unit,'-p',name,'--value'],text=True).strip()

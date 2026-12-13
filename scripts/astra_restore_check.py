@@ -48,11 +48,24 @@ def inventory(path,folder):
                 envelope=restore_catalog_evidence(samples.pop(name),{name:body})
                 if envelope['schema_version']!=1:raise ValueError('unexpected catalog format')
                 recovered+=1
-    receipt=dict(referenced=n,missing=len(refs),objects=count,hydrated=recovered,
+    from scripts.astra_evidence_backup import verify
+    supplemental=0
+    for path in (folder/'recovered').glob('*'):
+        if not path.is_file() or path.stat().st_size>MAX:raise ValueError('invalid recovery frame')
+        blob=path.read_bytes()
+        if verify(blob).hex()!=path.name:raise ValueError('supplemental digest mismatch')
+        name='private/catalog/evidence/'+path.name+'.json.gz'
+        if name in samples:
+            restore_catalog_evidence(samples.pop(name),{name:blob})
+            recovered+=1
+        if name in refs:
+            refs.remove(name)
+            supplemental+=1
+    receipt=dict(referenced=n,missing=len(refs),objects=count,hydrated=recovered,supplemental=supplemental,
                  inventory_sha256=sha.hex(),checked_at=time.time())
     print(json.dumps(receipt))
-    if refs or samples:raise ValueError('unresolved evidence references')
     (folder/'restore-join.json').write_text(json.dumps(receipt))
+    if refs or samples:raise ValueError('unresolved evidence references')
 
 
 if __name__=='__main__':

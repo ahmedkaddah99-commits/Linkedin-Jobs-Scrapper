@@ -49,11 +49,13 @@ def test_successful_batch_discards_payloads_but_keeps_compact_source_receipt(tmp
     assert 'jobs' not in receipt and 'status' in receipt
 
 
-def test_failed_batch_preserves_debug_inputs_and_seven_day_window(tmp_path):
+def test_failed_batch_preserves_debug_inputs_for_one_day(tmp_path):
     folder=tmp_path/'failed';folder.mkdir();(folder/'raw_records').mkdir()
     finish_collection_batch(folder, failed=True)
     assert (folder/'raw_records').exists()
     assert prune_directories(tmp_path, keep=0, apply=True)['directories']==[]
+    import time
+    assert prune_directories(tmp_path,keep=0,apply=True,now=time.time()+86401)['directories']==['failed']
 
 
 def test_directory_retention_preserves_active_link_and_explicit_reference(tmp_path):

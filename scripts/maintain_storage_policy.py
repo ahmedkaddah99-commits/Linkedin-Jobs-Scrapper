@@ -58,6 +58,9 @@ def main():
             raise RuntimeError('a verified off-host recovery copy within seven days is required')
     if args.mode=='database':
         receipt=prune_observations(args.db,apply=args.apply,max_seconds=args.max_seconds)
+        if receipt.get('complete'):
+            from backend.acquisition.terminal_retention import release_terminal_jobs
+            receipt['terminal']=release_terminal_jobs(args.db,apply=args.apply)
         # Drain the historical backlog before doing deeper scans.
         deep=args.state_dir/'deep-latest.json'
         due=not deep.exists() or not 0<=time.time()-deep.stat().st_mtime<86400
